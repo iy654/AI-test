@@ -1,0 +1,179 @@
+import json
+
+
+def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot):
+    ctx, p, errs, reqs = new_page(b, settings={'lock': False, 'volume': 0})
+    # Storage fallbacks and quota-denied paths.
+    r = p.evaluate("""() => {
+      localStorage.removeItem('__missing_test_key');
+      const missing = __aim.test.loadObj('__missing_test_key', {v: 7});
+      localStorage.setItem('__array_test_key', '[]');
+      const array = __aim.test.loadObj('__array_test_key', {v: 8});
+      localStorage.setItem('aimtrainer.history.v1', '{}');
+      const history = __aim.loadHist();
+      return [missing.v, array.v, history.length];
+    }""")
+    check('内部: 未保存・配列形式の設定は既定値へ戻る', r == [7, 8, 0], r)
+    r = p.evaluate("""() => {
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = () => { throw new Error('quota'); };
+      try {
+        __aim.test.saveObj('blocked', {v: 1});
+        __aim.test.saveHist([{key:'x'}]);
+      } finally { Storage.prototype.setItem = original; }
+      return true;
+    }""")
+    check('内部: localStorage容量不足でも保存処理が例外を外へ出さない', r and not errs, errs)
+
+    # Audio initialization, muted/zero-volume and active sound paths.
+    r = p.evaluate("""() => {
+      const original = window.AudioContext;
+      const originalWebkit = window.webkitAudioContext;
+      AC = null;
+      window.AudioContext = function(){ throw new Error('audio unavailable'); };
+      window.webkitAudioContext = undefined;
+      __aim.test.audioInit();
+      const caught = AC === null;
+      window.AudioContext = original;
+      window.webkitAudioContext = originalWebkit;
+      S.mute = true; S.volume = 1;
+      const muted = __aim.test.vol() === 0;
+      S.mute = false; S.volume = 2;
+      const capped = __aim.test.vol() === 1;
+      S.volume = -1;
+      const floored = __aim.test.vol() === 0;
+      __aim.test.tone(440, .05, 'sine', .1);
+      __aim.test.noise(.03, .1, 300);
+      S.volume = .5;
+      __aim.test.audioInit();
+      __aim.test.tone(440, .05, 'sine', .1);
+      __aim.test.noise(.03, .1, 300);
+      return {caught, muted, capped, floored, created: !!AC};
+    }""")
+    check('内部: WebAudio生成失敗・ミュート・音量上下限・音声生成を処理', r == {'caught': True, 'muted': True, 'capped': True, 'floored': True, 'created': True}, r)
+    r = p.evaluate("""async () => {
+      if (!AC) return false;
+      try { await AC.suspend(); __aim.test.audioInit(); await AC.resume(); return AC.state === 'running'; }
+      catch (e) { return false; }
+    }""")
+    check('内部: suspend状態のAudioContextを再開できる', r, r)
+
+    # Fallbacks and deterministic spawn-selection rejection branches.
+    r = p.evaluate("""() => {
+      const old = Math.random; Math.random = () => .5;
+      C.mode='precision'; C.diff='bad'; C.size='bad'; C.freq='bad';
+      const pp = __aim.test.params();
+      C.mode='flick'; C.move='none'; G.targets=[]; G.lastSpawn=null;
+      const basic = __aim.test.pickPos(.055);
+      const f = __aim.field(), midX=(f.x0+f.x1)/2, midY=(f.y0+f.y1)/2;
+      G.lastSpawn={x:midX,y:midY};
+      const repeatFallback = __aim.test.pickPos(.055);
+      G.lastSpawn=null;
+      G.targets=[{st:'on',nx:(f.x0+20)/W,ny:midY/H,rn:.075}];
+      C.move='h'; const horizontalBlocked = __aim.test.pickPos(.075) === null;
+      G.targets=[{st:'on',nx:midX/W,ny:(f.y0+20)/H,rn:.075}];
+      C.move='v'; const verticalBlocked = __aim.test.pickPos(.075) === null;
+      C.move='none';
+      G.targets=[];
+      for(let x=f.x0+10;x<f.x1;x+=30) for(let y=f.y0+10;y<f.y1;y+=30)
+        G.targets.push({st:'on',nx:x/W,ny:y/H,rn:.075});
+      const full = __aim.test.pickPos(.075) === null;
+      G.targets=[];
+      const target=__aim.test.spawnTarget({pos:{x:W/2,y:H*.35},kind:'steel',life:5});
+      Math.random=old;
+      return {fallbacks:pp.speed===.2 && pp.rn===.038*.62 && pp.interval===.7 && !!basic && !!repeatFallback,
+        horizontalBlocked,verticalBlocked,full,target:!!target && target.kind==='steel' && target.life===5};
+    }""")
+    check('内部: 難易度・サイズ・頻度の不正値と標的配置の全分岐', r == {'fallbacks': True, 'horizontalBlocked': True, 'verticalBlocked': True, 'full': True, 'target': True}, r)
+
+    # Movement boundaries in horizontal, vertical and tracking modes.
+    r = p.evaluate("""() => {
+      const f=__aim.field(), rn=.075, rr=rn*__aim.test.unitR();
+      const mk=(x,y,vx,vy)=>({nx:x/W,ny:y/H,rn,vx,vy,st:'on',spd:1,phase:0,ang:0});
+      C.mode='flick'; C.move='h'; G.view.x=0; G.view.y=0;
+      let right=mk(f.x1-rr+5,(f.y0+f.y1)/2,1,0); __aim.test.moveTarget(right,.1);
+      let left=mk(f.x0+rr-5,(f.y0+f.y1)/2,-1,0); __aim.test.moveTarget(left,.1);
+      C.move='v';
+      let bottom=mk((f.x0+f.x1)/2,f.y1-rr+5,0,1); __aim.test.moveTarget(bottom,.1);
+      let top=mk((f.x0+f.x1)/2,f.y0+rr-5,0,-1); __aim.test.moveTarget(top,.1);
+      C.mode='tracking'; C.move='none';
+      let tracking=mk(f.x1-rr+5,(f.y0+f.y1)/2,0,0); __aim.test.moveTarget(tracking,.5);
+      return {right:right.vx<0,left:left.vx>0,bottom:bottom.vy<0,top:top.vy>0,tracking:tracking.ang!==0};
+    }""")
+    check('内部: 標的が上下左右の境界で反転しトラッキング方向も更新', r == {'right': True, 'left': True, 'bottom': True, 'top': True, 'tracking': True}, r)
+
+    # Session state, update modes, animation removal and early returns.
+    r = p.evaluate("""() => {
+      C.mode='tracking'; G.targets=[]; __aim.test.beginRun();
+      const trackingSpawn=G.targets.length===1;
+      C.mode='reaction'; G.targets=[]; __aim.test.beginRun();
+      const reactionWait=G.rs==='wait' && G.rWait>0;
+      G.phase='running'; G.paused=false; G.t=0; G.limit=999; G.targets=[];
+      G.rs='gap'; G.rWait=.01; __aim.test.update(.02); const gap=G.rs==='wait';
+      G.rs='wait'; G.rWait=.01; __aim.test.update(.02); const live=G.rs==='live' && G.targets.length>0;
+      G.phase='menu'; const blocked=__aim.test.fire()===false;
+      G.paused=true; G.phase='running'; const paused=__aim.test.fire()===false;
+      G.paused=false; G.targets=[{st:'in',a:.99},{st:'out',a:.1}];
+      __aim.test.animTargets(.1);
+      const animation=G.targets.length===1 && G.targets[0].st==='on';
+      __aim.test.pauseGame(); __aim.test.resumeGame();
+      return {trackingSpawn,reactionWait,gap,live,blocked,paused,animation};
+    }""")
+    check('内部: モード開始・反応待機/合図・射撃拒否・標的アニメーション', r == {'trackingSpawn': True, 'reactionWait': True, 'gap': True, 'live': True, 'blocked': True, 'paused': True, 'animation': True}, r)
+
+    # Rendering and result-table formatting/advice branches.
+    r = p.evaluate("""() => {
+      const bg=BG; BG=null; __aim.test.render(); BG=bg;
+      const noShots={mode:'flick',diff:'normal',size:'M',move:'none',freq:'mid',time:8,score:0,hits:0,shots:0,misses:0,acc:0,avgRt:null,bestRt:null,avgErrPct:null,avgErrPx:null,expired:0,fouls:0,trackPct:null,group:null};
+      __aim.test.showResult(noShots,null); const noShotAdvice=$('rAdvice').textContent;
+      const poor={...noShots,mode:'reaction',shots:1,misses:1,acc:0,avgRt:1,avgErrPct:60,avgErrPx:20,expired:4,fouls:2};
+      __aim.test.showResult(poor,null); const poorAdvice=$('rAdvice').textContent;
+      const tracking={...noShots,mode:'tracking',shots:1,misses:1,acc:100,trackPct:10};
+      __aim.test.showResult(tracking,null); const trackingAdvice=$('rAdvice').textContent;
+      const precision={...noShots,mode:'precision',shots:1,hits:1,acc:100,group:50};
+      __aim.test.showResult(precision,null); const precisionAdvice=$('rAdvice').textContent;
+      const good={...noShots,shots:1,hits:1,acc:100,avgErrPct:10,avgErrPx:2,avgRt:.2,expired:0};
+      __aim.test.showResult(good,null); const goodAdvice=$('rAdvice').textContent;
+      return {noShot:noShotAdvice.includes('射撃がありません'),poor:['命中率','着弾','反応時間','フライング','時間切れ'].every(x=>poorAdvice.includes(x)),tracking:trackingAdvice.includes('追従率'),precision:precisionAdvice.includes('散布'),good:goodAdvice.includes('弱点')};
+    }""")
+    check('内部: 結果画面の全改善アドバイス分岐とBG未生成描画', r == {'noShot': True, 'poor': True, 'tracking': True, 'precision': True, 'good': True}, r)
+
+    r = p.evaluate("""() => ({
+      fmtNull:__aim.test.fmtMs(null)==='-',
+      fmtValue:__aim.test.fmtMs(.123)==='123 ms',
+      pctNull:__aim.test.pct(null)==='-',
+      pctValue:__aim.test.pct(12.34)==='12.3%',
+      deltaNull:__aim.test.delta(1,null,'%',false,1).includes('>-</td>'),
+      deltaEqual:__aim.test.delta(1,1,'%',false,1).includes('±0.0%'),
+      deltaUp:__aim.test.delta(2,1,'%',false,1).includes('pos'),
+      deltaDown:__aim.test.delta(0,1,'ms',true,0).includes('pos')
+    })""")
+    check('内部: 時間・割合・前回比のnull/同値/改善/悪化表示', all(r.values()), r)
+
+    # Pointer-lock API absence and synchronous error fallback.
+    r = p.evaluate("""() => {
+      const old=cv.requestPointerLock;
+      S.lock=true; cv.requestPointerLock=null; __aim.test.requestLock();
+      const missing=!G.lockWanted;
+      cv.requestPointerLock=()=>{throw new Error('blocked')}; __aim.test.requestLock();
+      const thrown=!G.lockWanted;
+      cv.requestPointerLock=old; __aim.test.releaseLock();
+      return {missing,thrown};
+    }""")
+    check('内部: Pointer Lock API未対応・同期例外時に安全にフォールバック', r == {'missing': True, 'thrown': True}, r)
+    check('内部: 追加内部テスト中にブラウザ実行時エラーなし', not errs, errs)
+    close_ctx(ctx)
+
+    # User-facing settings controls and persistence.
+    ctx, p, errs, reqs = new_page(b, settings={'lock': False})
+    p.click('#btnSettings')
+    p.evaluate("""() => {
+      const a=$('sSensX'); a.value='1.75'; a.dispatchEvent(new Event('input',{bubbles:true}));
+      const b=$('sMute'); b.checked=true; b.dispatchEvent(new Event('change',{bubbles:true}));
+      const c=$('sCrossColor'); c.value='#ff5a5a'; c.dispatchEvent(new Event('change',{bubbles:true}));
+    }""")
+    check('内部: 設定スライダー・チェックボックス・色選択が状態へ反映', p.evaluate("S.sensX===1.75 && S.mute===true && S.crossColor==='#ff5a5a'"))
+    p.reload()
+    check('内部: UIから変更した設定が再読み込み後も保持', p.evaluate("S.sensX===1.75 && S.mute===true && S.crossColor==='#ff5a5a'"))
+    check('内部: 設定操作後もブラウザエラーなし', not errs, errs)
+    close_ctx(ctx)
