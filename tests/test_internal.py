@@ -636,7 +636,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const audio=__aim.test.getAudio();
       __aim.test.setAudio({state:'running',currentTime:0,sampleRate:8000,destination:{},
         createOscillator(){return {type:'',frequency:{value:0},connect(n){return n;},start(){},stop(){}};},
-        createGain(){return {gain:{value:0,setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(n){return n;}},
+        createGain(){return {gain:{value:0,setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(n){return n;}};},
         createBuffer(ch,n){return {getChannelData(){return new Float32Array(n);}};},
         createBufferSource(){return {connect(n){return n;},start(){}};},
         createBiquadFilter(){return {frequency:{value:0},connect(n){return n;}};}
