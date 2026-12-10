@@ -39,7 +39,7 @@ def wait_target(page, timeout=6):
     return None
 def aim_at(page, x, y):
     # カーソル座標ではなく、視点を動かして指定した画面座標を中央へ移す
-    page.evaluate('([x,y]) => __aim.lookAt(x,y)', [x,y]); page.wait_for_timeout(16)
+    page.evaluate('([x,y]) => __aim.lookAt(x,y)', [x,y])
 
 def shoot(page, button=0):
     # クリック位置へのカーソル移動自体が視点を動かすため、照準中央での射撃入力だけを発火させる
