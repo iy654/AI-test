@@ -187,7 +187,7 @@ if __name__ == '__main__':
         import test_modes
         import test_edge_cases
         if which in ('all', 'core'): run(b)
-        if which in ('all', 'modes'): test_modes.run(b, check, new_page, st, tg, wait_phase, wait_target, aim_at, start)
+        if which in ('all', 'modes'): test_modes.run(b, check, new_page, st, tg, wait_phase, wait_target, aim_at, start, shoot)
         if which in ('all', 'edge'): test_edge_cases.run(b, new_page, st, tg, wait_phase, wait_target, aim_at, start)
         b.close()
     bad = [r for r in RESULTS if not r[1]]
