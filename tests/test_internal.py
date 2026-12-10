@@ -143,7 +143,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       C.mode='reaction'; G.targets=[]; __aim.test.beginRun();
       const reactionWait=G.rs==='wait' && G.rWait>0;
       C.mode='flick'; G.targets=[]; __aim.test.beginRun(); const flickBegin=G.spawnT===0;
-      G.phase='running'; G.paused=false; G.t=0; G.limit=999; G.targets=[];
+      C.mode='reaction'; G.phase='running'; G.paused=false; G.t=0; G.limit=999; G.targets=[];
       G.rs='gap'; G.rWait=.01; __aim.test.update(.02); const gap=G.rs==='wait';
       G.rs='wait'; G.rWait=.01; __aim.test.update(.02); const live=G.rs==='live' && G.targets.length>0;
       G.targets=[{id:77,nx:.5,ny:.5,rn:.05,st:'on',a:1,marks:[],kind:'steel',born:0,life:5,vx:0,vy:0}];
