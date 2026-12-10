@@ -421,8 +421,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('内部: 時間選択イベントが数値設定へ反映される', p.evaluate("C.time===30"))
     p.evaluate("() => { G.phase='running'; G.paused=true; $('pause').classList.remove('hidden'); }")
     p.click('#btnPauseSettings')
-    check('内部: 一時停止画面から設定を開ける', p.evaluate("!$('settings').classList.contains('hidden')"))
+    check('内部: 一時停止画面から設定を開ける', p.evaluate("!$('settings').classList.contains('hidden') && $('pause').classList.contains('hidden')"))
     p.click('#btnSettingsClose')
+    p.evaluate("() => { G.paused=false; G.phase='menu'; $('pause').classList.add('hidden'); $('settings').classList.remove('hidden'); }")
     r = p.evaluate("""() => {
       const old=Object.getOwnPropertyDescriptor(localStorage,'removeItem');
       Object.defineProperty(localStorage,'removeItem',{configurable:true,value:()=>{throw new Error('blocked');}});
