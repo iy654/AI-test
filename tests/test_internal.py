@@ -414,7 +414,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.phase='running'; f.value='105'; f.dispatchEvent(new Event('input',{bubbles:true})); G.phase='menu';
     }""")
     check('内部: FOV変更が設定状態へ反映される', p.evaluate("S.fov===105"))
-    p.locator('#btnSettingsClose').evaluate(el => el.click())
+    p.evaluate("document.querySelector('#btnSettingsClose').click()")
     p.click('#modes button[data-mode="tracking"]')
     check('内部: モードボタンのクリックでモードが変更される', p.evaluate("C.mode==='tracking'"))
     p.evaluate("() => { $('selTime').value='30'; $('selTime').dispatchEvent(new Event('change',{bubbles:true})); }")
