@@ -41,6 +41,10 @@ def aim_at(page, x, y):
     # カーソル座標ではなく、視点を動かして指定した画面座標を中央へ移す
     page.evaluate('([x,y]) => __aim.lookAt(x,y)', [x,y]); page.wait_for_timeout(16)
 
+def shoot(page, button=0):
+    # クリック位置へのカーソル移動自体が視点を動かすため、照準中央での射撃入力だけを発火させる
+    page.evaluate("(button) => document.querySelector('#cv').dispatchEvent(new MouseEvent('mousedown', {button, bubbles:true, cancelable:true}))", button)
+
 def start(page):
     page.click('#btnStart')
     return wait_phase(page, 'running', 6)
@@ -58,7 +62,7 @@ def run(playwright_browser):
     check('開始ボタンでカウントダウンに遷移しメニュー非表示', s['phase'] == 'countdown' and not p.is_visible('#menu') and p.is_visible('#hud'))
     check('訓練中に設定条件がHUDに表示される', '標準' in p.inner_text('#hCfg') and 'フリック' in p.inner_text('#hCfg'), p.inner_text('#hCfg'))
     # 開始合図前は射撃入力が無効
-    aim_at(p, 640, 300); p.mouse.click(640, 300)
+    aim_at(p, 640, 300); shoot(p)
     check('カウントダウン中の射撃は無効', st(p)['stats']['shots'] == 0)
     check('カウント後にrunningへ', wait_phase(p, 'running', 6))
 
@@ -73,7 +77,7 @@ def run(playwright_browser):
     check('視点移動で標的がクロスヘア中央へ移動する', abs(t2['x'] - 640) <= 2 and abs(t2['y'] - 360) <= 2, t2)
     aim_at(p, t2['x'], t2['y'])
     sc0 = st(p)['stats']['score']
-    p.mouse.click(t2['x'], t2['y'])
+    shoot(p)
     s = st(p)['stats']
     check('中心射撃で命中し150点', s['hits'] == 1 and s['score'] - sc0 == 150, (s['hits'], s['score']))
     check('命中位置と標的中心の距離が記録される', len(s['errPx']) == 1 and s['errPx'][0] < 12, s['errPx'])
@@ -84,12 +88,12 @@ def run(playwright_browser):
     p.wait_for_timeout(200)
     t = [q for q in tg(p) if q['id'] == t['id']][0]
     aim_at(p, t['x'] + t['r'] * 0.8, t['y']); sc0 = st(p)['stats']['score']; p.wait_for_timeout(120)
-    p.mouse.click(t['x'] + t['r'] * 0.8, t['y'])
+    shoot(p)
     d = st(p)['stats']['score'] - sc0
     check('外周付近(r*0.8)で50点(ゾーン判定)', d == 50, d)
     # ミス
     p.wait_for_timeout(150)
-    sh0 = st(p)['stats']; aim_at(p, 30, 700); p.mouse.click(30, 700)
+    sh0 = st(p)['stats']; aim_at(p, 30, 700); shoot(p)
     s = st(p)['stats']
     check('標的外はミスとして記録', s['misses'] == sh0['misses'] + 1 and s['shots'] == sh0['shots'] + 1 and s['score'] == sh0['score'])
     # 縁ぎりぎり外側(r*1.15)はミス
@@ -98,17 +102,17 @@ def run(playwright_browser):
     if t:
         p.wait_for_timeout(200); t = [q for q in tg(p) if q['id'] == t['id']]
         if t:
-            t = t[0]; m0 = st(p)['stats']['misses']; aim_at(p, t['x'] + t['r'] * 1.15, t['y']); p.mouse.click(t['x'] + t['r'] * 1.15, t['y'])
+            t = t[0]; m0 = st(p)['stats']['misses']; aim_at(p, t['x'] + t['r'] * 1.15, t['y']); shoot(p)
             check('見た目の縁の外側(1.15r)はミス=見た目と当たり判定が一致', st(p)['stats']['misses'] == m0 + 1)
     # 連打で入力を取りこぼさない
     p.wait_for_timeout(200)
     sh0 = st(p)['stats']['shots']; aim_at(p, 30, 700)
-    p.mouse.click(30, 700); p.mouse.click(30, 700)
+    shoot(p); shoot(p)
     p.wait_for_timeout(300)
     check('極短間隔の連打でも2発とも処理される(先行入力)', st(p)['stats']['shots'] == sh0 + 2, st(p)['stats']['shots'] - sh0)
     # 反動
     p.wait_for_timeout(300)
-    p.mouse.click(30, 700)
+    shoot(p)
     r0 = st(p)['rec']
     p.wait_for_timeout(400)
     r1 = st(p)['rec']
@@ -121,7 +125,7 @@ def run(playwright_browser):
     p.wait_for_timeout(1200)
     s2 = st(p)
     check('一時停止中はゲーム時間が進まない', abs(s2['t'] - s['t']) < 1e-6, (s['t'], s2['t']))
-    sh = s2['stats']['shots']; p.mouse.click(30, 700)
+    sh = s2['stats']['shots']; shoot(p)
     check('一時停止中は射撃入力が無効', st(p)['stats']['shots'] == sh)
     p.click('#btnResume')
     p.wait_for_timeout(300)
@@ -155,7 +159,7 @@ def run(playwright_browser):
         c = cur[0]; h0 = st(p)['stats']['hits']; aim_at(p, c['x'], c['y']); p.wait_for_timeout(110)
         now = [q for q in tg(p) if q['id'] == tt['id'] and q['st'] == 'on']
         if not now: continue
-        p.mouse.click(now[0]['x'], now[0]['y'])
+        shoot(p)
         ok = st(p)['stats']['hits'] == h0 + 1
         why = (c, now[0])
     check('リサイズ後も照準と当たり判定が一致(命中)', ok, why)
