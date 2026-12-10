@@ -120,6 +120,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.paused=false; G.targets=[{st:'in',a:.99},{st:'out',a:.1}];
       __aim.test.animTargets(.1);
       const animation=G.targets.length===1 && G.targets[0].st==='on';
+      G.targets=[];
       __aim.pauseGame(); __aim.resumeGame();
       return {trackingSpawn,reactionWait,gap,live,blocked,paused,animation};
     }""")
