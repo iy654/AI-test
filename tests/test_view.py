@@ -123,10 +123,11 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
           info.get('supported') and info.get('vertices', 0) > 100000 and info.get('trees', 0) >= 60 and info.get('grass', 0) >= 5000 and info.get('rocks', 0) >= 500 and info.get('clouds', 0) >= 10 and info.get('mountains', 0) >= 3, info)
     render_check = p.evaluate("""() => {
       const c=document.getElementById('world3d'), gl=c.getContext('webgl'); if(!gl||!Aim3D.supported)return {ok:false,reason:'WebGL unavailable'};
-      const snap=(weapon,yaw)=>{Aim3D.render({weapon,yaw,pitch:0});const d=new Uint8Array(c.width*c.height*4);gl.readPixels(0,0,c.width,c.height,gl.RGBA,gl.UNSIGNED_BYTE,d);let nonzero=0,hash=0;for(let i=0;i<d.length;i+=97){if(d[i+3])nonzero++;hash=(hash*31+d[i])|0;}return {nonzero,hash};};
+      const snap=(weapon,yaw)=>{Aim3D.render({weapon,yaw,pitch:0});const d=new Uint8Array(c.width*c.height*4);gl.readPixels(0,0,c.width,c.height,gl.RGBA,gl.UNSIGNED_BYTE,d);let nonzero=0,hash=0;for(let i=0;i<d.length;i+=97){if(d[i+3])nonzero++;hash=(hash*31+d[i])|0;}let bottomOpaque=0,bandEnd=Math.floor(c.height*.15);for(let y=0;y<bandEnd;y++)for(let x=0;x<c.width;x++)if(d[(y*c.width+x)*4+3]>200)bottomOpaque++;return {nonzero,hash,bottomOpaque,bottomRequired:Math.floor(c.width*bandEnd*.55)};};
       const a=snap('handgun',0),b=snap('shotgun',0),c2=snap('sniper',0),d=snap('assault',0),e=snap('smg',0),f=snap('assault',22);
       return {a,b,c2,d,e,f,uniqueWeapons:new Set([a.hash,b.hash,c2.hash,d.hash,e.hash]).size,turnChanged:d.hash!==f.hash};
     }""")
+    check('3D: 画面下端の15%が地面メッシュで覆われ、地面の切れがない', render_check['d']['bottomOpaque'] >= render_check['d']['bottomRequired'], render_check['d'])
     check('3D: 武器5種類で銃モデルの描画が変わり、視点旋回で背景も変化する',
           render_check['a']['nonzero'] > 100 and render_check['uniqueWeapons'] == 5 and render_check['turnChanged'], render_check)
     check('3D: 3D描画後もゲーム用2Dキャンバスと標的操作が維持される',
