@@ -742,7 +742,7 @@ $('btnCsv').addEventListener('click', () => {
 });
 // 設定スライダー等
 const SBIND = [['sSensX', 'sensX', 'oSensX', v => v.toFixed(2)], ['sSensY', 'sensY', 'oSensY', v => v.toFixed(2)], ['sFov', 'fov', 'oFov', v => v + '°'], ['sRecoilAmt', 'recoilAmt', 'oRecoilAmt', v => v.toFixed(1)], ['sVol', 'volume', 'oVol', v => Math.round(v * 100) + '%'], ['sCrossSize', 'crossSize', 'oCrossSize', v => v + 'px']];
-SBIND.forEach(([id, key, out, fmt]) => { const el = $(id); el.value = S[key]; $(out).textContent = fmt(Number(S[key])); el.addEventListener('input', () => { S[key] = Number(el.value); $(out).textContent = fmt(S[key]); saveObj(KEY_S, S); if (key === 'fov' && G.phase !== 'running') render(); }); });
+SBIND.forEach(([id, key, out, fmt]) => { const el = $(id); el.value = S[key]; $(out).textContent = fmt(Number(S[key])); el.addEventListener('input', () => { const prev = S[key]; S[key] = Number(el.value); if (key === 'fov' && prev > 0) { G.view.x = G.view.x / (W / prev) * (W / S.fov); clampView(); } $(out).textContent = fmt(S[key]); saveObj(KEY_S, S); if (key === 'fov') render(); }); });
 [['sLock', 'lock'], ['sRecoil', 'recoil'], ['sShake', 'shake'], ['sFlash', 'flash'], ['sMute', 'mute']].forEach(([id, key]) => { const el = $(id); el.checked = !!S[key]; el.addEventListener('change', () => { S[key] = el.checked; saveObj(KEY_S, S); }); });
 $('sCrossColor').value = S.crossColor; $('sCrossColor').addEventListener('change', e => { S.crossColor = e.target.value; saveObj(KEY_S, S); });
 
