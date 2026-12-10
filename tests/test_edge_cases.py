@@ -2,7 +2,7 @@ import json
 from test_aim import check
 
 
-def run(b, new_page, st, tg, wait_phase, wait_target, aim_at, start, shoot):
+def run(b, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot):
     # Camera/crosshair interaction, including cases not covered by the original suite.
     ctx, p, errs, reqs = new_page(
         b, cfg={'mode': 'flick', 'time': 8, 'diff': 'normal', 'size': 'M', 'move': 'none', 'freq': 'mid'},
@@ -61,7 +61,7 @@ def run(b, new_page, st, tg, wait_phase, wait_target, aim_at, start, shoot):
     # Pointer-lock failure must leave the non-lock camera path available.
     p.evaluate("document.dispatchEvent(new Event('pointerlockerror'))")
     check('追加: ポインターロック失敗イベントで例外が発生しない', not errs, errs)
-    ctx.close()
+    close_ctx(ctx)
 
     # Defensive storage parsing and safe no-shot result handling.
     ctx, p, errs, reqs = new_page(b, settings={'lock': False})
