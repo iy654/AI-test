@@ -155,6 +155,17 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       return {trackingSpawn,reactionWait,gap,live,blocked,paused,animation};
     }""")
     check('内部: モード開始・反応待機/合図・射撃拒否・標的アニメーション', r == {'trackingSpawn': True, 'reactionWait': True, 'gap': True, 'live': True, 'blocked': True, 'paused': True, 'animation': True}, r)
+    r = p.evaluate("""() => {
+      C.time=30; __aim.test.setCfg('time','30');
+      const numericTime=typeof C.time==='number' && C.time===30;
+      __aim.test.setCfg('diff','hard'); const stringConfig=C.diff==='hard';
+      G.phase='menu'; G.paused=false; __aim.pauseGame(); const menuNoop=!G.paused;
+      G.phase='running'; G.paused=true; __aim.pauseGame(); const alreadyPaused=G.paused;
+      __aim.resumeGame(); const resumed=!G.paused; __aim.resumeGame(); const resumeNoop=!G.paused;
+      G.phase='menu';
+      return {numericTime,stringConfig,menuNoop,alreadyPaused,resumed,resumeNoop};
+    }""")
+    check('内部: 設定値の数値変換と一時停止・再開の早期return', r == {'numericTime': True, 'stringConfig': True, 'menuNoop': True, 'alreadyPaused': True, 'resumed': True, 'resumeNoop': True}, r)
 
     # Rendering and result-table formatting/advice branches.
     r = p.evaluate("""() => {
