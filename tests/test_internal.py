@@ -159,6 +159,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     # Rendering and result-table formatting/advice branches.
     r = p.evaluate("""() => {
       const bg=BG; BG=null; __aim.test.render(); BG=bg;
+      const kinds=['sil','steel','prec'];
+      for(const kind of kinds) __aim.test.drawTarget({kind,nx:.5,ny:.35,rn:.055,st:'on',a:1,marks:[]});
+      S.recoil=true; G.rec=1; __aim.test.drawWeapon(); S.recoil=false; __aim.test.drawWeapon();
+      __aim.test.drawCross(); __aim.test.updateHUD();
       const noShots={mode:'flick',diff:'normal',size:'M',move:'none',freq:'mid',time:8,score:0,hits:0,shots:0,misses:0,acc:0,avgRt:null,bestRt:null,avgErrPct:null,avgErrPx:null,expired:0,fouls:0,trackPct:null,group:null};
       __aim.test.showResult(noShots,null); const noShotAdvice=$('rAdvice').textContent;
       const poor={...noShots,mode:'reaction',shots:1,misses:1,acc:0,avgRt:1,avgErrPct:60,avgErrPx:20,expired:4,fouls:2};
@@ -169,9 +173,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       __aim.test.showResult(precision,null); const precisionAdvice=$('rAdvice').textContent;
       const good={...noShots,shots:1,hits:1,acc:100,avgErrPct:10,avgErrPx:2,avgRt:.2,expired:0};
       __aim.test.showResult(good,null); const goodAdvice=$('rAdvice').textContent;
-      return {noShot:noShotAdvice.includes('射撃がありません'),poor:['命中率','着弾','反応時間','フライング','時間切れ'].every(x=>poorAdvice.includes(x)),tracking:trackingAdvice.includes('追従率'),precision:precisionAdvice.includes('散布'),good:goodAdvice.includes('弱点')};
+      return {drawKinds:true,noShot:noShotAdvice.includes('射撃がありません'),poor:['命中率','着弾','反応時間','フライング','時間切れ'].every(x=>poorAdvice.includes(x)),tracking:trackingAdvice.includes('追従率'),precision:precisionAdvice.includes('散布'),good:goodAdvice.includes('弱点')};
     }""")
-    check('内部: 結果画面の全改善アドバイス分岐とBG未生成描画', r == {'noShot': True, 'poor': True, 'tracking': True, 'precision': True, 'good': True}, r)
+    check('内部: 結果画面の全改善アドバイス分岐とBG未生成描画', r == {'drawKinds': True, 'noShot': True, 'poor': True, 'tracking': True, 'precision': True, 'good': True}, r)
 
     r = p.evaluate("""() => ({
       fmtNull:__aim.test.fmtMs(null)==='-',
