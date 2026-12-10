@@ -396,6 +396,87 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     }""")
     check('内部: 集計の空/非空データ・散布・追従率・終了の二重呼び出し', r == {'populated': True, 'empty': True, 'first': True, 'early': True}, r)
 
+    # Remaining fallback and alternate branches.
+    r = p.evaluate("""async () => {
+      const ownGet=Object.getOwnPropertyDescriptor(localStorage,'getItem');
+      localStorage.setItem('__coverage_obj','{"x":2}');
+      const objectLoad=__aim.test.loadObj('__coverage_obj',{x:1}).x===2;
+      Object.defineProperty(localStorage,'getItem',{configurable:true,value:()=>{throw new Error('storage denied');}});
+      const objectCatch=__aim.test.loadObj('__coverage_catch',{x:3}).x===3;
+      const historyCatch=__aim.loadHist().length===0;
+      if(ownGet) Object.defineProperty(localStorage,'getItem',ownGet); else delete localStorage.getItem;
+
+      const oldAC=Object.getOwnPropertyDescriptor(window,'AudioContext');
+      const oldWK=Object.getOwnPropertyDescriptor(window,'webkitAudioContext');
+      let webkitMade=0;
+      Object.defineProperty(window,'AudioContext',{configurable:true,value:undefined});
+      Object.defineProperty(window,'webkitAudioContext',{configurable:true,value:function(){webkitMade++;this.state='suspended';this.resume=()=>{this.state='running';return Promise.resolve();};}});
+      AC=null; __aim.test.audioInit();
+      const webkit=webkitMade===1 && AC.state==='running';
+      if(oldAC) Object.defineProperty(window,'AudioContext',oldAC); else delete window.AudioContext;
+      if(oldWK) Object.defineProperty(window,'webkitAudioContext',oldWK); else delete window.webkitAudioContext;
+
+      let oscStarts=0, oscStops=0, noiseStarts=0;
+      AC={state:'running',currentTime:0,sampleRate:8000,destination:{},
+        createOscillator(){return {type:'',frequency:{value:0},connect(n){return n;},start(){oscStarts++;},stop(){oscStops++;}};},
+        createGain(){return {gain:{value:0,setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(n){return n;}};},
+        createBuffer(ch,n){return {getChannelData(){return new Float32Array(n);}};},
+        createBufferSource(){return {connect(n){return n;},start(){noiseStarts++;}};},
+        createBiquadFilter(){return {frequency:{value:0},connect(n){return n;}};}
+      };
+      S.mute=false; S.volume=.5;
+      __aim.test.tone(440,.05,'sine',.1);
+      __aim.test.noise(.02,.1,0);
+      const audioPaths=oscStarts===1 && oscStops===1 && noiseStarts===1;
+
+      const oldDpr=Object.getOwnPropertyDescriptor(window,'devicePixelRatio');
+      Object.defineProperty(window,'devicePixelRatio',{configurable:true,value:0});
+      __aim.test.resize(); const dprDefault=DPR===1;
+      if(oldDpr) Object.defineProperty(window,'devicePixelRatio',oldDpr); else delete window.devicePixelRatio;
+
+      C.diff='invalid'; C.size='invalid'; C.freq='invalid'; C.mode='flick';
+      const fallbackParams=__aim.test.params();
+      const fallbackOk=fallbackParams.speed===DIFFP.normal.speed && fallbackParams.rn===SIZER.M && fallbackParams.interval===DIFFP.normal.interval;
+
+      const oldRandom=Math.random; Math.random=()=>.5;
+      const f=__aim.field(), unit=__aim.test.unitR(), rr=.055*unit;
+      G.targets=[]; G.lastSpawn={x:(f.x0+f.x1)/2,y:(f.y0+f.y1)/2};
+      C.mode='flick'; C.move='none';
+      const noTargetFallback=!!__aim.test.pickPos(.055);
+      G.targets=[{st:'on',nx:(f.x0+20)/W,ny:(f.y0+20)/H,rn:.01}];
+      C.mode='tracking'; C.move='h';
+      const trackingPlacement=!!__aim.test.pickPos(.02);
+      G.targets=[]; G.lastSpawn=null;
+      C.mode='flick'; C.move='none';
+      const stationary={nx:.5,ny:.5,rn:.05,vx:0,vy:0,st:'on',a:1};
+      __aim.test.moveTarget(stationary,.1);
+      const stationaryMove=stationary.nx===.5 && stationary.ny===.5;
+      Math.random=oldRandom;
+
+      C.time=0; S.lock=false; __aim.startSession(); const sessionFallback=G.limit===60 && G.phase==='countdown';
+      __aim.test.stopLoop(); G.phase='menu'; $('hud').classList.add('hidden');
+
+      G.phase='countdown'; G.paused=false; G.cd=.01; G.lastCount=1; C.mode='flick';
+      __aim.test.update(.02); const countdownBegin=G.phase==='running';
+      G.phase='running'; G.paused=false; G.t=0; G.limit=999; G.cool=0; G.queued=false; G.targets=[]; G.spawnT=0; C.diff='normal'; C.mode='flick';
+      const oldSpawnRandom=Math.random; Math.random=()=>.5;
+      __aim.test.update(.02); const spawnSuccess=G.targets.length===1 && G.spawnT>0;
+      Math.random=oldSpawnRandom;
+
+      const hitZone=(ratio,points)=>{G.phase='running';G.paused=false;G.cool=0;G.view.x=0;G.view.y=0;G.stats=__aim.test.newStats();const rad=__aim.test.rpx({rn:.075});G.targets=[{id:1,nx:(W/2+rad*ratio)/W,ny:.5,rn:.075,st:'on',a:1,born:0,life:5,marks:[],kind:'sil'}];__aim.test.fire();return G.stats.score===points;};
+      C.mode='flick'; const zone100=hitZone(.5,100), zone50=hitZone(.8,50);
+
+      G.phase='running';G.paused=false;G.cool=.01;G.queued=true;G.stats=__aim.test.newStats();G.targets=[];
+      __aim.test.update(.02); const queuedShot=G.stats.shots===1 && !G.queued;
+
+      const prevMode=C.mode; C.mode='precision';
+      const noGroup={mode:'precision',diff:'normal',size:'M',move:'none',freq:'mid',time:60,score:0,hits:0,shots:0,misses:0,acc:0,avgRt:null,bestRt:null,avgErrPct:null,avgErrPx:null,expired:0,fouls:0,trackPct:null,group:null};
+      __aim.test.showResult(noGroup,null); const groupFallback=$('rTable').innerHTML.includes('>-</b>');
+      C.mode=prevMode; G.phase='menu'; G.paused=false; G.targets=[]; AC=null;
+      return {objectLoad,objectCatch,historyCatch,webkit,audioPaths,dprDefault,fallbackOk,noTargetFallback,trackingPlacement,stationaryMove,sessionFallback,countdownBegin,spawnSuccess,zone100,zone50,queuedShot,groupFallback};
+    }""")
+    check('内部: 未実行だった保存・音声・配置・射撃・集計分岐', r == {'objectLoad': True, 'objectCatch': True, 'historyCatch': True, 'webkit': True, 'audioPaths': True, 'dprDefault': True, 'fallbackOk': True, 'noTargetFallback': True, 'trackingPlacement': True, 'stationaryMove': True, 'sessionFallback': True, 'countdownBegin': True, 'spawnSuccess': True, 'zone100': True, 'zone50': True, 'queuedShot': True, 'groupFallback': True}, r)
+
     close_ctx(ctx)
 
     # User-facing settings controls and persistence.
