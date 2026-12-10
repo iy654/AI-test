@@ -207,8 +207,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
 
     # Rendering and result-table formatting/advice branches.
     r = p.evaluate("""() => {
-      const bg=BG; let transforms=0; const oldTransform=ctx.setTransform; ctx.setTransform=function(){transforms++; return oldTransform.apply(ctx,arguments);};
-      BG=null; __aim.test.render(); const renderEarly=transforms===0; BG=bg; ctx.setTransform=oldTransform;
+      const bg=__aim.test.getBackground(); let transforms=0; const oldTransform=ctx.setTransform; ctx.setTransform=function(){transforms++; return oldTransform.apply(ctx,arguments);};
+      __aim.test.setBackground(null); __aim.test.render(); const renderEarly=transforms===0; __aim.test.setBackground(bg); ctx.setTransform=oldTransform;
       const kinds=['sil','steel','prec'];
       const oldTargets=G.targets; G.targets=kinds.map((kind,i)=>({id:i+1,kind,nx:.5+i*.01,ny:.35,rn:.055,st:'on',a:1,marks:[]}));
       __aim.test.render(); G.targets=oldTargets;
@@ -417,13 +417,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       if(oldWK) Object.defineProperty(window,'webkitAudioContext',oldWK); else delete window.webkitAudioContext;
 
       let oscStarts=0, oscStops=0, noiseStarts=0;
-      AC={state:'running',currentTime:0,sampleRate:8000,destination:{},
+      __aim.test.setAudio({state:'running',currentTime:0,sampleRate:8000,destination:{},
         createOscillator(){return {type:'',frequency:{value:0},connect(n){return n;},start(){oscStarts++;},stop(){oscStops++;}};},
         createGain(){return {gain:{value:0,setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(n){return n;}};},
         createBuffer(ch,n){return {getChannelData(){return new Float32Array(n);}};},
         createBufferSource(){return {connect(n){return n;},start(){noiseStarts++;}};},
         createBiquadFilter(){return {frequency:{value:0},connect(n){return n;}};}
-      };
+      });
       S.mute=false; S.volume=.5;
       __aim.test.tone(440,.05,'sine',.1);
       __aim.test.noise(.02,.1,0);
