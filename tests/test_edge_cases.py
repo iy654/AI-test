@@ -2,7 +2,7 @@ import json
 from test_aim import check
 
 
-def run(b, new_page, st, tg, wait_phase, wait_target, aim_at, start):
+def run(b, new_page, st, tg, wait_phase, wait_target, aim_at, start, shoot):
     # Camera/crosshair interaction, including cases not covered by the original suite.
     ctx, p, errs, reqs = new_page(
         b, cfg={'mode': 'flick', 'time': 8, 'diff': 'normal', 'size': 'M', 'move': 'none', 'freq': 'mid'},
@@ -34,7 +34,7 @@ def run(b, new_page, st, tg, wait_phase, wait_target, aim_at, start):
             q = aligned[0]
             check('追加: 視点操作で標的が中央に一致', abs(q['x'] - 640) < 2 and abs(q['y'] - 360) < 2, q)
             before = st(p)['stats']['hits']
-            p.mouse.click(10, 10)
+            shoot(p)
             check('追加: カーソル位置ではなく中央クロスヘアで命中判定', st(p)['stats']['hits'] == before + 1, st(p)['stats'])
         else:
             check('追加: 視点操作で標的が中央に一致', False, '標的が視点操作中に消失')
@@ -42,7 +42,7 @@ def run(b, new_page, st, tg, wait_phase, wait_target, aim_at, start):
 
     p.wait_for_timeout(180)
     shots = st(p)['stats']['shots']
-    p.mouse.click(20, 20, button='right')
+    p.evaluate("() => document.querySelector('#cv').dispatchEvent(new MouseEvent('mousedown', {button:2, bubbles:true, cancelable:true}))")
     check('追加: 右クリックでは射撃しない', st(p)['stats']['shots'] == shots)
 
     # A resize must scale the camera offset and preserve the center reticle.
