@@ -367,6 +367,31 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('内部: 設定スライダー・チェックボックス・色選択が状態へ反映', p.evaluate("S.sensX===1.75 && S.mute===true && S.crossColor==='#ff5a5a'"))
     p.reload()
     check('内部: UIから変更した設定が再読み込み後も保持', p.evaluate("S.sensX===1.75 && S.mute===true && S.crossColor==='#ff5a5a'"))
+    p.click('#btnSettings')
+    p.evaluate("""() => {
+      const f=$('sFov'); f.value='110'; f.dispatchEvent(new Event('input',{bubbles:true}));
+      G.phase='running'; f.value='105'; f.dispatchEvent(new Event('input',{bubbles:true})); G.phase='menu';
+    }""")
+    check('内部: FOV変更が設定状態へ反映される', p.evaluate("S.fov===105"))
+    p.click('#btnSettingsClose')
+    p.click('#modes button[data-mode="tracking"]')
+    check('内部: モードボタンのクリックでモードが変更される', p.evaluate("C.mode==='tracking'"))
+    p.evaluate("() => { $('selTime').value='30'; $('selTime').dispatchEvent(new Event('change',{bubbles:true})); }")
+    check('内部: 時間選択イベントが数値設定へ反映される', p.evaluate("C.time===30"))
+    p.evaluate("() => { G.phase='running'; G.paused=true; $('pause').classList.remove('hidden'); }")
+    p.click('#btnPauseSettings')
+    check('内部: 一時停止画面から設定を開ける', p.evaluate("!$('settings').classList.contains('hidden')"))
+    p.click('#btnSettingsClose')
+    r = p.evaluate("""() => {
+      const old=Object.getOwnPropertyDescriptor(localStorage,'removeItem');
+      Object.defineProperty(localStorage,'removeItem',{configurable:true,value:()=>{throw new Error('blocked');}});
+      let intercepted=false; try { localStorage.removeItem('probe'); } catch(e) { intercepted=true; }
+      $('btnReset').click(); $('btnConfirmYes').click();
+      if(old) Object.defineProperty(localStorage,'removeItem',old); else delete localStorage.removeItem;
+      G.paused=false; G.phase='menu';
+      return intercepted && $('confirm').classList.contains('hidden');
+    }""")
+    check('内部: 履歴削除の保存領域エラーを捕捉して確認画面を閉じる', r, r)
     check('内部: 設定操作後もブラウザエラーなし', not errs, errs)
     close_ctx(ctx)
 
