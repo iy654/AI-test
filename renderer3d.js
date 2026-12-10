@@ -34,11 +34,11 @@ function render(o){let d=Math.min(devicePixelRatio||1,2),w=Math.floor(innerWidth
  let ya=(o.yaw||0)*Math.PI/180,pi=(o.pitch||0)*Math.PI/180,eye=[0,1.7,7],dir=[Math.sin(ya)*Math.cos(pi),Math.sin(pi),-Math.cos(ya)*Math.cos(pi)],center=eye.map((v,i)=>v+dir[i]*20),m=mult(persp(68*Math.PI/180,w/h,.1,300),view(eye,center));gl.uniformMatrix4fv(L.m,false,m);gl.uniform3f(L.fog,.62,.72,.78);
  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(a.slice(0,env*9)),gl.STATIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,env);
  let start=a.length;let x=1.02,y=-.78,z=-2.1-(o.kick||0)*.08,metal=[.18,.21,.22],dark=[.06,.075,.08],steel=[.42,.46,.47],wood=[.25,.19,.12];
- box(x,y,z,.38,.2,.9,metal);box(x,y+.12,z-.1,.32,.04,.75,steel);box(x,y-.18,z+.2,.22,.36,.24,dark);box(x,y-.31,z+.16,.2,.08,.3,wood);box(x,y+.02,z-.62,.12,.1,.45,dark);cyl(x,y+.02,z-.87,.065,.4,dark);
+ box(x,y,z,.38,.2,.9,metal);box(x,y+.12,z-.1,.32,.04,.75,steel);box(x,y-.18,z+.2,.22,.36,.24,dark);box(x,y-.31,z+.16,.2,.08,.3,wood);box(x,y+.02,z-.62,.12,.1,.45,dark);cylZ(x,y+.02,z-.72,.065,.55,dark);
  let type=o.weapon||'assault';
  if(type==='handgun'){box(x,y-.08,z-.4,.23,.13,.28,steel);box(x,y-.27,z+.14,.16,.33,.16,dark);}
- if(type==='shotgun'){box(x,y+.02,z-.92,.2,.16,.52,steel);cyl(x-.06,y+.02,z-.98,.05,.68,dark);box(x,y-.07,z-.52,.3,.14,.35,wood);}
- if(type==='sniper'){box(x,y+.2,z-.34,.14,.14,.6,dark);cyl(x,y+.21,z-.35,.09,.56,steel);box(x,y+.22,z-.78,.09,.1,.16,steel);}
+ if(type==='shotgun'){box(x,y+.02,z-.92,.2,.16,.52,steel);cylZ(x-.06,y+.02,z-.70,.055,.72,dark);box(x,y-.07,z-.52,.3,.14,.35,wood);}
+ if(type==='sniper'){box(x,y+.2,z-.34,.14,.14,.6,dark);cylZ(x,y+.21,z-.58,.09,.62,steel);box(x,y+.22,z-.78,.09,.1,.16,steel);}
  if(type==='smg'){box(x,y+.03,z-.73,.22,.13,.32,steel);box(x,y-.29,z+.14,.17,.4,.16,dark);box(x,y+.16,z-.4,.14,.08,.2,dark);}
  if(type==='assault'){box(x,y+.04,z-.62,.18,.13,.35,steel);box(x,y-.3,z+.15,.17,.4,.16,dark);box(x,y+.18,z-.42,.16,.09,.2,dark);}
  meta.weaponParts=(a.length-start)/9;gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(a.slice(start)),gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,(a.length-start)/9);a.length=start;
