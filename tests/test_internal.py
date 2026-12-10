@@ -445,7 +445,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const noTargetFallback=!!__aim.test.pickPos(.055);
       G.targets=[]; G.lastSpawn=null;
       C.mode='tracking'; C.move='h';
-      const trackingPlacement=!!__aim.test.pickPos(.02);
+      const trackingPlacement=!!__aim.test.spawnTarget({pos:{x:W/2,y:H*.35},life:1e9});
       G.targets=[]; G.lastSpawn=null;
       C.mode='flick'; C.move='none';
       const stationary={nx:.5,ny:.5,rn:.05,vx:0,vy:0,st:'on',a:1};
