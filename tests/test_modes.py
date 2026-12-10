@@ -128,9 +128,9 @@ def run(b, check, new_page, st, tg, wait_phase, wait_target, aim_at, start):
     p.mouse.click(640, 360); a = st(p)['aim']
     check('反動OFFで発射後も照準位置が動かない', p.evaluate('effAim().y') == a['y'] and p.evaluate('recPx()') == 0)
     ctx.close()
-    ctx2 = b.new_context(viewport={'width': 1280, 'height': 720}); p2 = ctx2.new_page()
-    p2.goto('file:///home/claude/aim/aim-min.html'); p2.evaluate("localStorage.setItem('aimtrainer.settings.v1', JSON.stringify({sensX:2,sensY:1.5,crossColor:'#ff5a5a',recoil:false}))"); p2.reload()
+    ctx2, p2, errs2, reqs2 = new_page(b, settings={'sensX': 2, 'sensY': 1.5, 'crossColor': '#ff5a5a', 'recoil': False})
     check('設定が再読込後も保持される(感度/照準色/反動)', p2.evaluate('S.sensX') == 2 and p2.evaluate('S.crossColor') == '#ff5a5a' and p2.evaluate('S.recoil') == False and p2.evaluate('S.sensY') == 1.5)
+    check('設定保存後にブラウザ再読込しても実行時エラーなし', not errs2, errs2)
     ctx2.close()
 
     # ---- ポインターロック経路（既定ON）: クラッシュせず、Escで停止/再開 ----
