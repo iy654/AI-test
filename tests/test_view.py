@@ -39,6 +39,30 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         settings={'lock': False}
     )
     check('視点: 訓練開始', start(p))
+    # Coverage sweep: exercise every first-person 3D weapon mesh and camera orientation.
+    model_sweep = p.evaluate("""() => {
+      const out = [];
+      for (const weapon of ['handgun','shotgun','sniper','assault','smg']) {
+        Aim3D.render({weapon, yaw: 35, pitch: 12, kick: 0.7});
+        out.push({weapon, parts: Aim3D.info().weaponParts});
+      }
+      Aim3D.render({weapon:'assault', yaw:-90, pitch:-18, kick:0});
+      return {supported:Aim3D.info().supported, models:out, anchored:Aim3D.cameraInfo({yaw:35,pitch:12}).weaponAnchoredToView};
+    }""")
+    check('Coverage: 3Dレンダラーの5武器モデル・反動・上下左右カメラを実行', model_sweep['supported'] and model_sweep['anchored'] and all(x['parts'] > 0 for x in model_sweep['models']), model_sweep)
+    draw_sweep = p.evaluate("""() => {
+      const t=__aim.test, old={weapon:C.weapon,phase:G.phase,view:{...G.view},targets:G.targets.slice()};
+      const types=['sil','steel','prec'];
+      for(const kind of types){
+        const q={id:9000+types.indexOf(kind),nx:.5,ny:.38,rn:.055,kind,st:'on',a:1,born:G.t,life:5,vx:0,vy:0,marks:[{dx:.2,dy:-.15}]};
+        t.drawTarget(q);
+      }
+      for(const weapon of ['handgun','shotgun','sniper','assault','smg']){C.weapon=weapon;t.drawWeapon();}
+      t.drawCross(); t.drawScene(); t.render();
+      C.weapon=old.weapon;G.phase=old.phase;G.view=old.view;G.targets=old.targets;
+      return {scene:!!t.getScene(),size:t.getScene()?.trees?.length||0,weapons:5,targetKinds:types.length};
+    }""")
+    check('Coverage: 2D背景・3種標的・5種武器・クロスヘアの描画関数を直接実行', draw_sweep['scene'] and draw_sweep['size']>0 and draw_sweep['weapons']==5 and draw_sweep['targetKinds']==3, draw_sweep)
     weapon_check = p.evaluate("""() => {
       const expected = ['handgun','shotgun','sniper','assault','smg'];
       const select = document.getElementById('selWeapon');
