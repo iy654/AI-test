@@ -208,7 +208,7 @@ const SFX = {
 /* ============ 画面サイズ・背景（オフスクリーンに事前描画） ============ */
 const cv = $('cv'), ctx = cv.getContext('2d');
 let W = 800, H = 600, DPR = 1, BG = null;
-function field() { return { x0: W * 0.08, x1: W * 0.92, y0: H * 0.19, y1: H * 0.50 }; }  // 土手(バックストップ)より上に標的を出す
+function field() { return { x0: W * 0.08, x1: W * 0.92, y0: H * 0.19, y1: H * 0.58 }; }  // 照準中央より少し下まで動けるようにし、トラッキングを成立させる
 function unitR() { return H * 0.62 * Math.pow(90 / clamp(S.fov, 60, 120), 0.9); } // FOVで標的の見かけの大きさが変わる
 function buildBG() {
   BG = document.createElement('canvas'); BG.width = Math.ceil(W * DPR); BG.height = Math.ceil(H * DPR);
