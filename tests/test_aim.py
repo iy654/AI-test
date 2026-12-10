@@ -3,6 +3,8 @@ from playwright.sync_api import sync_playwright
 
 URL = 'file://' + __import__('os').path.abspath(__import__('os').path.join(__import__('os').path.dirname(__file__), '..', 'index.html')) + ''
 RESULTS = []
+COVERAGE_DATA = []
+COVERAGE_SESSIONS = {}
 def check(name, cond, info=''):
     RESULTS.append((name, bool(cond), info))
     print(('PASS ' if cond else 'FAIL ') + name + ((' | ' + str(info)) if info != '' else ''), flush=True)
@@ -10,6 +12,10 @@ def check(name, cond, info=''):
 def new_page(browser, cfg=None, settings=None, vp=(1280, 720)):
     ctx = browser.new_context(viewport={'width': vp[0], 'height': vp[1]})
     page = ctx.new_page()
+    cdp = ctx.new_cdp_session(page)
+    cdp.send('Profiler.enable')
+    cdp.send('Profiler.startPreciseCoverage', {'callCount': True, 'detailed': True})
+    COVERAGE_SESSIONS[id(ctx)] = cdp
     errs, reqs = [], []
     page.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     page.on('console', lambda m: errs.append('console.error: ' + m.text) if m.type == 'error' else None)
@@ -21,6 +27,33 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720)):
     page.add_init_script("localStorage.setItem('aimtrainer.settings.v1', %s); localStorage.setItem('aimtrainer.config.v1', %s);" % (json.dumps(json.dumps(s)), json.dumps(json.dumps(c))))
     page.goto(URL)
     return ctx, page, errs, reqs
+
+def close_ctx(ctx):
+    cdp = COVERAGE_SESSIONS.pop(id(ctx), None)
+    if cdp:
+        try:
+            COVERAGE_DATA.extend(cdp.send('Profiler.takePreciseCoverage').get('result', []))
+            cdp.send('Profiler.stopPreciseCoverage')
+        except Exception as e:
+            print('COVERAGE_CAPTURE_WARNING:', str(e), flush=True)
+        try: cdp.detach()
+        except Exception: pass
+    ctx.close()
+
+def coverage_report():
+    ranges = {}
+    for script in COVERAGE_DATA:
+        if not script.get('url', '').endswith('index.html'):
+            continue
+        for fn in script.get('functions', []):
+            for r in fn.get('ranges', []):
+                key = (r['startOffset'], r['endOffset'])
+                ranges[key] = max(r['count'], ranges.get(key, 0))
+    total = len(ranges)
+    covered = sum(1 for count in ranges.values() if count > 0)
+    pct = 100.0 * covered / total if total else 0.0
+    print('JS V8 block/function coverage: %d/%d (%.2f%%)' % (covered, total, pct), flush=True)
+    return pct
 
 def st(page): return page.evaluate('__aim.state()')
 def tg(page): return page.evaluate('__aim.targets()')
@@ -177,7 +210,7 @@ def run(playwright_browser):
     check('2回目で標的が出現し統計がリセットされる', wait_target(p) is not None and st(p)['stats']['shots'] == 0)
     check('Escで中止→メニューへ戻れる', (p.keyboard.press('Escape') or True) and (p.click('#btnQuit') or True) and st(p)['phase'] == 'menu' and p.is_visible('#menu'))
     check('エラー・外部通信なし(1)', not errs and all(u.startswith('file:') or u.startswith('data:') or u.startswith('blob:') for u in reqs), (errs, [u for u in reqs if not u.startswith('file:')]))
-    ctx.close()
+    close_ctx(ctx)
     return
 
 if __name__ == '__main__':
@@ -187,8 +220,9 @@ if __name__ == '__main__':
         import test_modes
         import test_edge_cases
         if which in ('all', 'core'): run(b)
-        if which in ('all', 'modes'): test_modes.run(b, check, new_page, st, tg, wait_phase, wait_target, aim_at, start, shoot)
-        if which in ('all', 'edge'): test_edge_cases.run(b, new_page, st, tg, wait_phase, wait_target, aim_at, start, shoot)
+        if which in ('all', 'modes'): test_modes.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
+        if which in ('all', 'edge'): test_edge_cases.run(b, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
+        coverage_report()
         b.close()
     bad = [r for r in RESULTS if not r[1]]
     print('\n===== %d/%d passed =====' % (len(RESULTS) - len(bad), len(RESULTS)))
