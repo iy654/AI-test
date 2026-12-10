@@ -14,7 +14,7 @@ function tri(A,B,C,col){let N=norm(cross(sub(B,A),sub(C,A)));for(let q of [A,B,C
 function quad(A,B,C,D,col){tri(A,B,C,col);tri(A,C,D,col);}
 function box(x,y,z,w,h,d,c){let x0=x-w/2,x1=x+w/2,y0=y-h/2,y1=y+h/2,z0=z-d/2,z1=z+d/2;quad(P(x0,y0,z1),P(x1,y0,z1),P(x1,y1,z1),P(x0,y1,z1),c);quad(P(x1,y0,z0),P(x0,y0,z0),P(x0,y1,z0),P(x1,y1,z0),c);quad(P(x0,y0,z0),P(x0,y0,z1),P(x0,y1,z1),P(x0,y1,z0),c);quad(P(x1,y0,z1),P(x1,y0,z0),P(x1,y1,z0),P(x1,y1,z1),c);quad(P(x0,y1,z1),P(x1,y1,z1),P(x1,y1,z0),P(x0,y1,z0),c);quad(P(x0,y0,z0),P(x1,y0,z0),P(x1,y0,z1),P(x0,y0,z1),c);}
 function cone(x,y,z,r,h,c){for(let i=0;i<9;i++){let t=i*Math.PI*2/9,u=(i+1)*Math.PI*2/9;tri(P(x,y+h/2,z),P(x+Math.cos(u)*r,y-h/2,z+Math.sin(u)*r),P(x+Math.cos(t)*r,y-h/2,z+Math.sin(t)*r),c);}}
-function ball(x,y,z,r,c){for(let j=0;j<5;j++)for(let i=0;i<8;i++){let pt=(v,t)=>P(x+r*Math.cos(v)*Math.cos(t),y+r*Math.sin(v),z+r*Math.cos(v)*Math.sin(t)),v0=-Math.PI/2+j*Math.PI/5,v1=v0+Math.PI/5,t0=i*Math.PI/4,t1=t0+Math.PI/4;quad(pt(v0,t0),pt(v0,t1),pt(v1,t1),pt(v1,t0),c);}}
+function ball(x,y,z,r,c,lat=5,lon=8){for(let j=0;j<lat;j++)for(let i=0;i<lon;i++){let pt=(v,t)=>P(x+r*Math.cos(v)*Math.cos(t),y+r*Math.sin(v),z+r*Math.cos(v)*Math.sin(t)),v0=-Math.PI/2+j*Math.PI/lat,v1=v0+Math.PI/lat,t0=i*Math.PI*2/lon,t1=t0+Math.PI*2/lon;quad(pt(v0,t0),pt(v0,t1),pt(v1,t1),pt(v1,t0),c);}}
 function cyl(x,y,z,r,h,c){for(let i=0;i<10;i++){let t=i*Math.PI/5,u=(i+1)*Math.PI/5;quad(P(x+Math.cos(t)*r,y-h/2,z+Math.sin(t)*r),P(x+Math.cos(u)*r,y-h/2,z+Math.sin(u)*r),P(x+Math.cos(u)*r,y+h/2,z+Math.sin(u)*r),P(x+Math.cos(t)*r,y+h/2,z+Math.sin(t)*r),c);}}
 function cylZ(x,y,z,r,len,c){for(let i=0;i<12;i++){let t=i*Math.PI/6,u=(i+1)*Math.PI/6;quad(P(x+Math.cos(t)*r,y+Math.sin(t)*r,z),P(x+Math.cos(u)*r,y+Math.sin(u)*r,z),P(x+Math.cos(u)*r,y+Math.sin(u)*r,z-len),P(x+Math.cos(t)*r,y+Math.sin(t)*r,z-len),c);}}
 function build(){
@@ -23,8 +23,8 @@ function build(){
  for(let i=0;i<74;i++){let x=(i%2?1:-1)*(9+Math.random()*60),z=-8-Math.random()*90,h=4+Math.random()*9,r=.9+Math.random()*1.3;cyl(x,h*.32,z,.17,h*.64,[.25,.18,.11]);for(let j=0;j<3;j++)cone(x+(Math.random()-.5)*.3,h*.4+j*h*.17,z,r*(1-j*.23),h*.58,[.10+Math.random()*.05,.21+Math.random()*.08,.12+Math.random()*.04]);meta.trees++;}
  for(let i=0;i<30;i++){let x=(i%2?1:-1)*(12+Math.random()*52),z=-12-Math.random()*78,h=3.8+Math.random()*4.8;cyl(x,h*.34,z,.22,h*.68,[.28,.20,.12]);let y=h*.78;ball(x,y,z,1.65,[.25+Math.random()*.06,.32+Math.random()*.08,.17]);ball(x-.9,y-.2,z+.2,1.15,[.19,.29,.15]);ball(x+.85,y-.1,z-.2,1.2,[.28,.35,.18]);meta.broadleaf++;meta.trees++;}
  for(let i=0;i<5200;i++){let x=(Math.random()-.5)*116,z=-2-Math.random()*110,y=-.1+Math.sin(x*.12+z*.04)*.1,h=.12+Math.random()*.4;tri(P(x,y,z),P(x-.07,y,z-.02),P(x+(Math.random()-.5)*.15,y+h,z),[.23,.31,.14]);meta.grass++;}
- for(let i=0;i<620;i++){let x=(Math.random()-.5)*108,z=-2-Math.random()*120;ball(x,-.02,z,.04+Math.random()*.13,[.34,.30,.23]);meta.rocks++;}
- for(let i=0;i<13;i++){let x=(Math.random()-.5)*130,y=18+Math.random()*13,z=-55-Math.random()*100;for(let j=0;j<4;j++)ball(x+(j-1.5)*2.4,y,z,2.6,[.80,.86,.9]);meta.clouds++;}
+ for(let i=0;i<620;i++){let x=(Math.random()-.5)*108,z=-2-Math.random()*120;ball(x,-.02,z,.04+Math.random()*.13,[.34,.30,.23],3,5);meta.rocks++;}
+ for(let i=0;i<13;i++){let x=(Math.random()-.5)*130,y=18+Math.random()*13,z=-55-Math.random()*100;for(let j=0;j<4;j++)ball(x+(j-1.5)*2.4,y,z,2.6,[.80,.86,.9],4,6);meta.clouds++;}
  for(let i=0;i<9;i++){let x=(i-4)*5;box(x,.7,-24,.14,1.4,.14,[.42,.44,.38]);box(x,.16,-24,.9,.2,.5,[.32,.35,.30]);}
 }
 build();const env=a.length/9,buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
