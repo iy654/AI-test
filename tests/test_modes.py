@@ -37,15 +37,21 @@ def run(b, check, new_page, st, tg, wait_phase, wait_target, aim_at, start, shoo
 
     # ---- トラッキング ----
     ctx, p, errs, reqs = new_page(b, cfg={'mode': 'tracking', 'time': 8, 'diff': 'normal', 'size': 'L', 'move': 'none', 'freq': 'mid'})
-    start(p); t0 = time.time(); jumps = 0; last = None; maxj = 0; n = 0
+    start(p)
+    first = wait_target(p, 4)
+    check('トラッキング開始時に標的が出現', first is not None)
+    if first:
+        aim_at(p, first['x'], first['y'])
+        p.wait_for_timeout(80)
+    t0 = time.time(); maxj = 0
     while st(p)['phase'] == 'running' and time.time() - t0 < 12:
         ts = [t for t in tg(p) if t['st'] != 'out']
         if ts:
-            t = ts[0]; aim_at(p, t['x'], t['y'])
-            if last: maxj = max(maxj, math.hypot(t['x'] - last[0], t['y'] - last[1]))
-            last = (t['x'], t['y']); n += 1
+            t = ts[0]
+            maxj = max(maxj, math.hypot(t['x'] - 640, t['y'] - 360))
+            aim_at(p, t['x'], t['y'])
         p.wait_for_timeout(20)
-    check('トラッキング標的が滑らかに移動する(最大移動量/ポーリング)', maxj < 60, round(maxj, 1))
+    check('トラッキング標的が滑らかに移動し照準追従で中央近くに保てる', maxj < 60, round(maxj, 1))
     check('トラッキング終了→結果に追従率が出る', wait_phase(p, 'result', 5) and p.evaluate('G.last.trackPct') is not None, p.evaluate('G.last.trackPct'))
     tp = p.evaluate('G.last.trackPct')
     check('標的を追い続けると追従率が高い(>=70%)', tp >= 70, round(tp, 1))
