@@ -41,7 +41,7 @@ def close_ctx(ctx):
     ctx.close()
 
 def coverage_report():
-    ranges = {}
+    ranges, names = {}, {}
     for script in COVERAGE_DATA:
         if not script.get('url', '').endswith('index.html'):
             continue
@@ -49,10 +49,22 @@ def coverage_report():
             for r in fn.get('ranges', []):
                 key = (r['startOffset'], r['endOffset'])
                 ranges[key] = max(r['count'], ranges.get(key, 0))
+                names[key] = fn.get('functionName') or '<anonymous>'
     total = len(ranges)
     covered = sum(1 for count in ranges.values() if count > 0)
     pct = 100.0 * covered / total if total else 0.0
     print('JS V8 block/function coverage: %d/%d (%.2f%%)' % (covered, total, pct), flush=True)
+    try:
+        html = open(__import__('os').path.join(__import__('os').path.dirname(__file__), '..', 'index.html'), encoding='utf-8').read()
+        source = html.split('<script>', 1)[1].split('</script>', 1)[0]
+        uncovered = sorted((a, b, names[(a, b)]) for (a, b), count in ranges.items() if count == 0)
+        print('UNCOVERED JS BLOCKS (%d):' % len(uncovered), flush=True)
+        for a, b, name in uncovered:
+            line = source.count('\\n', 0, a) + 1
+            end_line = source.count('\\n', 0, b) + 1
+            print('  lines %d-%d function=%s offsets=%d-%d' % (line, end_line, name, a, b), flush=True)
+    except Exception as e:
+        print('COVERAGE_DETAIL_WARNING:', str(e), flush=True)
     return pct
 
 def st(page): return page.evaluate('__aim.state()')
