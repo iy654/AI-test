@@ -37,15 +37,20 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
 
     # Audio initialization, muted/zero-volume and active sound paths.
     r = p.evaluate("""() => {
-      const original = window.AudioContext;
-      const originalWebkit = window.webkitAudioContext;
+      const original = Object.getOwnPropertyDescriptor(window, 'AudioContext');
+      const originalWebkit = Object.getOwnPropertyDescriptor(window, 'webkitAudioContext');
       AC = null;
-      window.AudioContext = function(){ throw new Error('audio unavailable'); };
-      window.webkitAudioContext = undefined;
+      Object.defineProperty(window, 'AudioContext', {configurable:true, value:undefined});
+      Object.defineProperty(window, 'webkitAudioContext', {configurable:true, value:undefined});
       __aim.test.audioInit();
       const caught = AC === null;
-      window.AudioContext = original;
-      window.webkitAudioContext = originalWebkit;
+      const webkitFake = function(){ this.state='running'; this.resume=()=>Promise.resolve(); };
+      Object.defineProperty(window, 'webkitAudioContext', {configurable:true, value:webkitFake});
+      AC = null; __aim.test.audioInit();
+      const webkitFallback = !!AC && AC.state === 'running';
+      Object.defineProperty(window, 'AudioContext', original);
+      if(originalWebkit) Object.defineProperty(window, 'webkitAudioContext', originalWebkit);
+      else delete window.webkitAudioContext;
       S.mute = true; S.volume = 1;
       const muted = __aim.test.vol() === 0;
       S.mute = false; S.volume = 2;
@@ -54,24 +59,26 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const floored = __aim.test.vol() === 0;
       __aim.test.tone(440, .05, 'sine', .1);
       __aim.test.noise(.03, .1, 300);
+      let lastOsc=null, lastFilter=null;
       AC = {
         state:'suspended', currentTime:0, sampleRate:8000, destination:{},
         resume(){ this.state='running'; return Promise.resolve(); },
-        createOscillator(){ return {type:'',frequency:{value:0},connect(node){return node;},start(){},stop(){}}; },
+        createOscillator(){ lastOsc={type:'',frequency:{value:0},connect(node){return node;},start(){},stop(){}}; return lastOsc; },
         createGain(){ return {gain:{value:0,setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(node){return node;}}; },
         createBuffer(ch,n){ return {getChannelData(){return new Float32Array(n);}}; },
         createBufferSource(){ return {buffer:null,connect(node){return node;},start(){}}; },
-        createBiquadFilter(){ return {type:'',frequency:{value:0},connect(node){return node;}}; }
+        createBiquadFilter(){ lastFilter={type:'',frequency:{value:0},connect(node){return node;}}; return lastFilter; }
       };
       S.volume = .5;
       __aim.test.audioInit();
-      __aim.test.tone(440, .05, 'sine', .1);
-      __aim.test.noise(.03, .1, 300);
+      __aim.test.tone(440, .05, undefined, .1);
+      __aim.test.noise(.03, .1);
+      const defaults = lastOsc.type === 'sine' && lastFilter.frequency.value === 300;
       const resumed = AC.state === 'running';
       AC.state = 'suspended'; __aim.test.audioInit();
-      return {caught, muted, capped, floored, created: !!AC, resumed: resumed && AC.state === 'running'};
+      return {caught, webkitFallback, muted, capped, floored, created: !!AC, resumed: resumed && AC.state === 'running', defaults};
     }""")
-    check('内部: WebAudio生成失敗・ミュート・音量上下限・音声生成を処理', r == {'caught': True, 'muted': True, 'capped': True, 'floored': True, 'created': True, 'resumed': True}, r)
+    check('内部: WebAudio生成失敗・ミュート・音量上下限・音声生成を処理', r == {'caught': True, 'webkitFallback': True, 'muted': True, 'capped': True, 'floored': True, 'created': True, 'resumed': True, 'defaults': True}, r)
     # Fallbacks and deterministic spawn-selection rejection branches.
     r = p.evaluate("""() => {
       const old = Math.random; Math.random = () => .5;
