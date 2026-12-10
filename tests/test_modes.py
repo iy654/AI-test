@@ -41,6 +41,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     first = wait_target(p, 4)
     check('トラッキング開始時に標的が出現', first is not None)
     if first:
+        # 下側への配置可否は乱数任せにせず、テスト対象を画面中央より下へ固定する
+        p.evaluate("""() => { const t = G.targets.find(x => x.st !== 'out'); if (t) { t.ny = 0.68; t.vy = 0; } }""")
+    if first:
         # 標的は動き続けるため、位置取得→視点合わせ→再取得を1回の評価内で行う（フレーム更新の割り込みを避ける）
         q = p.evaluate("""(id) => {
           const t0 = __aim.targets().find(q => q.id === id); if (!t0) return null;
