@@ -77,7 +77,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
    <label class="f">標的移動<select id="selMove"><option value="none">固定</option><option value="h">横移動</option><option value="v">縦移動</option></select></label>
    <label class="f">出現頻度<select id="selFreq"><option value="low">低</option><option value="mid">標準</option><option value="high">高</option></select></label>
   </div>
-  <div class="note" id="lockNote">マウス照準は「ポインターロック」を使用します。訓練開始時にマウスカーソルが画面内に固定され、<b>Esc</b>キーで解除（一時停止）できます。ロックが使えない環境では、カーソル位置を照準とする方式に自動で切り替わります。設定で無効にもできます。</div>
+  <div class="note" id="lockNote">マウス移動で視点が動き、照準（クロスヘア）は常に画面中央に固定されます。訓練開始時にポインターロックを使用します。<b>Esc</b>キーで一時停止できます。</div>
   <div class="row">
    <button class="primary" id="btnStart">訓練開始</button>
    <button id="btnSettings">設定</button>
@@ -249,14 +249,14 @@ function buildBG() {
   const sg = g.createLinearGradient(0, 0, W * 0.09, 0); sg.addColorStop(0, 'rgba(0,0,0,.6)'); sg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sg; g.fillRect(0, 0, W * 0.09, H);
   const sg2 = g.createLinearGradient(W, 0, W * 0.91, 0); sg2.addColorStop(0, 'rgba(0,0,0,.6)'); sg2.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sg2; g.fillRect(W * 0.91, 0, W * 0.09, H);
 }
-const G = { phase: 'menu', paused: false, aim: { x: 400, y: 300 }, targets: [], marks: [], pops: [] };
+const G = { phase: 'menu', paused: false, aim: { x: 400, y: 300 }, view: { x: 0, y: 0 }, targets: [], marks: [], pops: [] };
 function resize() {
   const ow = W, oh = H;
   DPR = Math.min(window.devicePixelRatio || 1, 2); W = Math.max(320, window.innerWidth); H = Math.max(240, window.innerHeight);
   cv.width = Math.floor(W * DPR); cv.height = Math.floor(H * DPR);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   // 画面サイズが変わっても、照準と標的の相対位置が変わらないよう比率で再配置する
-  if (G.aim && ow && oh) { G.aim.x = G.aim.x / ow * W; G.aim.y = G.aim.y / oh * H; }
+  if (G.aim && ow && oh) { G.aim.x = W / 2; G.aim.y = H / 2; G.view.x = (G.view.x || 0) / ow * W; G.view.y = (G.view.y || 0) / oh * H; }
   buildBG();
   if (typeof render === 'function' && G.phase !== 'running' && G.phase !== 'countdown') render();
 }
@@ -277,10 +277,12 @@ function params() {
 function rpx(t) { return t.rn * unitR() * 1.0; }                  // 標的の基準半径(px)
 function tScale(t) { return t.st === 'in' ? t.a : t.st === 'out' ? t.a : 1; }
 function curR(t) { return rpx(t) * (0.35 + 0.65 * tScale(t)); }  // 現在の見た目の半径＝当たり判定の半径
-function tx(t) { return t.nx * W; }
-function ty(t) { return t.ny * H; }
+function tx(t) { return t.nx * W - G.view.x; }
+function ty(t) { return t.ny * H - G.view.y; }
 function recPx() { return S.recoil ? G.rec * H * 0.012 * S.recoilAmt : 0; }
-function effAim() { return { x: G.aim.x, y: G.aim.y - recPx() }; }
+function effAim() { return { x: W / 2, y: H / 2 }; }
+function lookBy(dx, dy) { G.view.x = clamp(G.view.x + dx, -W * 0.6, W * 0.6); G.view.y = clamp(G.view.y + dy, -H * 0.4, H * 0.4); G.aim.x = W / 2; G.aim.y = H / 2; }
+function lookAtScreen(x, y) { lookBy(x - W / 2, y - H / 2); }
 function activeTargets() { return G.targets.filter(t => t.st !== 'out'); }
 
 function pickPos(rn) {
@@ -305,7 +307,7 @@ function pickPos(rn) {
 function spawnTarget(opts) {
   const p = params(), pos = opts && opts.pos || pickPos(p.rn);
   if (!pos) return null;
-  const t = { id: ++TID, nx: pos.x / W, ny: pos.y / H, rn: p.rn, kind: (opts && opts.kind) || ({ reaction: 'steel', precision: 'prec' }[C.mode] || 'sil'), st: 'in', a: 0, born: G.t, life: (opts && opts.life) || p.life, vx: 0, vy: 0, marks: [], ang: rand(0, Math.PI * 2), phase: rand(0, 6), spd: p.speed };
+  const t = { id: ++TID, nx: (pos.x + G.view.x) / W, ny: (pos.y + G.view.y) / H, rn: p.rn, kind: (opts && opts.kind) || ({ reaction: 'steel', precision: 'prec' }[C.mode] || 'sil'), st: 'in', a: 0, born: G.t, life: (opts && opts.life) || p.life, vx: 0, vy: 0, marks: [], ang: rand(0, Math.PI * 2), phase: rand(0, 6), spd: p.speed };
   const dir = Math.random() < 0.5 ? -1 : 1;
   if (C.mode !== 'tracking') { if (C.move === 'h') t.vx = dir * p.speed; else if (C.move === 'v') t.vy = dir * p.speed; }
   G.targets.push(t); return t;
@@ -324,10 +326,10 @@ function moveTarget(t, dt) {
     let x = tx(t) + vx * dt, y = ty(t) + vy * dt;
     if (x < f.x0 + r) { x = f.x0 + r; t.ang = Math.PI - t.ang; } else if (x > f.x1 - r) { x = f.x1 - r; t.ang = Math.PI - t.ang; }
     if (y < f.y0 + r) { y = f.y0 + r; t.ang = -t.ang; } else if (y > f.y1 - r) { y = f.y1 - r; t.ang = -t.ang; }
-    t.nx = x / W; t.ny = y / H; return;
+    t.nx = (x + G.view.x) / W; t.ny = (y + G.view.y) / H; return;
   }
-  if (t.vx) { let x = tx(t) + t.vx * W * dt; if (x < f.x0 + r) { x = f.x0 + r; t.vx = Math.abs(t.vx); } else if (x > f.x1 - r) { x = f.x1 - r; t.vx = -Math.abs(t.vx); } t.nx = x / W; }
-  if (t.vy) { let y = ty(t) + t.vy * H * dt; if (y < f.y0 + r) { y = f.y0 + r; t.vy = Math.abs(t.vy); } else if (y > f.y1 - r) { y = f.y1 - r; t.vy = -Math.abs(t.vy); } t.ny = y / H; }
+  if (t.vx) { let x = tx(t) + t.vx * W * dt; if (x < f.x0 + r) { x = f.x0 + r; t.vx = Math.abs(t.vx); } else if (x > f.x1 - r) { x = f.x1 - r; t.vx = -Math.abs(t.vx); } t.nx = (x + G.view.x) / W; }
+  if (t.vy) { let y = ty(t) + t.vy * H * dt; if (y < f.y0 + r) { y = f.y0 + r; t.vy = Math.abs(t.vy); } else if (y > f.y1 - r) { y = f.y1 - r; t.vy = -Math.abs(t.vy); } t.ny = (y + G.view.y) / H; }
 }
 
 /* ---- セッション管理 ---- */
@@ -336,7 +338,7 @@ function startSession() {
   audioInit();
   G.stats = newStats(); G.targets = []; G.marks = []; G.pops = []; G.t = 0; G.cd = 3; G.cool = 0; G.queued = false; G.rec = 0; G.shake = 0; G.flash = 0; G.spawnT = 0; G.lastSpawn = null;
   G.limit = Number(C.time) || 60; G.paused = false; G.phase = 'countdown'; G.rs = 'wait'; G.rWait = 0; G.cueTimer = 0; G.lastCount = 4;
-  G.aim.x = W / 2; G.aim.y = H * 0.4;
+  G.aim.x = W / 2; G.aim.y = H / 2; G.view.x = 0; G.view.y = 0;
   ['menu', 'settings', 'pause', 'result'].forEach(id => $(id).classList.add('hidden'));
   $('hud').classList.remove('hidden'); $('cue').classList.remove('hidden');
   if (typeof requestLock === 'function') requestLock();
@@ -548,7 +550,8 @@ function render() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
   ctx.save();
   if (S.shake && G.shake > 0 && G.phase === 'running' && !G.paused) ctx.translate((Math.random() - 0.5) * 5 * G.shake, (Math.random() - 0.5) * 5 * G.shake);
-  ctx.drawImage(BG, 0, 0, W, H);
+  ctx.fillStyle = '#24271f'; ctx.fillRect(0, 0, W, H);
+  ctx.drawImage(BG, -G.view.x, -G.view.y, W, H);
   for (const m of G.marks) { ctx.globalAlpha = Math.min(1, m.life); ctx.fillStyle = 'rgba(15,15,12,.9)'; ctx.beginPath(); ctx.arc(m.x, m.y, 2.6, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(220,210,180,.7)'; ctx.stroke(); ctx.globalAlpha = 1; }
   for (const t of G.targets) drawTarget(t);
   drawWeapon();
@@ -593,9 +596,9 @@ document.addEventListener('mousemove', e => {
     // ロック直後の最初の入力や異常に大きな移動量(ブラウザ由来のスパイク)は無視する
     if (G.skipMoves > 0) { G.skipMoves--; return; }
     if (Math.abs(e.movementX) > 300 || Math.abs(e.movementY) > 300) return;
-    G.aim.x = clamp(G.aim.x + e.movementX * S.sensX, 0, W); G.aim.y = clamp(G.aim.y + e.movementY * S.sensY, 0, H);
+    lookBy(e.movementX * S.sensX, e.movementY * S.sensY);
   }
-  else { G.aim.x = clamp(e.clientX, 0, W); G.aim.y = clamp(e.clientY, 0, H); }
+  else { lookBy(e.movementX * S.sensX, e.movementY * S.sensY); }
 });
 cv.addEventListener('mousedown', e => { if (e.button !== 0) return; e.preventDefault(); audioInit(); if (G.phase === 'running' && !G.paused) fire(); });
 cv.addEventListener('contextmenu', e => e.preventDefault());
@@ -686,7 +689,8 @@ function showResult(r, prev) {
 window.__aim = {
   G, C, S, field, endSession, pauseGame, resumeGame, startSession, summarize, loadHist,
   targets: () => G.targets.map(t => ({ id: t.id, x: tx(t), y: ty(t), r: curR(t), st: t.st, a: t.a, kind: t.kind, vx: t.vx, vy: t.vy })),
-  state: () => ({ phase: G.phase, paused: G.paused, t: G.t, cd: G.cd, rs: G.rs, stats: G.stats, aim: { ...G.aim }, rec: G.rec, raf: !!raf, locked: !!document.pointerLockElement, cool: G.cool, limit: G.limit }),
+  lookAt: lookAtScreen,
+  state: () => ({ phase: G.phase, paused: G.paused, t: G.t, cd: G.cd, rs: G.rs, stats: G.stats, aim: { x: W / 2, y: H / 2 }, view: { ...G.view }, rec: G.rec, raf: !!raf, locked: !!document.pointerLockElement, cool: G.cool, limit: G.limit }),
   size: () => ({ W, H, DPR })
 };
 
