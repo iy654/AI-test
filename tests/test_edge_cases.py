@@ -1,0 +1,93 @@
+import json
+from test_aim import check
+
+
+def run(b, new_page, st, tg, wait_phase, wait_target, aim_at, start):
+    # Camera/crosshair interaction, including cases not covered by the original suite.
+    ctx, p, errs, reqs = new_page(
+        b, cfg={'mode': 'flick', 'time': 8, 'diff': 'normal', 'size': 'M', 'move': 'none', 'freq': 'mid'},
+        settings={'lock': False}
+    )
+    s = st(p)
+    check('追加: 初期照準は画面中央', s['aim']['x'] == 640 and s['aim']['y'] == 360)
+    check('追加: 初期視点オフセットはゼロ', s['view']['x'] == 0 and s['view']['y'] == 0)
+    check('追加: システムカーソルを非表示にする', p.locator('#cv').evaluate("(e)=>getComputedStyle(e).cursor") == 'none')
+
+    check('追加: 訓練開始', start(p))
+    p.mouse.move(640, 360)
+    p.mouse.move(660, 380)
+    s = st(p)
+    check('追加: マウス移動で視点オフセットが変化', abs(s['view']['x']) + abs(s['view']['y']) > 0, s['view'])
+    check('追加: マウス移動後も照準座標は画面中央', abs(s['aim']['x'] - 640) < .01 and abs(s['aim']['y'] - 360) < .01, s['aim'])
+
+    p.evaluate('__aim.lookAt(1000000, 1000000)')
+    s = st(p)
+    check('追加: 視点移動の上限を超えない', abs(s['view']['x']) <= 1280 * .6 and abs(s['view']['y']) <= 720 * .4, s['view'])
+
+    # Align a live target with the fixed center crosshair, then click away from it.
+    t = wait_target(p, 5)
+    check('追加: カメラ試験用の標的が出現', t is not None)
+    if t:
+        p.evaluate('([x,y]) => __aim.lookAt(x,y)', [t['x'], t['y']])
+        aligned = [q for q in tg(p) if q['id'] == t['id']]
+        if aligned:
+            q = aligned[0]
+            check('追加: 視点操作で標的が中央に一致', abs(q['x'] - 640) < 2 and abs(q['y'] - 360) < 2, q)
+            before = st(p)['stats']['hits']
+            p.mouse.click(10, 10)
+            check('追加: カーソル位置ではなく中央クロスヘアで命中判定', st(p)['stats']['hits'] == before + 1, st(p)['stats'])
+        else:
+            check('追加: 視点操作で標的が中央に一致', False, '標的が視点操作中に消失')
+            check('追加: カーソル位置ではなく中央クロスヘアで命中判定', False, '標的が視点操作中に消失')
+
+    p.wait_for_timeout(180)
+    shots = st(p)['stats']['shots']
+    p.mouse.click(20, 20, button='right')
+    check('追加: 右クリックでは射撃しない', st(p)['stats']['shots'] == shots)
+
+    # A resize must scale the camera offset and preserve the center reticle.
+    p.evaluate('__aim.lookAt(900, 500)')
+    old_size = p.evaluate('__aim.size()')
+    old_view = st(p)['view']
+    p.set_viewport_size({'width': 900, 'height': 560})
+    p.wait_for_timeout(120)
+    new_size = p.evaluate('__aim.size()')
+    new_view = st(p)['view']
+    check('追加: リサイズで視点オフセットの比率を維持', abs(new_view['x'] / new_size['W'] - old_view['x'] / old_size['W']) < .01 and abs(new_view['y'] / new_size['H'] - old_view['y'] / old_size['H']) < .01, (old_view, new_view))
+    check('追加: リサイズ後も照準は画面中央', abs(st(p)['aim']['x'] - new_size['W'] / 2) < .01 and abs(st(p)['aim']['y'] - new_size['H'] / 2) < .01)
+    p.set_viewport_size({'width': 1280, 'height': 720})
+
+    # Pointer-lock failure must leave the non-lock camera path available.
+    p.evaluate("document.dispatchEvent(new Event('pointerlockerror'))")
+    check('追加: ポインターロック失敗イベントで例外が発生しない', not errs, errs)
+    ctx.close()
+
+    # Defensive storage parsing and safe no-shot result handling.
+    ctx, p, errs, reqs = new_page(b, settings={'lock': False})
+    p.evaluate("""() => {
+      localStorage.setItem('aimtrainer.settings.v1', '{broken');
+      localStorage.setItem('aimtrainer.config.v1', '{broken');
+      localStorage.setItem('aimtrainer.history.v1', '{broken');
+    }""")
+    p.reload()
+    check('追加: 壊れたlocalStorage JSONから初期値で復旧', p.evaluate("S.sensX === 1 && C.mode === 'flick' && __aim.loadHist().length === 0"), p.evaluate("({sensX:S.sensX,mode:C.mode,hist:__aim.loadHist()})"))
+    check('追加: 壊れた保存データでも画面エラーなし', not errs, errs)
+    p.evaluate('__aim.startSession(); __aim.endSession(); __aim.endSession()')
+    r = p.evaluate('G.last')
+    check('追加: 0発終了時の命中率は0で平均値はnull', r['shots'] == 0 and r['acc'] == 0 and r['avgRt'] is None and r['avgErrPx'] is None, r)
+    check('追加: 終了処理を2回呼んでも履歴は重複しない', len(p.evaluate('__aim.loadHist()')) == 1, len(p.evaluate('__aim.loadHist()')))
+    ctx.close()
+
+    # History retention is capped at 500 entries.
+    ctx, p, errs, reqs = new_page(b, settings={'lock': False})
+    p.evaluate("""() => {
+      localStorage.setItem('aimtrainer.history.v1', JSON.stringify(
+        Array.from({length: 500}, (_, i) => ({key: 'old-' + i, score: i, acc: 50}))
+      ));
+      __aim.startSession();
+      __aim.endSession();
+    }""")
+    check('追加: 履歴保存件数は最大500件', len(p.evaluate('__aim.loadHist()')) == 500, len(p.evaluate('__aim.loadHist()')))
+    check('追加: 履歴上限到達後も最新記録を保持', p.evaluate("__aim.loadHist().slice(-1)[0].key === G.last.key"))
+    check('追加: 履歴上限処理で実行時エラーなし', not errs, errs)
+    ctx.close()
