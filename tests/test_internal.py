@@ -223,7 +223,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
 
     r = p.evaluate("""() => {
       const oldAim=G.aim; G.aim=null; __aim.test.resize(); const nullAimResize=!!BG; G.aim=oldAim;
-      C.time=0; S.lock=false; __aim.startSession(); const timeFallback=G.limit===60; __aim.test.stopLoop(); G.phase='menu';
+      C.time=0; S.lock=false; __aim.startSession(); const timeFallback=G.limit===60; __aim.test.stopLoop(); G.phase='running'; G.paused=false;
       G.stats=__aim.test.newStats(); C.mode='flick'; G.t=0; G.limit=100; G.spawnT=100;
       G.targets=[{id:999,nx:(W/2+G.view.x)/W,ny:(H/2+G.view.y)/H,rn:.05,st:'on',a:1,born:0,life:.001,vx:0,vy:0,marks:[],kind:'sil'}];
       __aim.test.update(.02); const expired=G.stats.expired===1;
