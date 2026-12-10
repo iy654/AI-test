@@ -16,7 +16,6 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720)):
     cdp.send('Profiler.enable')
     cdp.send('Profiler.startPreciseCoverage', {'callCount': True, 'detailed': True})
     COVERAGE_SESSIONS[id(ctx)] = cdp
-    page.on('load', lambda: COVERAGE_DATA.extend(cdp.send('Profiler.takePreciseCoverage').get('result', [])))
     errs, reqs = [], []
     page.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     page.on('console', lambda m: errs.append('console.error: ' + m.text) if m.type == 'error' else None)
