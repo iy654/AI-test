@@ -649,7 +649,7 @@ function drawCross() {
 function render() {
   if (!BG) return;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
-  const yaw = viewYawDegrees(), pitch = (G.view.y / Math.max(1, H)) * 55;
+  const yaw = viewYawDegrees(), pitch = -(G.view.y / Math.max(1, H)) * 55; // マウス下移動=視点下向き、マウス上移動=視点上向き
   if (window.Aim3D && Aim3D.supported) Aim3D.render({ weapon: C.weapon || 'assault', kick: S.recoil ? G.rec * S.recoilAmt : 0, yaw, pitch });
   ctx.save();
   if (S.shake && G.shake > 0 && G.phase === 'running' && !G.paused) ctx.translate((Math.random() - 0.5) * 5 * G.shake, (Math.random() - 0.5) * 5 * G.shake);
