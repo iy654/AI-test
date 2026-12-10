@@ -232,12 +232,16 @@ function buildScene() {
   sc.clouds = []; { const [a, b] = sc.x.cloud; for (let x = a; x < b; x += 160 + rnd() * 200) sc.clouds.push({ x, y: -L.up * 0.9 + rnd() * (hz - H * 0.14 + L.up * 0.9), w: 70 + rnd() * 120, h: 10 + rnd() * 16 }); }
   sc.far = ridge(PAR.far, H * 0.13, 16, 0.0042, 0.013);
   sc.near = ridge(PAR.near, H * 0.075, 12, 0.007, 0.021);
-  sc.trees = []; { const [a, b] = sc.x.mid; for (let x = a; x < b; x += 7 + rnd() * 6) sc.trees.push([x, H * (0.016 + rnd() * 0.03), 4 + rnd() * 5]); }
+  sc.trees = []; { const [a, b] = sc.x.mid; for (let x = a; x < b; x += 34 + rnd() * 72) {
+    const depth = rnd(), h = H * (0.045 + rnd() * 0.10) * (0.65 + depth * 0.55);
+    sc.trees.push({ x, h, w: h * (0.24 + rnd() * 0.16), trunk: h * (0.28 + rnd() * 0.12), tone: rnd(), lean: (rnd() - 0.5) * h * 0.12, shape: Math.floor(rnd() * 3) });
+  } }
   sc.marks = [{ t: 'tower', x: -0.30 * W }, { t: 'flag', x: 0.30 * W }, { t: 'mast', x: 0.96 * W }, { t: 'hangar', x: 1.30 * W }]; // 左右の向きを見分ける目印
   { const [a, b] = sc.x.ground, q1 = rnd() * 6, q2 = rnd() * 6; sc.berm = []; for (let x = a; x <= b + 20; x += 20) sc.berm.push([x, -(H * 0.045 + H * 0.018 * Math.sin(x * 0.0025 + q1) + H * 0.008 * Math.sin(x * 0.009 + q2))]);
     sc.bermDots = []; for (let i = 0; i < Math.ceil((b - a) / 5); i++) sc.bermDots.push([a + rnd() * (b - a), -rnd() * H * 0.075, 1 + rnd() * 3, 1 + rnd() * 2, rnd() < 0.5]);
     sc.pillars = []; const cols = ['#c9b458', '#d7d9cf', '#b5482f', '#d7d9cf', '#c9b458']; for (let i = -4; i <= 4; i++) { const x = W * 0.25 + i * W * 0.5; if (x > a && x < b) sc.pillars.push({ x, col: cols[Math.abs(i) % cols.length] }); }
     sc.hangers = []; for (let x = Math.floor(a / (W * 0.12)) * W * 0.12; x < b; x += W * 0.12) sc.hangers.push(x); }
+  sc.groundTufts = []; { const [a, b] = sc.x.ground; for (let i = 0; i < 1800; i++) sc.groundTufts.push({ x: a + rnd() * (b - a), z: 3 + rnd() * 110, len: 1 + rnd() * 8, seed: rnd() }); }
   const tile = document.createElement('canvas'); tile.width = tile.height = 160; const tg = tile.getContext('2d'); // 地面の粒子（端が周期的につながる縁取り描画で、繰り返しの継ぎ目が出ない）
   for (let i = 0; i < 420; i++) { const x = rnd() * 160, y = rnd() * 160, s = 1 + rnd() * 1.5; tg.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.10)'; for (const ox of [-160, 0, 160]) for (const oy of [-160, 0, 160]) tg.fillRect(x + ox, y + oy, s, s); }
   try { sc.grain = ctx.createPattern(tile, 'repeat'); } catch (e) { sc.grain = null; }
@@ -263,7 +267,22 @@ function drawScene() {
   layer(PAR.far, () => poly(SC.far, 40, '#7f918c'));     // 遠景の山（薄く霞む）
   layer(PAR.near, () => poly(SC.near, 40, '#5b6f63'));   // 中景の丘
   layer(PAR.mid, () => {
-    ctx.fillStyle = '#34452f'; ctx.beginPath(); for (const t of SC.trees) { ctx.moveTo(t[0] - t[2], hz + 6); ctx.lineTo(t[0], hz + 6 - t[1]); ctx.lineTo(t[0] + t[2], hz + 6); } ctx.fill(); // 林
+    // 幹・枝・不規則な樹冠を持つ樹木。遠景の樹形は簡略化しつつ個体差を維持する。
+    for (const t of SC.trees) {
+      const base = hz + 7, top = base - t.h, cx = t.x + t.lean;
+      ctx.fillStyle = '#403b30'; ctx.fillRect(t.x - t.w * 0.075, base - t.trunk, t.w * 0.15, t.trunk);
+      ctx.strokeStyle = 'rgba(45,42,32,.9)'; ctx.lineWidth = Math.max(1, t.w * 0.035);
+      ctx.beginPath(); ctx.moveTo(t.x, base - t.trunk * 0.55); ctx.lineTo(cx - t.w * 0.3, top + t.h * 0.38); ctx.moveTo(t.x, base - t.trunk * 0.7); ctx.lineTo(cx + t.w * 0.32, top + t.h * 0.30); ctx.stroke();
+      const greens = t.tone < 0.33 ? ['#344936','#405b3d','#536c47'] : t.tone < 0.66 ? ['#3c4c36','#4b6040','#63754b'] : ['#35483d','#48604a','#5d7556'];
+      ctx.fillStyle = greens[0]; ctx.beginPath();
+      if (t.shape === 0) { ctx.moveTo(cx, top); ctx.quadraticCurveTo(cx - t.w * .85, top + t.h * .24, cx - t.w * .55, base - t.trunk * .25); ctx.quadraticCurveTo(cx, base + 2, cx + t.w * .58, base - t.trunk * .2); ctx.quadraticCurveTo(cx + t.w * .82, top + t.h * .22, cx, top); }
+      else if (t.shape === 1) { ctx.moveTo(cx, top); ctx.lineTo(cx - t.w * .62, base - t.trunk * .12); ctx.lineTo(cx - t.w * .36, top + t.h * .32); ctx.lineTo(cx + t.w * .48, base - t.trunk * .1); ctx.closePath(); }
+      else { ctx.ellipse(cx, top + t.h * .46, t.w * .62, t.h * .48, 0, 0, Math.PI * 2); }
+      ctx.fill();
+      ctx.fillStyle = greens[1]; ctx.globalAlpha = .72;
+      for (let j = 0; j < 5; j++) { const px = cx + Math.sin(j * 2.31 + t.x) * t.w * .34, py = top + t.h * (.18 + j * .12); ctx.beginPath(); ctx.ellipse(px, py, t.w * (.18 + (j % 2) * .07), t.h * .13, (j - 2) * .08, 0, Math.PI * 2); ctx.fill(); }
+      ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(180,190,130,.12)'; ctx.beginPath(); ctx.ellipse(cx - t.w * .15, top + t.h * .32, t.w * .16, t.h * .2, -.3, 0, Math.PI * 2); ctx.fill();
+    } // 樹木
     for (const m of SC.marks) {
       if (m.t === 'tower') { ctx.fillStyle = '#3a3d36'; ctx.fillRect(m.x - 5, hz - H * 0.16, 10, H * 0.16); ctx.fillStyle = '#454a40'; ctx.fillRect(m.x - 18, hz - H * 0.19, 36, H * 0.04); ctx.fillStyle = 'rgba(220,214,140,.55)'; ctx.fillRect(m.x - 14, hz - H * 0.18, 28, H * 0.012); }
       else if (m.t === 'flag') { ctx.fillStyle = '#2c2e29'; ctx.fillRect(m.x - 1.5, hz - H * 0.11, 3, H * 0.11); ctx.fillStyle = '#b5482f'; ctx.fillRect(m.x + 1.5, hz - H * 0.11, H * 0.035, H * 0.022); }
@@ -281,6 +300,16 @@ function drawScene() {
     g = ctx.createLinearGradient(0, hz, 0, hz + H * 0.45); g.addColorStop(0, '#7d8570'); g.addColorStop(0.35, '#444a38'); g.addColorStop(1, '#2b2e23');
     ctx.fillStyle = g; ctx.fillRect(x0, hz, x1 - x0, bottom - hz);
     if (SC.grain) { ctx.fillStyle = SC.grain; ctx.fillRect(x0, hz, x1 - x0, bottom - hz); }
+    // 手前ほど大きくなる砂利・草の小さな塊。射撃レーン中央は視認性を優先して密度を抑える。
+    for (const d of SC.groundTufts) {
+      const depth = K / d.z, y = hz + depth, x = d.x;
+      if (y < hz + 3 || y > bottom || x < x0 || x > x1) continue;
+      const scale = clamp(depth / (H * .45), .025, 1.2), len = d.len * scale;
+      if (Math.abs(x - W / 2) < depth * .12 && d.seed < .72) continue;
+      ctx.strokeStyle = d.seed < .52 ? 'rgba(34,48,28,.55)' : 'rgba(170,151,112,.42)';
+      ctx.lineWidth = Math.max(.45, scale * 1.4); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (d.seed - .5) * len, y - len * (.3 + d.seed * .35)); ctx.stroke();
+      if (d.seed > .78) { ctx.fillStyle = 'rgba(170,154,121,.38)'; ctx.beginPath(); ctx.ellipse(x, y, len * .35, Math.max(.5, len * .12), 0, 0, Math.PI * 2); ctx.fill(); }
+    }
     const zmin = Math.max(1.5, K / (bottom - hz));
     for (let z = Math.ceil(zmin / 4) * 4; z <= 240; z += 4) { const y = hz + K / z; ctx.strokeStyle = 'rgba(10,12,6,' + (0.1 + 0.3 * Math.max(0, 1 - z / 150)).toFixed(3) + ')'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); } // 奥ほど密で薄い横線
     ctx.strokeStyle = 'rgba(10,12,6,.3)'; ctx.lineWidth = 1; ctx.beginPath(); for (let i = -28; i <= 28; i++) { ctx.moveTo(W / 2, hz); ctx.lineTo(W / 2 + i * SC.sw * 0.5 * (bottom - hz), bottom); } ctx.stroke(); // 奥へ収束するレーン線
