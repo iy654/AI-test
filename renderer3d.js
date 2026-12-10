@@ -35,6 +35,8 @@ function mult(a,b){let o=Array(16);for(let r=0;r<4;r++)for(let c=0;c<4;c++)o[c*4
 function render(o){let d=Math.min(devicePixelRatio||1,2),w=Math.floor(innerWidth*d),h=Math.floor(innerHeight*d);if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
  let ya=(o.yaw||0)*Math.PI/180,pi=(o.pitch||0)*Math.PI/180,eye=[0,1.7,7],dir=[Math.sin(ya)*Math.cos(pi),Math.sin(pi),-Math.cos(ya)*Math.cos(pi)],center=eye.map((v,i)=>v+dir[i]*20),m=mult(persp(68*Math.PI/180,w/h,.1,420),view(eye,center));gl.uniformMatrix4fv(L.m,false,m);gl.uniform3f(L.fog,.62,.72,.78);
  gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.drawArrays(gl.TRIANGLES,0,env);gl.clear(gl.DEPTH_BUFFER_BIT);
+ // FPSのビューモデルはワールドカメラと分離し、旋回・上下視点移動でも画面右下に固定する
+ const vm=mult(persp(68*Math.PI/180,w/h,.1,420),view([0,0,0],[0,0,-1]));gl.uniformMatrix4fv(L.m,false,vm);
  let start=a.length;let x=1.02,y=-.78,z=-2.1-(o.kick||0)*.08,metal=[.18,.21,.22],dark=[.06,.075,.08],steel=[.42,.46,.47],wood=[.25,.19,.12];
  box(x,y,z,.38,.2,.9,metal);box(x,y+.12,z-.1,.32,.04,.75,steel);box(x,y-.18,z+.2,.22,.36,.24,dark);box(x,y-.31,z+.16,.2,.08,.3,wood);box(x,y+.02,z-.62,.12,.1,.45,dark);cylZ(x,y+.02,z-.72,.065,.55,dark);
  let type=o.weapon||'assault';
@@ -45,5 +47,5 @@ function render(o){let d=Math.min(devicePixelRatio||1,2),w=Math.floor(innerWidth
  if(type==='assault'){box(x,y+.04,z-.62,.18,.13,.35,steel);box(x,y-.3,z+.15,.17,.4,.16,dark);box(x,y+.18,z-.42,.16,.09,.2,dark);box(x,y+.24,z-.25,.12,.05,.36,steel);box(x,y-.12,z-.50,.16,.24,.13,dark);}
  meta.weaponParts=(a.length-start)/9;const gunData=new Float32Array(a.slice(start));gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,gunData);gl.drawArrays(gl.TRIANGLES,env,gunData.length/9);a.length=start;
 }
-window.Aim3D={supported:true,render,cameraInfo(o={}){let ya=(o.yaw||0)*Math.PI/180,pi=(o.pitch||0)*Math.PI/180;return{yaw:o.yaw||0,pitch:o.pitch||0,direction:[Math.sin(ya)*Math.cos(pi),Math.sin(pi),-Math.cos(ya)*Math.cos(pi)]};},info(){return{supported:true,renderer:'WebGL 3D',...meta,vertices:env,groundNearZ:4.5,groundFarZ:4.5-109*2.8,groundHalfWidth:240};}};
+window.Aim3D={supported:true,render,cameraInfo(o={}){let ya=(o.yaw||0)*Math.PI/180,pi=(o.pitch||0)*Math.PI/180;return{yaw:o.yaw||0,pitch:o.pitch||0,direction:[Math.sin(ya)*Math.cos(pi),Math.sin(pi),-Math.cos(ya)*Math.cos(pi)],weaponAnchoredToView:true};},info(){return{supported:true,renderer:'WebGL 3D',...meta,vertices:env,groundNearZ:4.5,groundFarZ:4.5-109*2.8,groundHalfWidth:240};}};
 })();
