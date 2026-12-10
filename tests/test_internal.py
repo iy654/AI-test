@@ -339,6 +339,21 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     }""")
     check('内部: リサイズ・時間既定値・時間切れ・精密スポーン・射撃スキップ・標的終了', r == {'nullAimResize': True, 'dprFallback': True, 'timeFallback': True, 'expired': True, 'precisionSpawn': True, 'skippedTargets': True, 'trackingHit': True, 'midFire': True, 'reactionHit': True, 'killIdempotent': True, 'activeSpawn': True, 'noSpawn': True, 'cueHidden': True, 'quit': True}, r)
 
+    r = p.evaluate("""() => {
+      G.stats=__aim.test.newStats(); C.mode='tracking';
+      Object.assign(G.stats,{shots:2,hits:1,score:10,rts:[.2,.4],errPct:[10,20],errPx:[2,4],impacts:[{dx:0,dy:0},{dx:1,dy:1}],trackT:.5,trackTotal:1});
+      const populated=__aim.summarize();
+      G.stats=__aim.test.newStats(); C.mode='flick';
+      const empty=__aim.summarize();
+      G.phase='running'; G.paused=false; G.t=1; G.limit=100; G.targets=[]; G.stats=__aim.test.newStats();
+      __aim.endSession(); const first=G.phase==='result' && !!G.last; const saved=G.last;
+      __aim.endSession(); const early=saved===G.last;
+      return {populated:populated.acc===50 && populated.avgRt===.3 && populated.bestRt===.2 && populated.group>0 && populated.trackPct===50 && populated.score===35,
+        empty:empty.acc===0 && empty.avgRt===null && empty.bestRt===null && empty.trackPct===null && empty.group===null,
+        first,early};
+    }""")
+    check('内部: 集計の空/非空データ・散布・追従率・終了の二重呼び出し', r == {'populated': True, 'empty': True, 'first': True, 'early': True}, r)
+
     close_ctx(ctx)
 
     # User-facing settings controls and persistence.
