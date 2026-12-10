@@ -115,10 +115,11 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     camera_sign = p.evaluate("""() => ({
       up: Aim3D.cameraInfo({pitch: 12}).direction[1],
       down: Aim3D.cameraInfo({pitch: -12}).direction[1],
-      neutral: Aim3D.cameraInfo({pitch: 0}).direction[1]
+      neutral: Aim3D.cameraInfo({pitch: 0}).direction[1],
+      weaponAnchored: Aim3D.cameraInfo({yaw: 45, pitch: 15}).weaponAnchoredToView
     })""")
     check('3D: 上下カメラ操作の符号がFPS標準（上を見ると上向き、下を見ると下向き）',
-          camera_sign['up'] > 0 and camera_sign['down'] < 0 and abs(camera_sign['neutral']) < 1e-8, camera_sign)
+          camera_sign['up'] > 0 and camera_sign['down'] < 0 and abs(camera_sign['neutral']) < 1e-8 and camera_sign['weaponAnchored'], camera_sign)
     check('3D: WebGLレンダラーが有効で、地形・山・森林・草・岩・雲の3Dメッシュが生成される',
           info.get('supported') and info.get('vertices', 0) > 100000 and info.get('trees', 0) >= 60 and info.get('grass', 0) >= 5000 and info.get('rocks', 0) >= 500 and info.get('clouds', 0) >= 10 and info.get('mountains', 0) >= 3, info)
     render_check = p.evaluate("""() => {
