@@ -546,7 +546,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     }""")
     check('内部: 設定スライダー・チェックボックス・色選択が状態へ反映', p.evaluate("S.sensX===1.75 && S.mute===true && S.crossColor==='#ff5a5a'"))
     p.reload()
-    check('内部: UIから変更した設定が再読み込み後も保持', p.evaluate("S.sensX===1.75 && S.mute===true && S.crossColor==='#ff5a5a'"))
+    r = p.evaluate("() => ({sensX:S.sensX,mute:S.mute,color:S.crossColor,stored:localStorage.getItem('aimtrainer.settings.v1')})")
+    check('内部: UIから変更した設定が再読み込み後も保持', r['sensX']==1.75 and r['mute'] is True and r['color']=='#ff5a5a', r)
     p.click('#btnSettings')
     p.evaluate("""() => {
       const f=$('sFov'); f.value='110'; f.dispatchEvent(new Event('input',{bubbles:true}));
@@ -623,6 +624,6 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       $('btnSettings').click(); $('btnSettingsClose').click();
       return out;
     }""")
-    check('内部: 更新ループの残余分岐とメニュー・設定UIの全イベント', Object.values(r).every(Boolean), r)
+    check('内部: 更新ループの残余分岐とメニュー・設定UIの全イベント', all(r.values()), r)
     check('内部: 追加UIイベントでブラウザ実行時エラーなし', not errs, errs)
     close_ctx(ctx)
