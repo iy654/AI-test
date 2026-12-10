@@ -1,0 +1,188 @@
+import json, sys, time, math
+from playwright.sync_api import sync_playwright
+
+URL = 'file://' + __import__('os').path.abspath(__import__('os').path.join(__import__('os').path.dirname(__file__), '..', 'index.html')) + ''
+RESULTS = []
+def check(name, cond, info=''):
+    RESULTS.append((name, bool(cond), info))
+    print(('PASS ' if cond else 'FAIL ') + name + ((' | ' + str(info)) if info != '' else ''), flush=True)
+
+def new_page(browser, cfg=None, settings=None, vp=(1280, 720)):
+    ctx = browser.new_context(viewport={'width': vp[0], 'height': vp[1]})
+    page = ctx.new_page()
+    errs, reqs = [], []
+    page.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
+    page.on('console', lambda m: errs.append('console.error: ' + m.text) if m.type == 'error' else None)
+    page.on('request', lambda r: reqs.append(r.url))
+    s = {'lock': False, 'volume': 0}
+    s.update(settings or {})
+    c = {'mode': 'flick', 'time': 8, 'diff': 'normal', 'size': 'M', 'move': 'none', 'freq': 'mid'}
+    c.update(cfg or {})
+    page.add_init_script("localStorage.setItem('aimtrainer.settings.v1', %s); localStorage.setItem('aimtrainer.config.v1', %s);" % (json.dumps(json.dumps(s)), json.dumps(json.dumps(c))))
+    page.goto(URL)
+    return ctx, page, errs, reqs
+
+def st(page): return page.evaluate('__aim.state()')
+def tg(page): return page.evaluate('__aim.targets()')
+def wait_phase(page, ph, timeout=15):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        if st(page)['phase'] == ph: return True
+        page.wait_for_timeout(50)
+    return False
+def wait_target(page, timeout=6):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        ts = [t for t in tg(page) if t['st'] == 'on']
+        if ts: return ts[0]
+        page.wait_for_timeout(30)
+    return None
+def aim_at(page, x, y):
+    page.mouse.move(x, y); page.wait_for_timeout(16)
+
+def start(page):
+    page.click('#btnStart')
+    return wait_phase(page, 'running', 6)
+
+def run(playwright_browser):
+    b = playwright_browser
+
+    # ---- 1. 初期画面・開始遷移 ----
+    ctx, p, errs, reqs = new_page(b)
+    s = st(p)
+    check('初期画面はメニュー表示でゲーム未開始', s['phase'] == 'menu' and p.is_visible('#menu') and not s['raf'])
+    check('初期画面で訓練条件(モード/時間/サイズ/移動/頻度/難易度)の選択肢がある', all(p.is_visible(i) for i in ['#modes', '#selTime', '#selSize', '#selMove', '#selFreq', '#selDiff']))
+    p.click('#btnStart')
+    s = st(p)
+    check('開始ボタンでカウントダウンに遷移しメニュー非表示', s['phase'] == 'countdown' and not p.is_visible('#menu') and p.is_visible('#hud'))
+    check('訓練中に設定条件がHUDに表示される', '標準' in p.inner_text('#hCfg') and 'フリック' in p.inner_text('#hCfg'), p.inner_text('#hCfg'))
+    # 開始合図前は射撃入力が無効
+    aim_at(p, 640, 300); p.mouse.click(640, 300)
+    check('カウントダウン中の射撃は無効', st(p)['stats']['shots'] == 0)
+    check('カウント後にrunningへ', wait_phase(p, 'running', 6))
+
+    # ---- 2. 照準=マウス位置、命中判定、得点 ----
+    t = wait_target(p)
+    check('標的が出現する', t is not None)
+    fld = p.evaluate('__aim.field()')
+    aim_at(p, t['x'], t['y'])
+    a = st(p)['aim']
+    check('マウス位置と照準位置が一致', abs(a['x'] - t['x']) <= 1.01 and abs(a['y'] - t['y']) <= 1.01, a)
+    t2 = [q for q in tg(p) if q['id'] == t['id']][0]
+    aim_at(p, t2['x'], t2['y'])
+    sc0 = st(p)['stats']['score']
+    p.mouse.click(t2['x'], t2['y'])
+    s = st(p)['stats']
+    check('中心射撃で命中し150点', s['hits'] == 1 and s['score'] - sc0 == 150, (s['hits'], s['score']))
+    check('命中位置と標的中心の距離が記録される', len(s['errPx']) == 1 and s['errPx'][0] < 12, s['errPx'])
+    p.wait_for_timeout(250)
+    check('命中した標的が退場する', all(q['id'] != t['id'] for q in tg(p)))
+    # 外周ゾーンの判定: 半径の0.8倍位置 -> 50点
+    t = wait_target(p)
+    p.wait_for_timeout(200)
+    t = [q for q in tg(p) if q['id'] == t['id']][0]
+    aim_at(p, t['x'] + t['r'] * 0.8, t['y']); sc0 = st(p)['stats']['score']; p.wait_for_timeout(120)
+    p.mouse.click(t['x'] + t['r'] * 0.8, t['y'])
+    d = st(p)['stats']['score'] - sc0
+    check('外周付近(r*0.8)で50点(ゾーン判定)', d == 50, d)
+    # ミス
+    p.wait_for_timeout(150)
+    sh0 = st(p)['stats']; aim_at(p, 30, 700); p.mouse.click(30, 700)
+    s = st(p)['stats']
+    check('標的外はミスとして記録', s['misses'] == sh0['misses'] + 1 and s['shots'] == sh0['shots'] + 1 and s['score'] == sh0['score'])
+    # 縁ぎりぎり外側(r*1.15)はミス
+    p.wait_for_timeout(150)
+    t = wait_target(p)
+    if t:
+        p.wait_for_timeout(200); t = [q for q in tg(p) if q['id'] == t['id']]
+        if t:
+            t = t[0]; m0 = st(p)['stats']['misses']; aim_at(p, t['x'] + t['r'] * 1.15, t['y']); p.mouse.click(t['x'] + t['r'] * 1.15, t['y'])
+            check('見た目の縁の外側(1.15r)はミス=見た目と当たり判定が一致', st(p)['stats']['misses'] == m0 + 1)
+    # 連打で入力を取りこぼさない
+    p.wait_for_timeout(200)
+    sh0 = st(p)['stats']['shots']; aim_at(p, 30, 700)
+    p.mouse.click(30, 700); p.mouse.click(30, 700)
+    p.wait_for_timeout(300)
+    check('極短間隔の連打でも2発とも処理される(先行入力)', st(p)['stats']['shots'] == sh0 + 2, st(p)['stats']['shots'] - sh0)
+    # 反動
+    p.wait_for_timeout(300)
+    p.mouse.click(30, 700)
+    r0 = st(p)['rec']
+    p.wait_for_timeout(400)
+    r1 = st(p)['rec']
+    check('反動は発射直後に発生し一定時間で戻る', r0 > 0.5 and r1 == 0, (r0, r1))
+    # ---- 3. 一時停止 ----
+    t_before = st(p)['t']; tg_before = tg(p)
+    p.keyboard.press('Escape')
+    s = st(p)
+    check('Escで一時停止メニュー表示・ループ停止', s['paused'] and p.is_visible('#pause') and not s['raf'])
+    p.wait_for_timeout(1200)
+    s2 = st(p)
+    check('一時停止中はゲーム時間が進まない', abs(s2['t'] - s['t']) < 1e-6, (s['t'], s2['t']))
+    sh = s2['stats']['shots']; p.mouse.click(30, 700)
+    check('一時停止中は射撃入力が無効', st(p)['stats']['shots'] == sh)
+    p.click('#btnResume')
+    p.wait_for_timeout(300)
+    s3 = st(p)
+    check('再開後に時間が進み始める', (not s3['paused']) and s3['t'] > s2['t'] and s3['raf'])
+    # タブ非表示で自動一時停止
+    p.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true}); document.dispatchEvent(new Event('visibilitychange'))")
+    check('タブ非表示で自動一時停止', st(p)['paused'])
+    p.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>false})")
+    p.click('#btnResume')
+    # ---- 4. 画面サイズ変更 ----
+    t = wait_target(p)
+    p.wait_for_timeout(200)
+    t = [q for q in tg(p) if q['id'] == t['id']]
+    sz0 = p.evaluate('__aim.size()')
+    p.set_viewport_size({'width': 900, 'height': 560}); p.wait_for_timeout(200)
+    sz1 = p.evaluate('__aim.size()')
+    if t:
+        t = t[0]; t1 = [q for q in tg(p) if q['id'] == t['id']]
+        if t1:
+            check('リサイズ後も標的が相対位置を保つ', abs(t1[0]['x'] / sz1['W'] - t['x'] / sz0['W']) < 0.02 and abs(t1[0]['y'] / sz1['H'] - t['y'] / sz0['H']) < 0.02, (t1[0]['x'] / sz1['W'], t['x'] / sz0['W']))
+    # 新しい標的でリサイズ後の命中判定を確認（標的が生存中に外れた場合だけ失敗とする）
+    ok, tries, why = False, 0, ''
+    while not ok and tries < 4 and st(p)['phase'] == 'running':
+        tries += 1
+        tt = wait_target(p, 4)
+        if not tt: break
+        p.wait_for_timeout(150)
+        cur = [q for q in tg(p) if q['id'] == tt['id'] and q['st'] == 'on']
+        if not cur: continue
+        c = cur[0]; h0 = st(p)['stats']['hits']; aim_at(p, c['x'], c['y']); p.wait_for_timeout(110)
+        now = [q for q in tg(p) if q['id'] == tt['id'] and q['st'] == 'on']
+        if not now: continue
+        p.mouse.click(now[0]['x'], now[0]['y'])
+        ok = st(p)['stats']['hits'] == h0 + 1
+        why = (c, now[0])
+    check('リサイズ後も照準と当たり判定が一致(命中)', ok, why)
+    p.set_viewport_size({'width': 1280, 'height': 720})
+    # ---- 5. 終了→リザルト→再挑戦 ----
+    check('制限時間で終了しリザルト表示', wait_phase(p, 'result', 15) and p.is_visible('#result'))
+    r = p.evaluate('G.last')
+    check('命中+ミス=射撃数、命中率が正しい', r['hits'] + r['misses'] == r['shots'] and abs(r['acc'] - r['hits'] / r['shots'] * 100) < 1e-6, (r['hits'], r['misses'], r['shots'], r['acc']))
+    check('リザルトに主要項目が表示される', all(k in p.inner_text('#rTable') for k in ['合計スコア', '命中数', '射撃数', '命中率', '平均反応時間', '平均命中誤差']))
+    check('ループ停止(終了時にアニメーションループ停止)', not st(p)['raf'])
+    check('履歴がlocalStorageに保存される', len(p.evaluate('__aim.loadHist()')) == 1)
+    p.click('#btnRetry')
+    check('再挑戦で再び開始', st(p)['phase'] == 'countdown' and not p.is_visible('#result'))
+    check('2回目も正常にrunningへ', wait_phase(p, 'running', 6))
+    check('2回目で標的が出現し統計がリセットされる', wait_target(p) is not None and st(p)['stats']['shots'] == 0)
+    check('Escで中止→メニューへ戻れる', (p.keyboard.press('Escape') or True) and (p.click('#btnQuit') or True) and st(p)['phase'] == 'menu' and p.is_visible('#menu'))
+    check('エラー・外部通信なし(1)', not errs and all(u.startswith('file:') or u.startswith('data:') or u.startswith('blob:') for u in reqs), (errs, [u for u in reqs if not u.startswith('file:')]))
+    ctx.close()
+    return
+
+if __name__ == '__main__':
+    with sync_playwright() as pw:
+        b = pw.chromium.launch(headless=True, args=['--autoplay-policy=no-user-gesture-required'])
+        which = sys.argv[1] if len(sys.argv) > 1 else 'all'
+        import test_modes
+        if which in ('all', 'core'): run(b)
+        if which in ('all', 'modes'): test_modes.run(b, check, new_page, st, tg, wait_phase, wait_target, aim_at, start)
+        b.close()
+    bad = [r for r in RESULTS if not r[1]]
+    print('\n===== %d/%d passed =====' % (len(RESULTS) - len(bad), len(RESULTS)))
+    for r in bad: print('FAILED:', r[0], r[2])
+    sys.exit(1 if bad else 0)

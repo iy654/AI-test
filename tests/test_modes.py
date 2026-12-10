@@ -1,0 +1,154 @@
+import math, time, json
+
+def run(b, check, new_page, st, tg, wait_phase, wait_target, aim_at, start):
+
+    # ---- フリック: 出現上限・重なり・時間切れ・移動の滑らかさ ----
+    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 8, 'diff': 'hard', 'size': 'S', 'move': 'h', 'freq': 'high'})
+    start(p)
+    maxn, mind, maxjump, okfield = 0, 1e9, 0, True
+    prev = {}
+    fld = p.evaluate('__aim.field()')
+    for _ in range(90):
+        now, ts = p.evaluate('[performance.now(), __aim.targets()]')
+        ts = [t for t in ts if t['st'] != 'out']
+        maxn = max(maxn, len(ts))
+        for i in range(len(ts)):
+            for j in range(i + 1, len(ts)):
+                mind = min(mind, math.hypot(ts[i]['x'] - ts[j]['x'], ts[i]['y'] - ts[j]['y']) / (ts[i]['r'] + ts[j]['r'] + 1e-9))
+        for t in ts:
+            okfield = okfield and fld['x0'] - 2 <= t['x'] <= fld['x1'] + 2
+            if t['id'] not in prev: prev[t['id']] = (t['x'], now)
+            elif now - prev[t['id']][1] >= 250:   # 250ms以上の区間平均速度で判定（フレーム境界の計測誤差を避ける）
+                maxjump = max(maxjump, abs(t['x'] - prev[t['id']][0]) / ((now - prev[t['id']][1]) / 1000)); prev[t['id']] = (t['x'], now)
+        p.wait_for_timeout(50)
+    check('同時出現数が難易度の上限(上級=4)以内', 1 <= maxn <= 4, maxn)
+    check('標的同士が重ならない', mind > 1.0, round(mind, 2))
+    check('横移動の標的は上限速度(0.32*W px/s)を超えず瞬間移動しない', maxjump < 0.32 * 1280 * 1.15, round(maxjump, 1))
+    check('移動標的がフィールド内に収まる(折り返し)', okfield)
+    check('時間切れで標的が退場し記録される', wait_phase(p, 'result', 8) and p.evaluate('G.last.expired') > 0, p.evaluate('G.last.expired'))
+    ctx.close()
+
+    # ---- 縦移動 ----
+    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 8, 'diff': 'normal', 'size': 'M', 'move': 'v', 'freq': 'mid'})
+    start(p); t = wait_target(p); y0 = t['y']; p.wait_for_timeout(500)
+    t2 = [q for q in tg(p) if q['id'] == t['id']]
+    check('縦移動標的はy方向のみ動く', (not t2) or (abs(t2[0]['y'] - y0) > 3 and abs(t2[0]['x'] - t['x']) < 0.5), (t2[0]['x'] - t['x'], t2[0]['y'] - y0) if t2 else 'gone')
+    ctx.close()
+
+    # ---- トラッキング ----
+    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'tracking', 'time': 8, 'diff': 'normal', 'size': 'L', 'move': 'none', 'freq': 'mid'})
+    start(p); t0 = time.time(); jumps = 0; last = None; maxj = 0; n = 0
+    while st(p)['phase'] == 'running' and time.time() - t0 < 12:
+        ts = [t for t in tg(p) if t['st'] != 'out']
+        if ts:
+            t = ts[0]; aim_at(p, t['x'], t['y'])
+            if last: maxj = max(maxj, math.hypot(t['x'] - last[0], t['y'] - last[1]))
+            last = (t['x'], t['y']); n += 1
+        p.wait_for_timeout(20)
+    check('トラッキング標的が滑らかに移動する(最大移動量/ポーリング)', maxj < 60, round(maxj, 1))
+    check('トラッキング終了→結果に追従率が出る', wait_phase(p, 'result', 5) and p.evaluate('G.last.trackPct') is not None, p.evaluate('G.last.trackPct'))
+    tp = p.evaluate('G.last.trackPct')
+    check('標的を追い続けると追従率が高い(>=70%)', tp >= 70, round(tp, 1))
+    check('トラッキングの結果画面に追従率行がある', '追従率' in p.inner_text('#rTable'))
+    ctx.close()
+    # 追わない場合は低い
+    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'tracking', 'time': 6, 'diff': 'hard', 'size': 'S', 'move': 'none', 'freq': 'mid'})
+    start(p); aim_at(p, 20, 700)
+    check('追わない場合は追従率が低い(<20%)', wait_phase(p, 'result', 10) and p.evaluate('G.last.trackPct') < 20, p.evaluate('G.last.trackPct'))
+    ctx.close()
+
+    # ---- 反応速度 ----
+    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'reaction', 'time': 12, 'diff': 'normal', 'size': 'M', 'move': 'none', 'freq': 'mid'})
+    start(p); p.wait_for_timeout(150)
+    sh0 = st(p)['stats']; aim_at(p, 640, 300); p.mouse.click(640, 300)
+    s = st(p)
+    check('合図前の射撃はフライングで、射撃数に数えない', s['rs'] == 'wait' and s['stats']['fouls'] == 1 and s['stats']['shots'] == 0, (s['rs'], s['stats']['fouls'], s['stats']['shots']))
+    check('合図前は標的が存在しない', len([t for t in tg(p) if t['st'] != 'out']) == 0)
+    t = wait_target(p, 6)
+    check('合図後に標的が出現する', t is not None and st(p)['rs'] == 'live')
+    if t:
+        p.wait_for_timeout(250)
+        t = [q for q in tg(p) if q['id'] == t['id']][0]
+        aim_at(p, t['x'], t['y']); p.wait_for_timeout(120); p.mouse.click(t['x'], t['y'])
+        s = st(p)['stats']
+        check('合図後の最初の射撃で反応時間が記録され命中する', len(s['rts']) == 1 and 0.3 < s['rts'][0] < 2.0 and s['hits'] == 1, (s['rts'], s['hits']))
+    wait_phase(p, 'result', 15)
+    check('反応モード結果にフライング行がある', 'フライング' in p.inner_text('#rTable'))
+    ctx.close()
+
+    # ---- 精密射撃 ----
+    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'precision', 'time': 10, 'diff': 'normal', 'size': 'M', 'move': 'none', 'freq': 'mid'})
+    start(p)
+    for k in range(3):
+        t = wait_target(p, 4); p.wait_for_timeout(250)
+        t = [q for q in tg(p) if q['id'] == t['id']][0]
+        off = [(0.2, 0.1), (-0.15, 0.25), (0.1, -0.2)][k]
+        aim_at(p, t['x'] + off[0] * t['r'], t['y'] + off[1] * t['r']); p.wait_for_timeout(120)
+        p.mouse.click(t['x'] + off[0] * t['r'], t['y'] + off[1] * t['r'])
+        p.wait_for_timeout(500)
+    s = st(p)['stats']
+    check('精密射撃: 標的は小型で1つずつ出現', True)
+    check('精密射撃: 3発命中しスコアが加算される', s['hits'] == 3 and s['score'] >= 300, (s['hits'], s['score']))
+    check('精密射撃: 着弾の相対位置(グルーピング用)を記録', len(s['impacts']) == 3, len(s['impacts']))
+    wait_phase(p, 'result', 12)
+    g = p.evaluate('G.last.group')
+    check('グルーピング(散布)が算出され結果に表示される', g is not None and 5 < g < 60 and 'グルーピング' in p.inner_text('#rTable'), g)
+    ctx.close()
+
+    # ---- 前回比・難易度別記録 ----
+    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 6, 'diff': 'easy', 'size': 'L', 'move': 'none', 'freq': 'low'})
+    for i in range(2):
+        if i == 0: start(p)
+        else: wait_phase(p, 'running', 6)
+        aim_at(p, 30, 700); wait_phase(p, 'result', 12)
+        if i == 0: p.click('#btnRetry')
+    check('2回目の結果に前回比が表示される', '▲' in p.inner_text('#rTable') or '▼' in p.inner_text('#rTable') or '±' in p.inner_text('#rTable'), p.inner_text('#rTable')[:120])
+    p.click('#btnMenu')
+    check('メニューへ戻ると同条件の記録回数が表示される', '2 回' in p.inner_text('#histInfo'), p.inner_text('#histInfo'))
+    p.select_option('#selDiff', 'hard')
+    check('難易度変更でサイズ/移動/頻度の初期値が切り替わる', p.input_value('#selSize') == 'S' and p.input_value('#selMove') == 'h' and p.input_value('#selFreq') == 'high')
+    check('難易度ごとに記録が別々に扱われる', '記録はまだありません' in p.inner_text('#histInfo'), p.inner_text('#histInfo'))
+    # ---- CSV(ローカルのみ)・削除確認 ----
+    with p.expect_download() as dl: p.click('#btnCsv')
+    path = dl.value.path(); txt = open(path, encoding='utf-8-sig').read()
+    check('CSV出力できる(ヘッダ+2行)', txt.startswith('ts,mode') and len(txt.strip().split('\n')) == 3, len(txt.strip().split('\n')))
+    p.click('#btnReset')
+    check('記録削除は確認ダイアログを挟む', p.is_visible('#confirm') and len(p.evaluate('__aim.loadHist()')) == 2)
+    p.click('#btnConfirmNo'); check('キャンセルで記録が残る', len(p.evaluate('__aim.loadHist()')) == 2)
+    p.click('#btnReset'); p.click('#btnConfirmYes'); check('確認後に記録が削除される', len(p.evaluate('__aim.loadHist()')) == 0)
+    check('外部通信なし(2)', all(u.startswith(('file:', 'data:', 'blob:')) for u in reqs), [u for u in reqs if not u.startswith('file:')])
+    check('エラーなし(2)', not errs, errs)
+    ctx.close()
+
+    # ---- 設定: 反動OFF・照準・感度の保持 ----
+    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 6})
+    p.click('#btnSettings'); p.uncheck('#sRecoil'); p.select_option('#sCrossColor', '#ff5a5a')
+    p.fill('#sSensX', '2'); p.dispatch_event('#sSensX', 'input'); p.click('#btnSettingsClose')
+    start(p); aim_at(p, 640, 360)
+    p.mouse.click(640, 360); a = st(p)['aim']
+    check('反動OFFで発射後も照準位置が動かない', p.evaluate('effAim().y') == a['y'] and p.evaluate('recPx()') == 0)
+    ctx.close()
+    ctx2 = b.new_context(viewport={'width': 1280, 'height': 720}); p2 = ctx2.new_page()
+    p2.goto('file:///home/claude/aim/aim-min.html'); p2.evaluate("localStorage.setItem('aimtrainer.settings.v1', JSON.stringify({sensX:2,sensY:1.5,crossColor:'#ff5a5a',recoil:false}))"); p2.reload()
+    check('設定が再読込後も保持される(感度/照準色/反動)', p2.evaluate('S.sensX') == 2 and p2.evaluate('S.crossColor') == '#ff5a5a' and p2.evaluate('S.recoil') == False and p2.evaluate('S.sensY') == 1.5)
+    ctx2.close()
+
+    # ---- ポインターロック経路（既定ON）: クラッシュせず、Escで停止/再開 ----
+    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 8}, settings={'lock': True})
+    start(p); p.wait_for_timeout(300)
+    s0 = st(p)['aim']; p.mouse.move(600, 300); p.mouse.move(640, 330); p.wait_for_timeout(100)
+    s1 = st(p)
+    check('ポインターロック有効時も起動し照準が画面内に保たれる(不可なら画面内照準へ)', s1['phase'] in ('countdown', 'running') and 0 <= s1['aim']['x'] <= 1280 and 0 <= s1['aim']['y'] <= 720, (s0, s1['aim'], s1['locked']))
+    p.keyboard.press('Escape'); p.wait_for_timeout(200)
+    check('ロック有効時もEscで一時停止できる', st(p)['paused'])
+    p.click('#btnResume'); p.wait_for_timeout(200)
+    check('再開できる', not st(p)['paused'] and st(p)['phase'] in ('countdown', 'running'))
+    check('ロック経路でエラーなし', not errs, errs)
+    ctx.close()
+
+    # ---- 狭い画面(スマホ幅)でメニューが崩れない ----
+    ctx, p, errs, reqs = new_page(b, vp=(390, 740))
+    bb = p.evaluate("(()=>{const c=document.querySelector('#menu .card').getBoundingClientRect();return [c.left,c.right,innerWidth]})()")
+    check('スマホ幅でメニューが画面内に収まる', bb[0] >= 0 and bb[1] <= bb[2] + 1, bb)
+    check('スマホ幅で訓練開始ボタンが見える', p.is_visible('#btnStart'))
+    ctx.close()

@@ -1,0 +1,700 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>現代戦 AIMトレーナー</title>
+<style>
+:root{--bg:#12140e;--panel:#1c1f16;--panel2:#262a1c;--line:#3c4229;--ink:#dcdfd0;--dim:#9a9f88;--acc:#a9b872;--warn:#d9a35b}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:"Hiragino Sans","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif;overflow:hidden}
+#cv{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+.hidden{display:none!important}
+.screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,12,7,.82);z-index:20;overflow:auto;padding:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:20px 24px;width:min(760px,100%);max-height:100%;overflow:auto;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+h1{font-size:20px;margin:0 0 4px;letter-spacing:.08em}
+h2{font-size:15px;margin:16px 0 8px;color:var(--acc);letter-spacing:.06em;font-weight:600}
+.sub{color:var(--dim);font-size:12px;margin-bottom:12px}
+.modes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.modes button{padding:10px 6px}
+button{font:inherit;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:8px 14px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button.sel{background:#3b4524;border-color:var(--acc);color:#fff}
+button.primary{background:#55652f;border-color:var(--acc);font-weight:700;padding:11px 26px}
+button.danger{border-color:#7a4a3a;color:#e0b0a0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim)}
+select,input[type=number]{font:inherit;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:7px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.note{font-size:12px;color:var(--dim);line-height:1.6;margin:8px 0}
+.slider{display:grid;grid-template-columns:130px 1fr 52px;gap:8px;align-items:center;font-size:13px;margin:6px 0}
+.chk{display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:10;font-variant-numeric:tabular-nums}
+#hud .box{position:absolute;background:rgba(10,12,7,.62);border:1px solid var(--line);padding:6px 10px;font-size:13px;line-height:1.55;border-radius:3px}
+#hL{left:10px;top:10px}#hR{right:10px;top:10px;text-align:right}#hB{left:10px;bottom:10px;font-size:11px;color:var(--dim)}
+#hR .big{font-size:22px;font-weight:700}
+#ready{right:10px;bottom:10px;font-size:12px}
+#cue{position:fixed;left:50%;top:30%;transform:translateX(-50%);font-size:34px;letter-spacing:.2em;color:#e8ecd0;text-shadow:0 2px 8px #000;z-index:11;pointer-events:none}
+#cue.sm{font-size:20px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+td,th{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left}
+th{color:var(--dim);font-weight:500}
+th:nth-child(n+2){text-align:right}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+.pos{color:#9ccf7a}.neg{color:#d9a35b}
+@media(max-width:560px){.modes{grid-template-columns:repeat(2,1fr)}.card{padding:14px}.slider{grid-template-columns:100px 1fr 44px}}
+</style>
+</head>
+<body>
+<canvas id="cv" tabindex="0" aria-label="射撃場"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="hL" class="box">スコア <b id="hScore">0</b><br>命中 <b id="hHit">0</b> / 射撃 <b id="hShots">0</b><br>命中率 <b id="hAcc">-</b></div>
+  <div id="hR" class="box">残り時間<br><span class="big" id="hTime">60.0</span> 秒</div>
+  <div id="hB" class="box"><span id="hCfg"></span></div>
+  <div id="ready" class="box">射撃: <b id="hReady">READY</b></div>
+</div>
+<div id="cue" class="hidden"></div>
+
+<div id="menu" class="screen">
+ <div class="card">
+  <h1>現代戦 AIMトレーナー</h1>
+  <div class="sub">射撃訓練場でエイムを鍛える練習ツール ／ 記録はこのブラウザ内にのみ保存されます</div>
+  <h2>訓練モード</h2>
+  <div class="modes" id="modes">
+   <button data-mode="flick">フリック</button>
+   <button data-mode="tracking">トラッキング</button>
+   <button data-mode="reaction">反応速度</button>
+   <button data-mode="precision">精密射撃</button>
+  </div>
+  <div class="note" id="modeDesc"></div>
+  <h2>訓練条件</h2>
+  <div class="grid">
+   <label class="f">制限時間<select id="selTime"><option value="30">30 秒</option><option value="60">60 秒</option><option value="90">90 秒</option></select></label>
+   <label class="f">難易度<select id="selDiff"><option value="easy">初級</option><option value="normal">標準</option><option value="hard">上級</option></select></label>
+   <label class="f">標的サイズ<select id="selSize"><option value="L">大</option><option value="M">中</option><option value="S">小</option></select></label>
+   <label class="f">標的移動<select id="selMove"><option value="none">固定</option><option value="h">横移動</option><option value="v">縦移動</option></select></label>
+   <label class="f">出現頻度<select id="selFreq"><option value="low">低</option><option value="mid">標準</option><option value="high">高</option></select></label>
+  </div>
+  <div class="note" id="lockNote">マウス照準は「ポインターロック」を使用します。訓練開始時にマウスカーソルが画面内に固定され、<b>Esc</b>キーで解除（一時停止）できます。ロックが使えない環境では、カーソル位置を照準とする方式に自動で切り替わります。設定で無効にもできます。</div>
+  <div class="row">
+   <button class="primary" id="btnStart">訓練開始</button>
+   <button id="btnSettings">設定</button>
+   <button id="btnCsv">記録をCSV出力</button>
+   <button id="btnReset" class="danger">記録を削除</button>
+  </div>
+  <h2>この条件の過去記録</h2>
+  <div id="histInfo" class="note"></div>
+ </div>
+</div>
+
+<div id="settings" class="screen hidden">
+ <div class="card">
+  <h1>設定</h1>
+  <h2>マウス・視野</h2>
+  <div class="slider"><span>水平感度</span><input type="range" id="sSensX" min="0.2" max="3" step="0.05"><output id="oSensX"></output></div>
+  <div class="slider"><span>垂直感度</span><input type="range" id="sSensY" min="0.2" max="3" step="0.05"><output id="oSensY"></output></div>
+  <div class="slider"><span>視野角(FOV)</span><input type="range" id="sFov" min="60" max="120" step="1"><output id="oFov"></output></div>
+  <div class="chk"><input type="checkbox" id="sLock"><label for="sLock">ポインターロックを使う（マウス加速は常に無効）</label></div>
+  <h2>射撃フィードバック</h2>
+  <div class="chk"><input type="checkbox" id="sRecoil"><label for="sRecoil">反動を有効にする</label></div>
+  <div class="slider"><span>反動の強さ</span><input type="range" id="sRecoilAmt" min="0.2" max="2" step="0.1"><output id="oRecoilAmt"></output></div>
+  <div class="chk"><input type="checkbox" id="sShake"><label for="sShake">画面揺れ</label></div>
+  <div class="chk"><input type="checkbox" id="sFlash"><label for="sFlash">マズルフラッシュ</label></div>
+  <h2>音</h2>
+  <div class="slider"><span>音量</span><input type="range" id="sVol" min="0" max="1" step="0.05"><output id="oVol"></output></div>
+  <div class="chk"><input type="checkbox" id="sMute"><label for="sMute">ミュート</label></div>
+  <h2>照準</h2>
+  <div class="slider"><span>照準サイズ</span><input type="range" id="sCrossSize" min="4" max="24" step="1"><output id="oCrossSize"></output></div>
+  <label class="f" style="max-width:200px">照準色<select id="sCrossColor"><option value="#e8f06a">黄緑</option><option value="#ffffff">白</option><option value="#ff9a3c">橙</option><option value="#5ee0ff">水色</option><option value="#ff5a5a">赤</option></select></label>
+  <div class="row"><button class="primary" id="btnSettingsClose">閉じる</button></div>
+ </div>
+</div>
+
+<div id="pause" class="screen hidden">
+ <div class="card" style="width:min(420px,100%)">
+  <h1>一時停止中</h1>
+  <div class="note">タイマー・標的・入力判定は停止しています。</div>
+  <div class="row"><button class="primary" id="btnResume">再開</button><button id="btnPauseSettings">設定</button><button id="btnQuit" class="danger">訓練を中止</button></div>
+ </div>
+</div>
+
+<div id="result" class="screen hidden">
+ <div class="card">
+  <h1>訓練結果</h1>
+  <div class="sub" id="rCfg"></div>
+  <table id="rTable"></table>
+  <h2>改善ポイント</h2>
+  <div class="note" id="rAdvice"></div>
+  <div class="row"><button class="primary" id="btnRetry">再挑戦</button><button id="btnChange">設定変更</button><button id="btnMenu">メニューへ戻る</button></div>
+ </div>
+</div>
+
+<div id="confirm" class="screen hidden" style="z-index:40">
+ <div class="card" style="width:min(400px,100%)">
+  <h1>記録の削除</h1>
+  <div class="note">保存されているすべての訓練記録を削除します。元に戻せません。</div>
+  <div class="row"><button class="danger" id="btnConfirmYes">削除する</button><button id="btnConfirmNo">キャンセル</button></div>
+ </div>
+</div>
+
+<script>
+'use strict';
+/* ============ 基本ユーティリティ・設定・保存 ============ */
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rand = (a, b) => a + Math.random() * (b - a);
+const KEY_S = 'aimtrainer.settings.v1', KEY_C = 'aimtrainer.config.v1', KEY_H = 'aimtrainer.history.v1';
+const DEF_SET = { sensX: 1, sensY: 1, fov: 90, recoil: true, recoilAmt: 1, shake: true, flash: true, volume: 0.6, mute: false, crossColor: '#e8f06a', crossSize: 10, lock: true };
+const DEF_CFG = { mode: 'flick', time: 60, diff: 'normal', size: 'M', move: 'none', freq: 'mid' };
+function loadObj(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v && typeof v === 'object' && !Array.isArray(v) ? Object.assign({}, d, v) : { ...d }; } catch (e) { return { ...d }; } }
+function saveObj(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 保存不可環境では無視 */ } }
+function loadHist() { try { const v = JSON.parse(localStorage.getItem(KEY_H)); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+function saveHist(h) { try { localStorage.setItem(KEY_H, JSON.stringify(h.slice(-500))); } catch (e) { } }
+let S = loadObj(KEY_S, DEF_SET);
+let C = loadObj(KEY_C, DEF_CFG);
+
+const MODE_NAME = { flick: 'フリック', tracking: 'トラッキング', reaction: '反応速度', precision: '精密射撃' };
+const MODE_DESC = {
+  flick: '画面内のランダムな位置に出現する標的へ素早く照準を移して撃ちます。出現から命中までの時間と精度を測ります。',
+  tracking: '動き続ける標的に照準を合わせ続けます。照準が標的内にあった時間(追従率)も評価します。「固定」は縦横自由に移動します。',
+  reaction: '「待機」のあと合図とともに標的が出現します。合図前に撃つとフライングです。合図から最初の射撃までの時間を測ります。',
+  precision: '小型の標的を1つずつ撃ちます。時間より精度重視で、中心からの距離とグルーピング(散布)を表示します。'
+};
+const DIFF_NAME = { easy: '初級', normal: '標準', hard: '上級' };
+const SIZE_NAME = { L: '大', M: '中', S: '小' };
+const MOVE_NAME = { none: '固定', h: '横移動', v: '縦移動' };
+const FREQ_NAME = { low: '低', mid: '標準', high: '高' };
+// 難易度プリセット（標的サイズ・移動・出現頻度の初期値と、速度・表示時間・間隔・同時数）
+const PRESET = { easy: { size: 'L', move: 'none', freq: 'low' }, normal: { size: 'M', move: 'none', freq: 'mid' }, hard: { size: 'S', move: 'h', freq: 'high' } };
+const DIFFP = {
+  easy: { speed: 0.12, life: 2.6, interval: 1.0, max: 2 },
+  normal: { speed: 0.20, life: 1.8, interval: 0.7, max: 3 },
+  hard: { speed: 0.32, life: 1.2, interval: 0.45, max: 4 }
+};
+const SIZER = { L: 0.075, M: 0.055, S: 0.038 }; // 標的半径（フィールド高さ比）
+const FREQM = { low: 1.5, mid: 1, high: 0.65 };
+
+/* ============ 音（WebAudio合成。ユーザー操作後に有効化） ============ */
+let AC = null;
+function audioInit() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; } } if (AC && AC.state === 'suspended') AC.resume(); }
+function vol() { return S.mute ? 0 : clamp(S.volume, 0, 1); }
+function tone(freq, dur, type, gain, when) {
+  if (!AC || vol() <= 0) return;
+  const t0 = AC.currentTime + (when || 0), o = AC.createOscillator(), g = AC.createGain();
+  o.type = type || 'sine'; o.frequency.value = freq;
+  g.gain.setValueAtTime(gain * vol(), t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(AC.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+}
+function noise(dur, gain, hp) {
+  if (!AC || vol() <= 0) return;
+  const n = Math.floor(AC.sampleRate * dur), buf = AC.createBuffer(1, n, AC.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.2);
+  const s = AC.createBufferSource(), g = AC.createGain(), f = AC.createBiquadFilter();
+  f.type = 'highpass'; f.frequency.value = hp || 300; g.gain.value = gain * vol();
+  s.buffer = buf; s.connect(f).connect(g).connect(AC.destination); s.start();
+}
+const SFX = {
+  shot() { noise(0.16, 0.55, 250); tone(90, 0.12, 'square', 0.25); },
+  hit() { tone(1300, 0.07, 'sine', 0.3); },
+  impact() { noise(0.05, 0.25, 1500); },
+  start() { tone(880, 0.35, 'sine', 0.35); },
+  count() { tone(520, 0.12, 'sine', 0.25); },
+  foul() { tone(140, 0.25, 'sawtooth', 0.25); },
+  end() { tone(660, 0.18, 'sine', 0.3); tone(440, 0.3, 'sine', 0.3, 0.2); }
+};
+
+/* ============ 画面サイズ・背景（オフスクリーンに事前描画） ============ */
+const cv = $('cv'), ctx = cv.getContext('2d');
+let W = 800, H = 600, DPR = 1, BG = null;
+function field() { return { x0: W * 0.08, x1: W * 0.92, y0: H * 0.19, y1: H * 0.50 }; }  // 土手(バックストップ)より上に標的を出す
+function unitR() { return H * 0.62 * Math.pow(90 / clamp(S.fov, 60, 120), 0.9); } // FOVで標的の見かけの大きさが変わる
+function buildBG() {
+  BG = document.createElement('canvas'); BG.width = Math.ceil(W * DPR); BG.height = Math.ceil(H * DPR);
+  const g = BG.getContext('2d'); g.scale(DPR, DPR);
+  const hz = H * 0.60; // 水平線（奥の壁の下端）
+  // 天井
+  let gr = g.createLinearGradient(0, 0, 0, H * 0.16); gr.addColorStop(0, '#0c0d0a'); gr.addColorStop(1, '#1d2019'); g.fillStyle = gr; g.fillRect(0, 0, W, H * 0.16);
+  // 奥のコンクリート壁
+  gr = g.createLinearGradient(0, H * 0.14, 0, hz); gr.addColorStop(0, '#41443b'); gr.addColorStop(1, '#5a5d52'); g.fillStyle = gr; g.fillRect(0, H * 0.14, W, hz - H * 0.14);
+  // コンクリートの汚れ・パネル目地
+  g.strokeStyle = 'rgba(20,22,16,.35)'; g.lineWidth = 1;
+  for (let x = 0; x <= W; x += W / 8) { g.beginPath(); g.moveTo(x, H * 0.14); g.lineTo(x, hz); g.stroke(); }
+  g.beginPath(); g.moveTo(0, H * 0.37); g.lineTo(W, H * 0.37); g.stroke();
+  for (let i = 0; i < 700; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,.035)' : 'rgba(0,0,0,.06)'; const s = rand(1, 3); g.fillRect(rand(0, W), rand(H * 0.14, hz), s, s); }
+  for (let i = 0; i < 6; i++) { const x = rand(0, W), gr2 = g.createLinearGradient(x, H * 0.14, x, hz); gr2.addColorStop(0, 'rgba(0,0,0,.18)'); gr2.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr2; g.fillRect(x, H * 0.14, rand(6, 22), hz - H * 0.14); }
+  // 土嚢式バックストップ（下部の土手）
+  gr = g.createLinearGradient(0, hz - H * 0.07, 0, hz); gr.addColorStop(0, '#5b4a35'); gr.addColorStop(1, '#3d3223'); g.fillStyle = gr;
+  g.beginPath(); g.moveTo(0, hz); g.lineTo(0, hz - H * 0.04); g.quadraticCurveTo(W * 0.5, hz - H * 0.09, W, hz - H * 0.04); g.lineTo(W, hz); g.fill();
+  for (let i = 0; i < 400; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(0,0,0,.12)' : 'rgba(255,230,180,.05)'; g.fillRect(rand(0, W), rand(hz - H * 0.08, hz), rand(1, 3), rand(1, 2)); }
+  // 床（遠近感のあるコンクリート）
+  gr = g.createLinearGradient(0, hz, 0, H); gr.addColorStop(0, '#34362e'); gr.addColorStop(1, '#1b1c17'); g.fillStyle = gr; g.fillRect(0, hz, W, H - hz);
+  g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1;
+  for (let i = -8; i <= 8; i++) { g.beginPath(); g.moveTo(W / 2 + i * W * 0.035, hz); g.lineTo(W / 2 + i * W * 0.32, H); g.stroke(); } // 奥へ収束するレーン線
+  for (let k = 1; k <= 7; k++) { const y = hz + (H - hz) * Math.pow(k / 7, 1.9); g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  for (let i = 0; i < 500; i++) { g.fillStyle = 'rgba(255,255,255,.025)'; const y = rand(hz, H); g.fillRect(rand(0, W), y, rand(2, 14) * (y - hz) / (H - hz) + 1, 1); } // 床面の摩耗
+  // 射撃ライン（手前の黄色線）
+  g.fillStyle = 'rgba(190,170,70,.55)'; g.fillRect(0, H * 0.93, W, 3);
+  // 標的レール（上部の金属フレーム）と吊り金具
+  gr = g.createLinearGradient(0, H * 0.115, 0, H * 0.15); gr.addColorStop(0, '#6f7378'); gr.addColorStop(0.5, '#a0a4a8'); gr.addColorStop(1, '#4b4e52'); g.fillStyle = gr; g.fillRect(0, H * 0.115, W, H * 0.032);
+  g.fillStyle = '#2b2d2f'; for (let x = W * 0.06; x < W; x += W * 0.12) g.fillRect(x, H * 0.147, 6, H * 0.02);
+  // 天井灯と、壁面への光だまり
+  for (let i = 0; i < 4; i++) {
+    const x = W * (0.14 + i * 0.24);
+    g.fillStyle = '#dfe4d0'; g.fillRect(x - W * 0.05, H * 0.045, W * 0.1, 5);
+    const lg = g.createRadialGradient(x, H * 0.3, 10, x, H * 0.3, W * 0.2); lg.addColorStop(0, 'rgba(255,250,225,.12)'); lg.addColorStop(1, 'rgba(255,250,225,0)'); g.fillStyle = lg; g.fillRect(x - W * 0.2, H * 0.1, W * 0.4, H * 0.5);
+  }
+  // 左右の側壁と周辺減光（ビネットは控えめ）
+  const sg = g.createLinearGradient(0, 0, W * 0.09, 0); sg.addColorStop(0, 'rgba(0,0,0,.6)'); sg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sg; g.fillRect(0, 0, W * 0.09, H);
+  const sg2 = g.createLinearGradient(W, 0, W * 0.91, 0); sg2.addColorStop(0, 'rgba(0,0,0,.6)'); sg2.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sg2; g.fillRect(W * 0.91, 0, W * 0.09, H);
+}
+const G = { phase: 'menu', paused: false, aim: { x: 400, y: 300 }, targets: [], marks: [], pops: [] };
+function resize() {
+  const ow = W, oh = H;
+  DPR = Math.min(window.devicePixelRatio || 1, 2); W = Math.max(320, window.innerWidth); H = Math.max(240, window.innerHeight);
+  cv.width = Math.floor(W * DPR); cv.height = Math.floor(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  // 画面サイズが変わっても、照準と標的の相対位置が変わらないよう比率で再配置する
+  if (G.aim && ow && oh) { G.aim.x = G.aim.x / ow * W; G.aim.y = G.aim.y / oh * H; }
+  buildBG();
+  if (typeof render === 'function' && G.phase !== 'running' && G.phase !== 'countdown') render();
+}
+
+/* ============ ゲームロジック（描画と分離。dt基準で更新） ============ */
+let TID = 0, raf = 0, lastTs = 0;
+const ANIM = 0.14;           // 標的の出現・退場アニメーション秒
+const COOLDOWN = 0.1;        // 射撃の再入力待ち秒
+function newStats() { return { shots: 0, hits: 0, misses: 0, score: 0, fouls: 0, expired: 0, rts: [], errPct: [], errPx: [], impacts: [], trackT: 0, trackTotal: 0 }; }
+Object.assign(G, { stats: newStats(), t: 0, cd: 3, cool: 0, queued: false, rec: 0, recT: 0, shake: 0, flash: 0, spawnT: 0, rs: 'wait', rWait: 0, cueT: 0, rFirst: false, limit: 60, cueTimer: 0, lastSpawn: null });
+
+function params() {
+  const d = DIFFP[C.diff] || DIFFP.normal;
+  let rn = (SIZER[C.size] || SIZER.M);
+  if (C.mode === 'precision') rn *= 0.62;
+  return { speed: d.speed, life: d.life, interval: d.interval * (FREQM[C.freq] || 1), max: d.max, rn };
+}
+function rpx(t) { return t.rn * unitR() * 1.0; }                  // 標的の基準半径(px)
+function tScale(t) { return t.st === 'in' ? t.a : t.st === 'out' ? t.a : 1; }
+function curR(t) { return rpx(t) * (0.35 + 0.65 * tScale(t)); }  // 現在の見た目の半径＝当たり判定の半径
+function tx(t) { return t.nx * W; }
+function ty(t) { return t.ny * H; }
+function recPx() { return S.recoil ? G.rec * H * 0.012 * S.recoilAmt : 0; }
+function effAim() { return { x: G.aim.x, y: G.aim.y - recPx() }; }
+function activeTargets() { return G.targets.filter(t => t.st !== 'out'); }
+
+function pickPos(rn) {
+  const f = field(), r = rn * unitR(), m = r * 1.25, mv = C.mode !== 'tracking' ? C.move : 'none';
+  const act = activeTargets();
+  for (let i = 0; i < 40; i++) {
+    const x = rand(f.x0 + m, f.x1 - m), y = rand(f.y0 + m, f.y1 - m);
+    let ok = true;
+    for (const t of act) {
+      const need = (rpx(t) + r) * 1.25;
+      if (Math.hypot(tx(t) - x, ty(t) - y) < need * 1.3) { ok = false; break; }
+      // 移動する標的同士は、移動方向に直交する軸で十分に離して、すれ違いで重ならないようにする
+      if (mv === 'h' && Math.abs(ty(t) - y) < need) { ok = false; break; }
+      if (mv === 'v' && Math.abs(tx(t) - x) < need) { ok = false; break; }
+    }
+    if (ok && G.lastSpawn && Math.hypot(G.lastSpawn.x - x, G.lastSpawn.y - y) < r * 3) ok = false; // 同じ位置への連続出現を避ける
+    if (ok) { G.lastSpawn = { x, y }; return { x, y }; }
+  }
+  if (act.length) return null; // 重ならない位置が無ければ今回は出現させない
+  const x = rand(f.x0 + m, f.x1 - m), y = rand(f.y0 + m, f.y1 - m); G.lastSpawn = { x, y }; return { x, y };
+}
+function spawnTarget(opts) {
+  const p = params(), pos = opts && opts.pos || pickPos(p.rn);
+  if (!pos) return null;
+  const t = { id: ++TID, nx: pos.x / W, ny: pos.y / H, rn: p.rn, kind: (opts && opts.kind) || ({ reaction: 'steel', precision: 'prec' }[C.mode] || 'sil'), st: 'in', a: 0, born: G.t, life: (opts && opts.life) || p.life, vx: 0, vy: 0, marks: [], ang: rand(0, Math.PI * 2), phase: rand(0, 6), spd: p.speed };
+  const dir = Math.random() < 0.5 ? -1 : 1;
+  if (C.mode !== 'tracking') { if (C.move === 'h') t.vx = dir * p.speed; else if (C.move === 'v') t.vy = dir * p.speed; }
+  G.targets.push(t); return t;
+}
+function killTarget(t) { if (t.st !== 'out') { t.st = 'out'; t.a = 1; } }
+
+function moveTarget(t, dt) {
+  const f = field(), r = rpx(t);
+  if (C.mode === 'tracking') {
+    // 向きをゆっくり変化させ、速度も滑らかに増減させる（瞬間移動・急停止なし）
+    t.phase += dt * 0.9; t.ang += Math.sin(t.phase * 1.3) * dt * 1.4;
+    const sp = t.spd * (0.75 + 0.35 * Math.sin(t.phase));
+    let vx = Math.cos(t.ang) * sp * W, vy = Math.sin(t.ang) * sp * H * 0.9;
+    if (C.move === 'h') vy = 0; else if (C.move === 'v') vx = 0;
+    t.vxp = vx; t.vyp = vy;
+    let x = tx(t) + vx * dt, y = ty(t) + vy * dt;
+    if (x < f.x0 + r) { x = f.x0 + r; t.ang = Math.PI - t.ang; } else if (x > f.x1 - r) { x = f.x1 - r; t.ang = Math.PI - t.ang; }
+    if (y < f.y0 + r) { y = f.y0 + r; t.ang = -t.ang; } else if (y > f.y1 - r) { y = f.y1 - r; t.ang = -t.ang; }
+    t.nx = x / W; t.ny = y / H; return;
+  }
+  if (t.vx) { let x = tx(t) + t.vx * W * dt; if (x < f.x0 + r) { x = f.x0 + r; t.vx = Math.abs(t.vx); } else if (x > f.x1 - r) { x = f.x1 - r; t.vx = -Math.abs(t.vx); } t.nx = x / W; }
+  if (t.vy) { let y = ty(t) + t.vy * H * dt; if (y < f.y0 + r) { y = f.y0 + r; t.vy = Math.abs(t.vy); } else if (y > f.y1 - r) { y = f.y1 - r; t.vy = -Math.abs(t.vy); } t.ny = y / H; }
+}
+
+/* ---- セッション管理 ---- */
+function condKey(c) { return [c.mode, c.diff, c.size, c.move, c.freq, c.time].join('|'); }
+function startSession() {
+  audioInit();
+  G.stats = newStats(); G.targets = []; G.marks = []; G.pops = []; G.t = 0; G.cd = 3; G.cool = 0; G.queued = false; G.rec = 0; G.shake = 0; G.flash = 0; G.spawnT = 0; G.lastSpawn = null;
+  G.limit = Number(C.time) || 60; G.paused = false; G.phase = 'countdown'; G.rs = 'wait'; G.rWait = 0; G.cueTimer = 0; G.lastCount = 4;
+  G.aim.x = W / 2; G.aim.y = H * 0.4;
+  ['menu', 'settings', 'pause', 'result'].forEach(id => $(id).classList.add('hidden'));
+  $('hud').classList.remove('hidden'); $('cue').classList.remove('hidden');
+  if (typeof requestLock === 'function') requestLock();
+  updateHUD(); startLoop(); cv.focus();
+}
+function beginRun() {
+  G.phase = 'running'; G.t = 0; SFX.start(); setCue('開始', 0.7);
+  if (C.mode === 'flick') G.spawnT = 0;
+  if (C.mode === 'tracking') { const t = spawnTarget({ pos: { x: W / 2, y: (field().y0 + field().y1) / 2 }, life: 1e9 }); t.kind = 'sil'; }
+  if (C.mode === 'reaction') { G.rs = 'wait'; G.rWait = rand(1.0, 2.6); }
+}
+function setCue(text, secs, small) { const c = $('cue'); c.textContent = text; c.classList.toggle('sm', !!small); c.classList.toggle('hidden', !text); G.cueTimer = secs || 0; }
+
+function update(dt) {
+  G.rec = Math.max(0, G.rec - dt / 0.16 * 1);               // 反動は一定時間で元に戻る（フレームレート非依存）
+  G.shake = Math.max(0, G.shake - dt * 7); G.flash = Math.max(0, G.flash - dt * 14);
+  G.hitFlash = Math.max(0, (G.hitFlash || 0) - dt);
+  G.pops.forEach(p => p.life -= dt); G.pops = G.pops.filter(p => p.life > 0);
+  G.marks.forEach(m => m.life -= dt); G.marks = G.marks.filter(m => m.life > 0);
+  if (G.cueTimer > 0) { G.cueTimer -= dt; if (G.cueTimer <= 0 && G.phase === 'running') { if (C.mode === 'reaction' && G.rs === 'wait') setCue('待機…', 0, true); else setCue('', 0); } }
+  if (G.phase === 'countdown') {
+    G.cd -= dt;
+    const n = Math.ceil(G.cd);
+    if (n !== G.lastCount && n > 0) { G.lastCount = n; setCue('' + n, 0); SFX.count(); }
+    if (G.cd <= 0) beginRun();
+    animTargets(dt); return;
+  }
+  if (G.phase !== 'running') return;
+  G.t += dt;
+  if (G.cool > 0) { G.cool -= dt; if (G.cool <= 0) { G.cool = 0; if (G.queued) { G.queued = false; fire(true); } } }
+  animTargets(dt);
+  const p = params();
+  for (const t of G.targets) {
+    if (t.st === 'out') continue;
+    moveTarget(t, dt);
+    if (C.mode !== 'tracking' && t.st === 'on' && G.t - t.born >= t.life) { killTarget(t); G.stats.expired++; addPop(tx(t), ty(t) - rpx(t) - 8, '時間切れ'); if (C.mode === 'reaction') { G.rs = 'gap'; G.rWait = 0.6; } }
+  }
+  if (C.mode === 'flick') {
+    G.spawnT -= dt;
+    if (G.spawnT <= 0 && activeTargets().length < p.max) { G.spawnT = spawnTarget({}) ? p.interval * rand(0.8, 1.2) : 0.1; }
+  } else if (C.mode === 'tracking') {
+    const t = G.targets[0], e = effAim();
+    G.stats.trackTotal += dt;
+    if (t && Math.hypot(e.x - tx(t), e.y - ty(t)) <= curR(t)) G.stats.trackT += dt;
+  } else if (C.mode === 'reaction') {
+    if (G.rs === 'gap' || G.rs === 'wait') {
+      if (activeTargets().length === 0) {
+        G.rWait -= dt;
+        if (G.rs === 'gap' && G.rWait <= 0) { G.rs = 'wait'; G.rWait = rand(1.0, 2.6); setCue('待機…', 0, true); }
+        else if (G.rs === 'wait' && G.rWait <= 0) { G.rs = 'live'; G.cueT = G.t; G.rFirst = false; spawnTarget({ life: Math.max(1.4, p.life) }); SFX.start(); setCue('撃て！', 0.5); }
+      }
+    }
+  } else if (C.mode === 'precision') {
+    if (activeTargets().length === 0) { G.spawnT -= dt; if (G.spawnT <= 0) { spawnTarget({ life: 6 }); G.spawnT = 0.25; } }
+  }
+  if (G.t >= G.limit) endSession();
+}
+function animTargets(dt) {
+  for (const t of G.targets) {
+    if (t.st === 'in') { t.a = Math.min(1, t.a + dt / ANIM); if (t.a >= 1) t.st = 'on'; }
+    else if (t.st === 'out') t.a -= dt / ANIM;
+  }
+  G.targets = G.targets.filter(t => !(t.st === 'out' && t.a <= 0));
+}
+function addPop(x, y, text, cls) { G.pops.push({ x, y, text, life: 0.8, cls }); }
+
+/* ---- 射撃 ---- */
+function fire(fromQueue) {
+  if (G.phase !== 'running' || G.paused) return false;
+  if (G.cool > 0) { G.queued = true; return false; }       // 連打の取りこぼし防止：1発分を先行入力として保持
+  G.cool = COOLDOWN;
+  const st = G.stats, e = effAim();
+  // 射撃演出（反動は判定後に加える）
+  const kick = () => { G.rec = 1; if (S.shake) G.shake = 1; if (S.flash) G.flash = 1; SFX.shot(); };
+  if (C.mode === 'reaction' && G.rs === 'wait') { st.fouls++; SFX.foul(); setCue('フライング', 0.8, true); kick(); return true; } // 合図前は無効射撃
+  st.shots++;
+  let hit = null;
+  for (let i = G.targets.length - 1; i >= 0; i--) {
+    const t = G.targets[i]; if (t.st === 'out' || t.a < 0.55) continue;
+    const d = Math.hypot(e.x - tx(t), e.y - ty(t)); if (d <= curR(t)) { hit = { t, d }; break; }
+  }
+  if (C.mode === 'reaction' && G.rs === 'live' && !G.rFirst) { G.rFirst = true; st.rts.push(G.t - G.cueT); }
+  if (C.mode === 'precision') { // 最も近い標的からのずれを記録（グルーピング用）
+    let best = null; for (const t of activeTargets()) { const d = Math.hypot(e.x - tx(t), e.y - ty(t)); if (!best || d < best.d) best = { t, d }; }
+    if (best) st.impacts.push({ dx: (e.x - tx(best.t)) / rpx(best.t), dy: (e.y - ty(best.t)) / rpx(best.t) });
+  }
+  if (hit) {
+    const t = hit.t, r = curR(t), q = hit.d / r;
+    const pts = q <= 0.33 ? 150 : q <= 0.66 ? 100 : 50, zone = pts === 150 ? '中心' : pts === 100 ? '有効' : '外周';
+    st.hits++; st.score += pts; st.errPct.push(q * 100); st.errPx.push(hit.d);
+    t.marks.push({ dx: (e.x - tx(t)) / r, dy: (e.y - ty(t)) / r });
+    if (C.mode === 'flick' || C.mode === 'precision') st.rts.push(G.t - t.born);
+    addPop(e.x, e.y - 14, zone + ' +' + pts); SFX.hit(); G.hitFlash = 0.15; G.hitX = e.x; G.hitY = e.y;
+    if (C.mode !== 'tracking') { killTarget(t); if (C.mode === 'reaction') { G.rs = 'gap'; G.rWait = 0.6; } }
+  } else {
+    st.misses++; G.marks.push({ x: e.x, y: e.y, life: 1.5 }); addPop(e.x, e.y - 14, 'ミス'); SFX.impact();
+  }
+  kick(); updateHUD(); return true;
+}
+
+/* ---- 終了・集計・保存 ---- */
+function summarize() {
+  const s = G.stats, avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  let group = null;
+  if (s.impacts.length >= 2) { const cx = avg(s.impacts.map(i => i.dx)), cy = avg(s.impacts.map(i => i.dy)); group = avg(s.impacts.map(i => Math.hypot(i.dx - cx, i.dy - cy))) * 100; }
+  const score = s.score + (C.mode === 'tracking' ? Math.round(s.trackT * 50) : 0);
+  return {
+    ts: new Date().toISOString(), key: condKey(C), mode: C.mode, diff: C.diff, time: Number(C.time), size: C.size, move: C.move, freq: C.freq,
+    shots: s.shots, hits: s.hits, misses: s.misses, acc: s.shots ? s.hits / s.shots * 100 : 0,
+    avgRt: avg(s.rts), bestRt: s.rts.length ? Math.min(...s.rts) : null, avgErrPct: avg(s.errPct), avgErrPx: avg(s.errPx),
+    score, fouls: s.fouls, expired: s.expired, trackPct: s.trackTotal ? s.trackT / s.trackTotal * 100 : null, group
+  };
+}
+function endSession() {
+  if (G.phase === 'result') return;
+  G.phase = 'result'; stopLoop(); setCue('', 0); SFX.end();
+  if (typeof releaseLock === 'function') releaseLock();
+  const r = summarize(); G.last = r;
+  const h = loadHist(); const prev = [...h].reverse().find(x => x.key === r.key) || null; G.prev = prev;
+  h.push(r); saveHist(h);
+  $('hud').classList.add('hidden'); showResult(r, prev);
+}
+function quitToMenu() {
+  G.phase = 'menu'; G.paused = false; stopLoop(); setCue('', 0);
+  if (typeof releaseLock === 'function') releaseLock();
+  ['hud', 'pause', 'result', 'settings'].forEach(id => $(id).classList.add('hidden')); $('cue').classList.add('hidden');
+  $('menu').classList.remove('hidden'); G.targets = []; G.marks = []; G.pops = []; refreshMenu(); render();
+}
+
+/* ---- ループ・一時停止 ---- */
+function loop(ts) { raf = requestAnimationFrame(loop); const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000)); lastTs = ts; update(dt); render(); updateHUD(); }
+function startLoop() { if (!raf) { lastTs = performance.now(); raf = requestAnimationFrame(loop); } }
+function stopLoop() { if (raf) cancelAnimationFrame(raf); raf = 0; }
+function pauseGame() {
+  if (G.paused || (G.phase !== 'running' && G.phase !== 'countdown')) return;
+  G.paused = true; G.pausedAt = performance.now(); stopLoop(); if (typeof releaseLock === 'function') releaseLock();
+  $('pause').classList.remove('hidden'); render();
+}
+function resumeGame() {
+  if (!G.paused) return; G.paused = false; $('pause').classList.add('hidden'); $('settings').classList.add('hidden');
+  if (typeof requestLock === 'function') requestLock(); startLoop(); cv.focus();
+}
+
+/* ============ 描画 ============ */
+function drawTarget(t) {
+  const r = curR(t), cx = tx(t), cy = ty(t), k = t.kind, f = field();
+  ctx.save();
+  if (k === 'sil') { // 吊り下げワイヤーと紙の人型シルエット（得点リングは胸部）
+    ctx.strokeStyle = 'rgba(30,30,28,.8)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx, H * 0.147); ctx.lineTo(cx, cy - r * 1.7); ctx.stroke();
+    ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 8; ctx.shadowOffsetX = 4; ctx.shadowOffsetY = 5;
+    ctx.fillStyle = '#b3aa88'; ctx.strokeStyle = '#6b6549'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(cx, cy - r * 1.28, r * 0.5, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx - r * 1.25, cy + r * 1.85); ctx.lineTo(cx - r * 1.3, cy - r * 0.55); ctx.quadraticCurveTo(cx - r * 1.2, cy - r * 0.95, cx - r * 0.45, cy - r * 0.95);
+    ctx.lineTo(cx + r * 0.45, cy - r * 0.95); ctx.quadraticCurveTo(cx + r * 1.2, cy - r * 0.95, cx + r * 1.3, cy - r * 0.55); ctx.lineTo(cx + r * 1.25, cy + r * 1.85); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.shadowColor = 'transparent';
+  } else if (k === 'steel') {
+    ctx.strokeStyle = 'rgba(30,30,28,.8)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(cx - r * 0.7, H * 0.147); ctx.lineTo(cx - r * 0.5, cy - r * 0.9); ctx.moveTo(cx + r * 0.7, H * 0.147); ctx.lineTo(cx + r * 0.5, cy - r * 0.9); ctx.stroke();
+    ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 8; ctx.shadowOffsetX = 4; ctx.shadowOffsetY = 5;
+    ctx.fillStyle = '#51555a'; ctx.beginPath(); ctx.arc(cx, cy, r * 1.08, 0, 7); ctx.fill(); ctx.shadowColor = 'transparent';
+  } else if (k === 'prec') {
+    ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 6; ctx.shadowOffsetX = 3; ctx.shadowOffsetY = 4;
+    ctx.fillStyle = '#d9d6c6'; ctx.fillRect(cx - r * 1.3, cy - r * 1.3, r * 2.6, r * 2.6); ctx.shadowColor = 'transparent';
+    ctx.strokeStyle = '#8a8672'; ctx.lineWidth = 1; ctx.strokeRect(cx - r * 1.3, cy - r * 1.3, r * 2.6, r * 2.6);
+  }
+  // 得点ディスク（外周50／有効100／中心150）。明度差と線種でも区別できる
+  const dark = k === 'prec' ? '#26271f' : '#2f322a', mid = k === 'steel' ? '#7b8087' : '#6c705f', lite = k === 'steel' ? '#9aa0a8' : (k === 'prec' ? '#e8e5d4' : '#8f9380');
+  ctx.fillStyle = k === 'prec' ? dark : mid; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill();
+  ctx.fillStyle = k === 'prec' ? lite : lite; ctx.beginPath(); ctx.arc(cx, cy, r * 0.66, 0, 7); ctx.fill();
+  ctx.fillStyle = dark; ctx.beginPath(); ctx.arc(cx, cy, r * 0.33, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(240,240,225,.85)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke();
+  ctx.setLineDash([4, 3]); ctx.strokeStyle = 'rgba(20,20,16,.8)'; ctx.beginPath(); ctx.arc(cx, cy, r * 0.66, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle = 'rgba(240,240,225,.9)'; ctx.beginPath(); ctx.moveTo(cx - r * 0.18, cy); ctx.lineTo(cx + r * 0.18, cy); ctx.moveTo(cx, cy - r * 0.18); ctx.lineTo(cx, cy + r * 0.18); ctx.stroke();
+  // 着弾マーク（標的に追従）
+  for (const m of t.marks) { const mx = cx + m.dx * r, my = cy + m.dy * r; ctx.fillStyle = 'rgba(10,10,8,.95)'; ctx.beginPath(); ctx.arc(mx, my, Math.max(2, r * 0.07), 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(255,230,160,.9)'; ctx.lineWidth = 1; ctx.stroke(); }
+  ctx.restore();
+}
+function drawWeapon() {
+  const kk = S.recoil ? G.rec * S.recoilAmt : 0, ox = W * 0.80 + kk * W * 0.006, oy = H + kk * H * 0.03 + 6;
+  const P = (dx, dy) => [ox + dx * W, oy + dy * H];
+  const poly = (pts, fill) => { ctx.beginPath(); pts.forEach((p, i) => { const q = P(p[0], p[1]); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); };
+  const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const M = [-0.285, -0.255], R = [0.13, -0.17];
+  const g1 = ctx.createLinearGradient(0, H * 0.72, 0, H); g1.addColorStop(0, '#3b3f42'); g1.addColorStop(1, '#17181a');
+  poly([[-0.285, -0.255], [-0.277, -0.236], [0.06, -0.02], [0.13, -0.17]], g1);                         // 銃身〜ハンドガード
+  poly([[-0.2, -0.215], [-0.19, -0.19], [0.04, -0.045], [0.07, -0.14]], 'rgba(0,0,0,.28)');            // ハンドガード下面の陰
+  poly([[0.02, -0.16], [0.17, -0.2], [0.2, 0.05], [-0.02, 0.05]], '#1d1e21');                          // レシーバー
+  poly([[0.03, -0.15], [0.16, -0.19], [0.165, -0.175], [0.035, -0.135]], '#34373b');                   // レシーバー上面の光
+  poly([[0.02, -0.01], [0.075, -0.01], [0.09, 0.13], [0.02, 0.13]], '#111214');                        // 弾倉
+  poly([[0.1, -0.04], [0.16, -0.05], [0.19, 0.08], [0.13, 0.09]], '#16171a');                          // グリップ
+  poly([[0.17, -0.2], [0.26, -0.17], [0.27, 0.05], [0.2, 0.05]], '#18191c');                           // ストック
+  // 上部レールの刻み、ハンドガードの通気スロット、照星
+  ctx.strokeStyle = 'rgba(8,8,10,.75)'; ctx.lineWidth = 1.5;
+  for (let i = 0; i < 14; i++) { const a = lerp(M, R, 0.34 + i * 0.045), q = P(a[0], a[1]); ctx.beginPath(); ctx.moveTo(q[0], q[1] - 1); ctx.lineTo(q[0], q[1] + H * 0.012); ctx.stroke(); }
+  ctx.fillStyle = 'rgba(6,6,8,.8)';
+  for (let i = 0; i < 6; i++) { const a = lerp(M, R, 0.18 + i * 0.07), q = P(a[0], a[1] + 0.03 + i * 0.006); ctx.beginPath(); ctx.ellipse(q[0], q[1], W * 0.011, H * 0.005, -0.38, 0, 7); ctx.fill(); }
+  const m0 = P(M[0] + 0.004, M[1] + 0.002); ctx.strokeStyle = '#25272a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(m0[0], m0[1]); ctx.lineTo(m0[0], m0[1] - H * 0.022); ctx.stroke();
+  ctx.strokeStyle = 'rgba(195,200,205,.4)'; ctx.lineWidth = 1.2; const a = P(M[0], M[1]), b = P(R[0], R[1]); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); // 上面のハイライト
+  if (S.flash && G.flash > 0) { const m = P(-0.29, -0.262), rg = ctx.createRadialGradient(m[0], m[1], 1, m[0], m[1], 26 + 14 * G.flash); rg.addColorStop(0, 'rgba(255,240,200,' + 0.85 * G.flash + ')'); rg.addColorStop(1, 'rgba(255,170,70,0)'); ctx.fillStyle = rg; ctx.fillRect(m[0] - 50, m[1] - 50, 100, 100); }
+}
+function drawCross() {
+  const e = effAim(), s = S.crossSize, g = Math.max(2, s * 0.3);
+  const seg = () => { ctx.beginPath(); ctx.moveTo(e.x - s - g, e.y); ctx.lineTo(e.x - g, e.y); ctx.moveTo(e.x + g, e.y); ctx.lineTo(e.x + s + g, e.y); ctx.moveTo(e.x, e.y - s - g); ctx.lineTo(e.x, e.y - g); ctx.moveTo(e.x, e.y + g); ctx.lineTo(e.x, e.y + s + g); ctx.stroke(); };
+  ctx.save(); ctx.lineCap = 'butt'; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineWidth = 4; seg(); ctx.strokeStyle = S.crossColor; ctx.lineWidth = 1.8; seg();
+  ctx.fillStyle = S.crossColor; ctx.beginPath(); ctx.arc(e.x, e.y, 1.4, 0, 7); ctx.fill(); ctx.restore();
+  if (G.hitFlash > 0) { const q = 6 + (0.15 - G.hitFlash) * 40; ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(e.x - q, e.y - q); ctx.lineTo(e.x - q / 2, e.y - q / 2); ctx.moveTo(e.x + q, e.y - q); ctx.lineTo(e.x + q / 2, e.y - q / 2); ctx.moveTo(e.x - q, e.y + q); ctx.lineTo(e.x - q / 2, e.y + q / 2); ctx.moveTo(e.x + q, e.y + q); ctx.lineTo(e.x + q / 2, e.y + q / 2); ctx.stroke(); ctx.restore(); }
+}
+function render() {
+  if (!BG) return;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
+  ctx.save();
+  if (S.shake && G.shake > 0 && G.phase === 'running' && !G.paused) ctx.translate((Math.random() - 0.5) * 5 * G.shake, (Math.random() - 0.5) * 5 * G.shake);
+  ctx.drawImage(BG, 0, 0, W, H);
+  for (const m of G.marks) { ctx.globalAlpha = Math.min(1, m.life); ctx.fillStyle = 'rgba(15,15,12,.9)'; ctx.beginPath(); ctx.arc(m.x, m.y, 2.6, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(220,210,180,.7)'; ctx.stroke(); ctx.globalAlpha = 1; }
+  for (const t of G.targets) drawTarget(t);
+  drawWeapon();
+  ctx.restore();
+  if (G.phase === 'running' || G.phase === 'countdown') {
+    ctx.save(); ctx.font = '700 15px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.85)';
+    for (const p of G.pops) { ctx.globalAlpha = clamp(p.life / 0.4, 0, 1); const y = p.y - (0.8 - p.life) * 28; ctx.strokeText(p.text, p.x, y); ctx.fillStyle = '#f2f4e0'; ctx.fillText(p.text, p.x, y); }
+    ctx.restore(); drawCross();
+  }
+}
+
+/* ============ HUD ============ */
+function pct(v) { return v == null ? '-' : v.toFixed(1) + '%'; }
+function updateHUD() {
+  const s = G.stats, sc = s.score + (C.mode === 'tracking' ? Math.round(s.trackT * 50) : 0);
+  $('hScore').textContent = sc; $('hHit').textContent = s.hits; $('hShots').textContent = s.shots;
+  $('hAcc').textContent = s.shots ? (s.hits / s.shots * 100).toFixed(1) + '%' : '-';
+  const left = G.phase === 'countdown' ? G.limit : Math.max(0, G.limit - G.t); $('hTime').textContent = left.toFixed(1);
+  $('hReady').textContent = G.cool > 0 ? '装填中' : 'READY';
+  $('hCfg').textContent = MODE_NAME[C.mode] + '／' + DIFF_NAME[C.diff] + '／標的' + SIZE_NAME[C.size] + '／' + MOVE_NAME[C.move] + '／頻度' + FREQ_NAME[C.freq] + '／' + C.time + '秒' + (C.mode === 'tracking' ? '／追従 ' + (s.trackTotal ? (s.trackT / s.trackTotal * 100).toFixed(0) + '%' : '-') : '') + (C.mode === 'reaction' ? '／フライング ' + s.fouls : '');
+}
+
+/* ============ 入力（ポインターロック／画面内照準） ============ */
+G.lockWanted = false;
+function requestLock() {
+  G.lockWanted = !!S.lock;
+  if (!S.lock || !cv.requestPointerLock) { G.lockWanted = false; return; }
+  try {
+    const p = cv.requestPointerLock({ unadjustedMovement: true }); // OSのマウス加速を使わない生入力
+    if (p && p.catch) p.catch(() => { try { const q = cv.requestPointerLock(); if (q && q.catch) q.catch(() => { G.lockWanted = false; }); } catch (e) { G.lockWanted = false; } });
+  } catch (e) { G.lockWanted = false; }
+}
+function releaseLock() { G.lockWanted = false; if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { } } }
+document.addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement) G.skipMoves = 2;
+  if (!document.pointerLockElement && G.lockWanted && (G.phase === 'running' || G.phase === 'countdown') && !G.paused) pauseGame();
+});
+document.addEventListener('pointerlockerror', () => { G.lockWanted = false; }); // 失敗時は画面内照準へ自動フォールバック
+document.addEventListener('mousemove', e => {
+  if (G.phase !== 'running' && G.phase !== 'countdown') return; if (G.paused) return;
+  if (document.pointerLockElement === cv) {
+    // ロック直後の最初の入力や異常に大きな移動量(ブラウザ由来のスパイク)は無視する
+    if (G.skipMoves > 0) { G.skipMoves--; return; }
+    if (Math.abs(e.movementX) > 300 || Math.abs(e.movementY) > 300) return;
+    G.aim.x = clamp(G.aim.x + e.movementX * S.sensX, 0, W); G.aim.y = clamp(G.aim.y + e.movementY * S.sensY, 0, H);
+  }
+  else { G.aim.x = clamp(e.clientX, 0, W); G.aim.y = clamp(e.clientY, 0, H); }
+});
+cv.addEventListener('mousedown', e => { if (e.button !== 0) return; e.preventDefault(); audioInit(); if (G.phase === 'running' && !G.paused) fire(); });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (G.phase === 'running' || G.phase === 'countdown') { if (!G.paused) pauseGame(); else if ($('settings').classList.contains('hidden') && performance.now() - (G.pausedAt || 0) > 400) resumeGame(); }
+  }
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
+window.addEventListener('resize', resize);
+
+/* ============ メニュー・設定・結果 ============ */
+function refreshMenu() {
+  document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('sel', b.dataset.mode === C.mode));
+  $('selTime').value = C.time; $('selDiff').value = C.diff; $('selSize').value = C.size; $('selMove').value = C.move; $('selFreq').value = C.freq;
+  $('modeDesc').textContent = MODE_DESC[C.mode];
+  const h = loadHist().filter(x => x.key === condKey(C));
+  $('histInfo').innerHTML = h.length ? '記録 ' + h.length + ' 回 ／ 最高スコア <b>' + Math.max(...h.map(x => x.score)) + '</b> ／ 直近スコア <b>' + h[h.length - 1].score + '</b>（命中率 ' + h[h.length - 1].acc.toFixed(1) + '%）' : 'この条件の記録はまだありません。';
+}
+function setCfg(k, v) { C[k] = k === 'time' ? Number(v) : v; saveObj(KEY_C, C); refreshMenu(); }
+document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', () => setCfg('mode', b.dataset.mode)));
+['Time:time', 'Size:size', 'Move:move', 'Freq:freq'].forEach(s => { const [id, k] = s.split(':'); $('sel' + id).addEventListener('change', e => setCfg(k, e.target.value)); });
+$('selDiff').addEventListener('change', e => { const p = PRESET[e.target.value]; C.diff = e.target.value; Object.assign(C, p); saveObj(KEY_C, C); refreshMenu(); });
+$('btnStart').addEventListener('click', startSession);
+$('btnSettings').addEventListener('click', () => { $('settings').classList.remove('hidden'); });
+$('btnSettingsClose').addEventListener('click', () => { $('settings').classList.add('hidden'); });
+$('btnPauseSettings').addEventListener('click', () => { $('settings').classList.remove('hidden'); });
+$('btnResume').addEventListener('click', resumeGame);
+$('btnQuit').addEventListener('click', quitToMenu);
+$('btnRetry').addEventListener('click', startSession);
+$('btnChange').addEventListener('click', quitToMenu);
+$('btnMenu').addEventListener('click', quitToMenu);
+$('btnReset').addEventListener('click', () => $('confirm').classList.remove('hidden'));
+$('btnConfirmNo').addEventListener('click', () => $('confirm').classList.add('hidden'));
+$('btnConfirmYes').addEventListener('click', () => { try { localStorage.removeItem(KEY_H); } catch (e) { } $('confirm').classList.add('hidden'); refreshMenu(); });
+$('btnCsv').addEventListener('click', () => {
+  const h = loadHist(), cols = ['ts', 'mode', 'diff', 'time', 'size', 'move', 'freq', 'shots', 'hits', 'misses', 'acc', 'avgRt', 'bestRt', 'avgErrPct', 'avgErrPx', 'score', 'fouls', 'expired', 'trackPct', 'group'];
+  const csv = '﻿' + cols.join(',') + '\n' + h.map(r => cols.map(c => r[c] == null ? '' : r[c]).join(',')).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'aim-records.csv'; document.body.appendChild(a); a.click(); a.remove(); // ローカル保存のみ（外部送信なし）
+});
+// 設定スライダー等
+const SBIND = [['sSensX', 'sensX', 'oSensX', v => v.toFixed(2)], ['sSensY', 'sensY', 'oSensY', v => v.toFixed(2)], ['sFov', 'fov', 'oFov', v => v + '°'], ['sRecoilAmt', 'recoilAmt', 'oRecoilAmt', v => v.toFixed(1)], ['sVol', 'volume', 'oVol', v => Math.round(v * 100) + '%'], ['sCrossSize', 'crossSize', 'oCrossSize', v => v + 'px']];
+SBIND.forEach(([id, key, out, fmt]) => { const el = $(id); el.value = S[key]; $(out).textContent = fmt(Number(S[key])); el.addEventListener('input', () => { S[key] = Number(el.value); $(out).textContent = fmt(S[key]); saveObj(KEY_S, S); if (key === 'fov' && G.phase !== 'running') render(); }); });
+[['sLock', 'lock'], ['sRecoil', 'recoil'], ['sShake', 'shake'], ['sFlash', 'flash'], ['sMute', 'mute']].forEach(([id, key]) => { const el = $(id); el.checked = !!S[key]; el.addEventListener('change', () => { S[key] = el.checked; saveObj(KEY_S, S); }); });
+$('sCrossColor').value = S.crossColor; $('sCrossColor').addEventListener('change', e => { S.crossColor = e.target.value; saveObj(KEY_S, S); });
+
+function fmtMs(v) { return v == null ? '-' : Math.round(v * 1000) + ' ms'; }
+function delta(cur, prev, unit, lowerBetter, digits) {
+  if (prev == null || cur == null) return '<td class="n">-</td>';
+  const d = cur - prev, good = lowerBetter ? d < 0 : d > 0, arrow = d === 0 ? '±' : d > 0 ? '▲ +' : '▼ ';
+  const val = unit === 'ms' ? Math.round(d * 1000) + ' ms' : d.toFixed(digits || 0) + (unit || '');
+  return '<td class="n ' + (d === 0 ? '' : good ? 'pos' : 'neg') + '">' + arrow + val + (d === 0 ? '' : good ? '（改善）' : '') + '</td>';
+}
+function showResult(r, prev) {
+  $('rCfg').textContent = '条件: ' + MODE_NAME[r.mode] + '／' + DIFF_NAME[r.diff] + '／標的' + SIZE_NAME[r.size] + '／' + MOVE_NAME[r.move] + '／頻度' + FREQ_NAME[r.freq] + '／' + r.time + '秒';
+  const rows = [
+    ['合計スコア', r.score, prev && prev.score, '', false, 0, String(r.score)],
+    ['命中数', r.hits, prev && prev.hits, '', false, 0, String(r.hits)],
+    ['射撃数', r.shots, null, '', false, 0, String(r.shots)],
+    ['ミス数', r.misses, prev && prev.misses, '', true, 0, String(r.misses)],
+    ['命中率', r.acc, prev && prev.acc, '%', false, 1, r.acc.toFixed(1) + '%'],
+    ['平均反応時間', r.avgRt, prev && prev.avgRt, 'ms', true, 0, fmtMs(r.avgRt)],
+    ['最速反応時間', r.bestRt, prev && prev.bestRt, 'ms', true, 0, fmtMs(r.bestRt)],
+    ['平均命中誤差(標的半径比)', r.avgErrPct, prev && prev.avgErrPct, '%', true, 1, r.avgErrPct == null ? '-' : r.avgErrPct.toFixed(1) + '%（' + r.avgErrPx.toFixed(1) + ' px）'],
+    ['時間切れ標的', r.expired, prev && prev.expired, '', true, 0, String(r.expired)]
+  ];
+  if (r.mode === 'reaction') rows.push(['フライング', r.fouls, prev && prev.fouls, '', true, 0, String(r.fouls)]);
+  if (r.mode === 'tracking') rows.push(['追従率', r.trackPct, prev && prev.trackPct, '%', false, 1, pct(r.trackPct)]);
+  if (r.mode === 'precision') rows.push(['グルーピング(平均散布)', r.group, prev && prev.group, '%', true, 1, r.group == null ? '-' : r.group.toFixed(1) + '%']);
+  $('rTable').innerHTML = '<tr><th>項目</th><th class="n">今回</th><th class="n">前回比（同条件）</th></tr>' + rows.map(x => '<tr><td>' + x[0] + '</td><td class="n"><b>' + x[6] + '</b></td>' + (prev ? delta(x[1], x[2], x[3], x[4], x[5]) : '<td class="n">-</td>') + '</tr>').join('');
+  const adv = [];
+  if (r.shots === 0) adv.push('射撃がありませんでした。標的が出たら、まず1発撃つところから始めましょう。');
+  else {
+    if (r.acc < 60) adv.push('命中率が ' + r.acc.toFixed(0) + '% です。速さより先に、照準を標的の内側に収めてから撃つことを意識しましょう。');
+    if (r.avgErrPct != null && r.avgErrPct > 55) adv.push('着弾が外周寄りです（平均 ' + r.avgErrPct.toFixed(0) + '%）。感度を少し下げるか、標的手前で減速する練習が有効です。');
+    if (r.avgRt != null && r.avgRt > 0.8 && r.mode !== 'precision') adv.push('平均反応時間は ' + Math.round(r.avgRt * 1000) + ' ms です。標的が出る位置を事前に予測せず、画面中央から素早く視線を動かす練習をしましょう。');
+    if (r.mode === 'reaction' && r.fouls > 0) adv.push('フライングが ' + r.fouls + ' 回ありました。合図を見てから撃つ、という順序を保ちましょう。');
+    if (r.mode === 'tracking' && r.trackPct != null && r.trackPct < 55) adv.push('追従率は ' + r.trackPct.toFixed(0) + '% です。標的の進行方向を少し先読みして、一定の速さで照準を動かしてみましょう。');
+    if (r.mode === 'precision' && r.group != null && r.group > 40) adv.push('散布が標的半径の ' + r.group.toFixed(0) + '% あります。撃つたびに呼吸とリズムをそろえ、反動後は照準が戻ってから撃つと安定します。');
+    if (r.expired > 3) adv.push('時間切れの標的が ' + r.expired + ' 個ありました。表示時間が短い場合は、優先順位を決めて近い標的から処理しましょう。');
+  }
+  if (!adv.length) adv.push('大きな弱点は見当たりません。難易度や標的サイズを一段階上げて挑戦してみましょう。');
+  $('rAdvice').innerHTML = adv.map(a => '・' + a).join('<br>');
+  $('result').classList.remove('hidden');
+}
+
+/* ============ 自動テスト用フック（読み取り中心） ============ */
+window.__aim = {
+  G, C, S, field, endSession, pauseGame, resumeGame, startSession, summarize, loadHist,
+  targets: () => G.targets.map(t => ({ id: t.id, x: tx(t), y: ty(t), r: curR(t), st: t.st, a: t.a, kind: t.kind, vx: t.vx, vy: t.vy })),
+  state: () => ({ phase: G.phase, paused: G.paused, t: G.t, cd: G.cd, rs: G.rs, stats: G.stats, aim: { ...G.aim }, rec: G.rec, raf: !!raf, locked: !!document.pointerLockElement, cool: G.cool, limit: G.limit }),
+  size: () => ({ W, H, DPR })
+};
+
+/* ============ 起動 ============ */
+(function init() {
+  if (!['flick', 'tracking', 'reaction', 'precision'].includes(C.mode)) C.mode = DEF_CFG.mode;
+  resize(); refreshMenu(); render();
+})();
+</script>
+</body>
+</html>
