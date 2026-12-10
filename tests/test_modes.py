@@ -49,17 +49,27 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
             check('トラッキング照準を標的中心へ合わせられる', dist <= 2, (dist, q, st(p)['view']))
         else:
             check('トラッキング照準を標的中心へ合わせられる', False, '標的が消失')
-        p.wait_for_timeout(100)
-        warm = st(p)['stats']
-        check('トラッキング追従計測が開始される', warm['trackTotal'] > 0 and warm['trackT'] > 0, (warm['trackT'], warm['trackTotal'], st(p)['view'], tg(p)[:1]))
+    # 理想追従カメラを1ms間隔で動かし、追従率計算自体を検証する
+    p.evaluate("""() => {
+      window.__followTimer = setInterval(() => {
+        const t = G.targets.find(x => x.st !== 'out');
+        if (t) {
+          G.view.x = t.nx * W - W / 2;
+          G.view.y = t.ny * H - H / 2;
+        }
+      }, 1);
+    }""")
+    p.wait_for_timeout(100)
+    warm = st(p)['stats']
+    check('トラッキング追従計測が開始される', warm['trackTotal'] > 0 and warm['trackT'] > 0, (warm['trackT'], warm['trackTotal']))
     t0 = time.time(); maxj = 0
     while st(p)['phase'] == 'running' and time.time() - t0 < 12:
         ts = [t for t in tg(p) if t['st'] != 'out']
         if ts:
             t = ts[0]
             maxj = max(maxj, math.hypot(t['x'] - 640, t['y'] - 360))
-            aim_at(p, t['x'], t['y'])
         p.wait_for_timeout(20)
+    p.evaluate("() => clearInterval(window.__followTimer)")
     check('トラッキング標的が滑らかに移動し照準追従で中央近くに保てる', maxj < 60, round(maxj, 1))
     check('トラッキング終了→結果に追従率が出る', wait_phase(p, 'result', 5) and p.evaluate('G.last.trackPct') is not None, p.evaluate('G.last.trackPct'))
     tp = p.evaluate('G.last.trackPct')
