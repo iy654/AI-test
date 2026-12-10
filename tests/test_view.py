@@ -42,6 +42,18 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('視点: 水平可動範囲はFOV90で左右各90度（合計180度）、上下は画面高さの半分未満',
           abs(L['x'] - 1280) < 1e-6 and 0 < L['up'] <= 720 * 0.4 and 0 < L['down'] <= 720 * 0.4, L)
 
+    fov_check = p.evaluate("""() => {
+      const old = S.fov, out = [];
+      for (const fov of [60, 90, 120]) {
+        S.fov = fov; G.view.x = 0;
+        const L = __aim.test.lookLimits(), ppd = __aim.test.pixelsPerDegree();
+        out.push({ fov, camera: L.x / ppd, lane: __aim.test.LOOK.targetYaw });
+      }
+      S.fov = old; G.view.x = 0; __aim.test.clampView();
+      return out;
+    }""")
+    check('視点: FOV60/90/120でも水平上限は左右各90度、標的レーンは各45度', all(abs(v['camera'] - 90) < 1e-6 and v['lane'] == 45 for v in fov_check), fov_check)
+
     # ---- 視点の範囲 ----
     v = p.evaluate(MOVE_JS, [40, 0, 400])
     check('視点: 右へ連続して動かしても右端で止まる', abs(v['x'] - L['x']) < 1e-6, v)
