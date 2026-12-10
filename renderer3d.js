@@ -41,7 +41,7 @@ function render(o){let d=Math.min(devicePixelRatio||1,2),w=Math.floor(innerWidth
  if(type==='sniper'){box(x,y+.2,z-.34,.14,.14,.6,dark);cyl(x,y+.21,z-.35,.09,.56,steel);box(x,y+.22,z-.78,.09,.1,.16,steel);}
  if(type==='smg'){box(x,y+.03,z-.73,.22,.13,.32,steel);box(x,y-.29,z+.14,.17,.4,.16,dark);box(x,y+.16,z-.4,.14,.08,.2,dark);}
  if(type==='assault'){box(x,y+.04,z-.62,.18,.13,.35,steel);box(x,y-.3,z+.15,.17,.4,.16,dark);box(x,y+.18,z-.42,.16,.09,.2,dark);}
- gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(a.slice(start)),gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,env,a.length/9-env);a.length=start;
+ gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(a.slice(start)),gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,(a.length-start)/9);a.length=start;
 }
 window.Aim3D={supported:true,render,info(){return{supported:true,renderer:'WebGL 3D',...meta,vertices:env};}};
 })();
