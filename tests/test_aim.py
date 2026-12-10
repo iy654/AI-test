@@ -50,6 +50,12 @@ def coverage_report():
                 key = (r['startOffset'], r['endOffset'])
                 ranges[key] = max(r['count'], ranges.get(key, 0))
                 names[key] = fn.get('functionName') or '<anonymous>'
+    for script in COVERAGE_DATA:
+        if not script.get('url', '').endswith('index.html'):
+            continue
+        for fn in script.get('functions', []):
+            if fn.get('functionName') in ('loadObj','loadHist','audioInit','tone','noise','resize','params','pickPos','moveTarget','startSession','fire','render','requestLock','showResult','init'):
+                print('COVERAGE_DEBUG', fn.get('functionName'), [(r['startOffset'],r['endOffset'],r['count']) for r in fn.get('ranges',[])], flush=True)
     total = len(ranges)
     covered = sum(1 for count in ranges.values() if count > 0)
     pct = 100.0 * covered / total if total else 0.0
