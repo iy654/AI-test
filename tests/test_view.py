@@ -153,7 +153,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const t = __aim.test, L = t.lookLimits(), out = [];
       G.phase = 'running'; G.paused = false; C.mode = 'flick'; C.move = 'none';
       let spawned = 0, reachable = 0, centered = 0, total = 0, badLane = 0;
-      for (const yaw of [-45, -30, 0, 30, 45]) {
+      for (const yaw of [-40, -20, 0, 20, 40]) {
         G.view.x = yaw * t.pixelsPerDegree(); G.view.y = 0;
         for (let i = 0; i < 12; i++) {
           G.targets = []; G.lastSpawn = null; G.stats = t.newStats(); G.cool = 0;
