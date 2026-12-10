@@ -1,6 +1,6 @@
 import math, time, json
 
-def run(b, check, new_page, st, tg, wait_phase, wait_target, aim_at, start, shoot):
+def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot):
 
     # ---- フリック: 出現上限・重なり・時間切れ・移動の滑らかさ ----
     ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 8, 'diff': 'hard', 'size': 'S', 'move': 'h', 'freq': 'high'})
@@ -26,7 +26,7 @@ def run(b, check, new_page, st, tg, wait_phase, wait_target, aim_at, start, shoo
     check('横移動の標的は上限速度(0.32*W px/s)を超えず瞬間移動しない', maxjump < 0.32 * 1280 * 1.15, round(maxjump, 1))
     check('移動標的がフィールド内に収まる(折り返し)', okfield)
     check('時間切れで標的が退場し記録される', wait_phase(p, 'result', 8) and p.evaluate('G.last.expired') > 0, p.evaluate('G.last.expired'))
-    ctx.close()
+    close_ctx(ctx)
 
     # ---- 縦移動 ----
     ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 8, 'diff': 'normal', 'size': 'M', 'move': 'v', 'freq': 'mid'})
@@ -137,7 +137,7 @@ def run(b, check, new_page, st, tg, wait_phase, wait_target, aim_at, start, shoo
     ctx2, p2, errs2, reqs2 = new_page(b, settings={'sensX': 2, 'sensY': 1.5, 'crossColor': '#ff5a5a', 'recoil': False})
     check('設定が再読込後も保持される(感度/照準色/反動)', p2.evaluate('S.sensX') == 2 and p2.evaluate('S.crossColor') == '#ff5a5a' and p2.evaluate('S.recoil') == False and p2.evaluate('S.sensY') == 1.5)
     check('設定保存後にブラウザ再読込しても実行時エラーなし', not errs2, errs2)
-    ctx2.close()
+    close_ctx(ctx2)
 
     # ---- ポインターロック経路（既定ON）: クラッシュせず、Escで停止/再開 ----
     ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 8}, settings={'lock': True})
