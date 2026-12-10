@@ -8,7 +8,7 @@
 :root{--bg:#12140e;--panel:#1c1f16;--panel2:#262a1c;--line:#3c4229;--ink:#dcdfd0;--dim:#9a9f88;--acc:#a9b872;--warn:#d9a35b}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:"Hiragino Sans","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif;overflow:hidden}
-#cv{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:none}
+#world3d{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0}#cv{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:none;z-index:1;background:transparent}
 .hidden{display:none!important}
 .screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,12,7,.82);z-index:20;overflow:auto;padding:12px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:20px 24px;width:min(760px,100%);max-height:100%;overflow:auto;box-shadow:0 8px 30px rgba(0,0,0,.5)}
@@ -47,6 +47,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
+<canvas id="world3d" aria-hidden="true"></canvas>
 <canvas id="cv" tabindex="0" aria-label="射撃場"></canvas>
 
 <div id="hud" class="hidden">
@@ -140,6 +141,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
  </div>
 </div>
 
+<script src="./renderer3d.js"></script>
 <script>
 'use strict';
 /* ============ 基本ユーティリティ・設定・保存 ============ */
@@ -645,16 +647,13 @@ function drawCross() {
   if (G.hitFlash > 0) { const q = 6 + (0.15 - G.hitFlash) * 40; ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(e.x - q, e.y - q); ctx.lineTo(e.x - q / 2, e.y - q / 2); ctx.moveTo(e.x + q, e.y - q); ctx.lineTo(e.x + q / 2, e.y - q / 2); ctx.moveTo(e.x - q, e.y + q); ctx.lineTo(e.x - q / 2, e.y + q / 2); ctx.moveTo(e.x + q, e.y + q); ctx.lineTo(e.x + q / 2, e.y + q / 2); ctx.stroke(); ctx.restore(); }
 }
 function render() {
-  if (!BG) return;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
+  const yaw = viewYawDegrees(), pitch = (G.view.y / Math.max(1, H)) * 55;
+  if (window.Aim3D && Aim3D.supported) Aim3D.render({ weapon: C.weapon || 'assault', kick: S.recoil ? G.rec * S.recoilAmt : 0, yaw, pitch });
   ctx.save();
   if (S.shake && G.shake > 0 && G.phase === 'running' && !G.paused) ctx.translate((Math.random() - 0.5) * 5 * G.shake, (Math.random() - 0.5) * 5 * G.shake);
-  ctx.fillStyle = '#24271f'; ctx.fillRect(0, 0, W, H);
-  if (SC) drawScene();
-  ctx.drawImage(BG, -6, -6, W + 12, H + 12); // 画面固定の周辺減光（揺れても端が欠けないよう少し大きく描く）
   for (const m of G.marks) { ctx.globalAlpha = Math.min(1, m.life); ctx.fillStyle = 'rgba(15,15,12,.9)'; ctx.beginPath(); ctx.arc(m.x, m.y, 2.6, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(220,210,180,.7)'; ctx.stroke(); ctx.globalAlpha = 1; }
   for (const t of G.targets) drawTarget(t);
-  drawWeapon();
   ctx.restore();
   if (G.phase === 'running' || G.phase === 'countdown') {
     ctx.save(); ctx.font = '700 15px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.85)';
