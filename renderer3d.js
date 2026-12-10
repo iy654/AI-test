@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const canvas=document.getElementById('world3d'); if(!canvas)return;
-const gl=canvas.getContext('webgl',{alpha:false,antialias:true,depth:true});
+const gl=canvas.getContext('webgl',{alpha:true,antialias:true,depth:true});
 if(!gl){window.Aim3D={supported:false,render(){},info(){return{supported:false}}};return;}
 const V="attribute vec3 p;attribute vec3 n;attribute vec3 c;uniform mat4 mvp;varying vec3 N;varying vec3 C;varying float F;void main(){gl_Position=mvp*vec4(p,1.0);N=n;C=c;F=clamp((length(p)-24.0)/160.0,0.0,.82);}";
 const F="precision mediump float;varying vec3 N;varying vec3 C;varying float F;uniform vec3 fog;void main(){float l=.38+max(dot(normalize(N),normalize(vec3(-.4,.9,.3))),0.0)*.72;gl_FragColor=vec4(mix(C*l,fog,F),1.0);}";
@@ -30,7 +30,7 @@ const stride=36;gl.enableVertexAttribArray(L.p);gl.vertexAttribPointer(L.p,3,gl.
 function persp(f,asp,n,far){let q=1/Math.tan(f/2),nf=1/(n-far);return[q/asp,0,0,0,0,q,0,0,0,0,(far+n)*nf,-1,0,0,2*far*n*nf,0];}
 function view(eye,center){let z=norm(sub(eye,center)),x=norm(cross([0,1,0],z)),y=cross(z,x);return[x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-x.reduce((s,v,i)=>s+v*eye[i],0),-y.reduce((s,v,i)=>s+v*eye[i],0),-z.reduce((s,v,i)=>s+v*eye[i],0),1];}
 function mult(a,b){let o=Array(16);for(let r=0;r<4;r++)for(let c=0;c<4;c++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o;}
-function render(o){let d=Math.min(devicePixelRatio||1,2),w=Math.floor(innerWidth*d),h=Math.floor(innerHeight*d);if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);}gl.clearColor(.38,.61,.79,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
+function render(o){let d=Math.min(devicePixelRatio||1,2),w=Math.floor(innerWidth*d),h=Math.floor(innerHeight*d);if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);}gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
  let ya=(o.yaw||0)*Math.PI/180,pi=(o.pitch||0)*Math.PI/180,eye=[0,1.7,7],dir=[Math.sin(ya)*Math.cos(pi),Math.sin(pi),-Math.cos(ya)*Math.cos(pi)],center=eye.map((v,i)=>v+dir[i]*20),m=mult(persp(68*Math.PI/180,w/h,.1,300),view(eye,center));gl.uniformMatrix4fv(L.m,false,m);gl.uniform3f(L.fog,.62,.72,.78);
  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(a.slice(0,env*9)),gl.STATIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,env);
  let start=a.length;let x=1.02,y=-.78,z=-2.1-(o.kick||0)*.08,metal=[.18,.21,.22],dark=[.06,.075,.08],steel=[.42,.46,.47],wood=[.25,.19,.12];
@@ -41,7 +41,7 @@ function render(o){let d=Math.min(devicePixelRatio||1,2),w=Math.floor(innerWidth
  if(type==='sniper'){box(x,y+.2,z-.34,.14,.14,.6,dark);cyl(x,y+.21,z-.35,.09,.56,steel);box(x,y+.22,z-.78,.09,.1,.16,steel);}
  if(type==='smg'){box(x,y+.03,z-.73,.22,.13,.32,steel);box(x,y-.29,z+.14,.17,.4,.16,dark);box(x,y+.16,z-.4,.14,.08,.2,dark);}
  if(type==='assault'){box(x,y+.04,z-.62,.18,.13,.35,steel);box(x,y-.3,z+.15,.17,.4,.16,dark);box(x,y+.18,z-.42,.16,.09,.2,dark);}
- gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(a.slice(start)),gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,(a.length-start)/9);a.length=start;
+ meta.weaponParts=(a.length-start)/9;gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(a.slice(start)),gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,(a.length-start)/9);a.length=start;
 }
 window.Aim3D={supported:true,render,info(){return{supported:true,renderer:'WebGL 3D',...meta,vertices:env};}};
 })();
