@@ -52,15 +52,15 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     r = p.evaluate("""() => {
       const original = Object.getOwnPropertyDescriptor(window, 'AudioContext');
       const originalWebkit = Object.getOwnPropertyDescriptor(window, 'webkitAudioContext');
-      AC = null;
+      __aim.test.setAudio(null);
       Object.defineProperty(window, 'AudioContext', {configurable:true, value:undefined});
       Object.defineProperty(window, 'webkitAudioContext', {configurable:true, value:undefined});
       __aim.test.audioInit();
-      const caught = AC === null;
+      const caught = __aim.test.getAudio() === null;
       const webkitFake = function(){ this.state='running'; this.resume=()=>Promise.resolve(); };
       Object.defineProperty(window, 'webkitAudioContext', {configurable:true, value:webkitFake});
-      AC = null; __aim.test.audioInit();
-      const webkitFallback = !!AC && AC.state === 'running';
+      __aim.test.setAudio(null); __aim.test.audioInit();
+      const webkitFallback = !!__aim.test.getAudio() && __aim.test.getAudio().state === 'running';
       Object.defineProperty(window, 'AudioContext', original);
       if(originalWebkit) Object.defineProperty(window, 'webkitAudioContext', originalWebkit);
       else delete window.webkitAudioContext;
@@ -73,7 +73,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       __aim.test.tone(440, .05, 'sine', .1);
       __aim.test.noise(.03, .1, 300);
       let lastOsc=null, lastFilter=null;
-      AC = {
+      __aim.test.setAudio({
         state:'suspended', currentTime:0, sampleRate:8000, destination:{},
         resume(){ this.state='running'; return Promise.resolve(); },
         createOscillator(){ lastOsc={type:'',frequency:{value:0},connect(node){return node;},start(){},stop(){}}; return lastOsc; },
@@ -81,15 +81,15 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         createBuffer(ch,n){ return {getChannelData(){return new Float32Array(n);}}; },
         createBufferSource(){ return {buffer:null,connect(node){return node;},start(){}}; },
         createBiquadFilter(){ lastFilter={type:'',frequency:{value:0},connect(node){return node;}}; return lastFilter; }
-      };
+      });
       S.volume = .5;
       __aim.test.audioInit();
       __aim.test.tone(440, .05, undefined, .1, .2);
       __aim.test.noise(.2, .1);
       const defaults = lastOsc.type === 'sine' && lastFilter.frequency.value === 300;
-      const resumed = AC.state === 'running';
-      AC.state = 'suspended'; __aim.test.audioInit();
-      return {caught, webkitFallback, muted, capped, floored, created: !!AC, resumed: resumed && AC.state === 'running', defaults};
+      const resumed = __aim.test.getAudio().state === 'running';
+      __aim.test.getAudio().state = 'suspended'; __aim.test.audioInit();
+      return {caught, webkitFallback, muted, capped, floored, created: !!__aim.test.getAudio(), resumed: resumed && __aim.test.getAudio().state === 'running', defaults};
     }""")
     check('内部: WebAudio生成失敗・ミュート・音量上下限・音声生成を処理', r == {'caught': True, 'webkitFallback': True, 'muted': True, 'capped': True, 'floored': True, 'created': True, 'resumed': True, 'defaults': True}, r)
     # Fallbacks and deterministic spawn-selection rejection branches.
@@ -346,7 +346,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('内部: Pointer Lock拒否・解除・ロック喪失・移動スパイク・フォールバック', r == {'rejectedFallback': True, 'releaseBranch': True, 'releaseCatch': True, 'lockChange': True, 'lockLost': True, 'countdownLost': True, 'skipFirst': True, 'skipSpike': True, 'skipVerticalSpike': True, 'pauseBlocksMove': True, 'lockMove': True, 'noLockMove': True, 'escapeCountdown': True, 'settingsBlocksResume': True, 'escapeResume': True, 'contextMenuPrevented': True}, r)
 
     r = p.evaluate("""() => {
-      const oldAim=G.aim; G.aim=null; __aim.test.resize(); const nullAimResize=!!BG; G.aim=oldAim;
+      const oldAim=G.aim; G.aim=null; __aim.test.resize(); const nullAimResize=!!__aim.test.getBackground(); G.aim=oldAim;
       const oldDpr=Object.getOwnPropertyDescriptor(window,'devicePixelRatio');
       Object.defineProperty(window,'devicePixelRatio',{configurable:true,value:0}); const rawDpr=window.devicePixelRatio; __aim.test.resize(); const dprFallback=rawDpr===0 && DPR===1;
       if(oldDpr) Object.defineProperty(window,'devicePixelRatio',oldDpr); else delete window.devicePixelRatio;
@@ -411,8 +411,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       let webkitMade=0;
       Object.defineProperty(window,'AudioContext',{configurable:true,value:undefined});
       Object.defineProperty(window,'webkitAudioContext',{configurable:true,value:function(){webkitMade++;this.state='suspended';this.resume=()=>{this.state='running';return Promise.resolve();};}});
-      AC=null; __aim.test.audioInit();
-      const webkit=webkitMade===1 && AC.state==='running';
+      __aim.test.setAudio(null); __aim.test.audioInit();
+      const webkit=webkitMade===1 && __aim.test.getAudio().state==='running';
       if(oldAC) Object.defineProperty(window,'AudioContext',oldAC); else delete window.AudioContext;
       if(oldWK) Object.defineProperty(window,'webkitAudioContext',oldWK); else delete window.webkitAudioContext;
 
@@ -472,7 +472,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const prevMode=C.mode; C.mode='precision';
       const noGroup={mode:'precision',diff:'normal',size:'M',move:'none',freq:'mid',time:60,score:0,hits:0,shots:0,misses:0,acc:0,avgRt:null,bestRt:null,avgErrPct:null,avgErrPx:null,expired:0,fouls:0,trackPct:null,group:null};
       __aim.test.showResult(noGroup,null); const groupFallback=$('rTable').innerHTML.includes('>-</b>');
-      C.mode=prevMode; G.phase='menu'; G.paused=false; G.targets=[]; AC=null;
+      C.mode=prevMode; G.phase='menu'; G.paused=false; G.targets=[]; __aim.test.setAudio(null);
       return {objectLoad,objectCatch,historyCatch,webkit,audioPaths,dprDefault,fallbackOk,noTargetFallback,trackingPlacement,stationaryMove,sessionFallback,countdownBegin,spawnSuccess,zone100,zone50,queuedShot,groupFallback};
     }""")
     check('内部: 未実行だった保存・音声・配置・射撃・集計分岐', r == {'objectLoad': True, 'objectCatch': True, 'historyCatch': True, 'webkit': True, 'audioPaths': True, 'dprDefault': True, 'fallbackOk': True, 'noTargetFallback': True, 'trackingPlacement': True, 'stationaryMove': True, 'sessionFallback': True, 'countdownBegin': True, 'spawnSuccess': True, 'zone100': True, 'zone50': True, 'queuedShot': True, 'groupFallback': True}, r)
@@ -491,12 +491,12 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const oldWK=Object.getOwnPropertyDescriptor(window,'webkitAudioContext');
       Object.defineProperty(window,'AudioContext',{configurable:true,value:undefined});
       Object.defineProperty(window,'webkitAudioContext',{configurable:true,value:undefined});
-      AC=null; __aim.test.audioInit(); const audioCtorCatch=AC===null;
+      __aim.test.setAudio(null); __aim.test.audioInit(); const audioCtorCatch=__aim.test.getAudio()===null;
       if(oldAC) Object.defineProperty(window,'AudioContext',oldAC); else delete window.AudioContext;
       if(oldWK) Object.defineProperty(window,'webkitAudioContext',oldWK); else delete window.webkitAudioContext;
-      const keepAC=AC; AC=null; S.mute=false; S.volume=.5;
+      const keepAC=__aim.test.getAudio(); __aim.test.setAudio(null); S.mute=false; S.volume=.5;
       __aim.test.tone(440,.05); __aim.test.noise(.02,.1);
-      const audioEarlyReturn=AC===null; AC=keepAC;
+      const audioEarlyReturn=__aim.test.getAudio()===null; __aim.test.setAudio(keepAC);
 
       const oldDpr=Object.getOwnPropertyDescriptor(window,'devicePixelRatio');
       Object.defineProperty(window,'devicePixelRatio',{configurable:true,value:undefined});
@@ -509,7 +509,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const linearMove=moving.nx!==before.x && moving.ny!==before.y;
 
       G.phase='result'; const previous=G.last; __aim.endSession(); const endEarly=G.last===previous;
-      const bg=BG; BG=null; __aim.test.render(); const renderEarly=BG===null; BG=bg;
+      const bg=__aim.test.getBackground(); __aim.test.setBackground(null); __aim.test.render(); const renderEarly=__aim.test.getBackground()===null; __aim.test.setBackground(bg);
 
       const oldReq=cv.requestPointerLock; S.lock=true; cv.requestPointerLock=null; __aim.test.requestLock();
       const requestMissing=G.lockWanted===false; cv.requestPointerLock=oldReq; S.lock=false;
