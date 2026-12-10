@@ -279,6 +279,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
 
     r = p.evaluate("""() => {
       const oldAim=G.aim; G.aim=null; __aim.test.resize(); const nullAimResize=!!BG; G.aim=oldAim;
+      const oldDpr=Object.getOwnPropertyDescriptor(window,'devicePixelRatio');
+      Object.defineProperty(window,'devicePixelRatio',{configurable:true,value:0}); __aim.test.resize(); const dprFallback=DPR===1;
+      if(oldDpr) Object.defineProperty(window,'devicePixelRatio',oldDpr); else delete window.devicePixelRatio;
       C.time=0; S.lock=false; __aim.startSession(); const timeFallback=G.limit===60; __aim.test.stopLoop(); G.phase='running'; G.paused=false;
       G.stats=__aim.test.newStats(); C.mode='flick'; G.t=0; G.limit=100; G.spawnT=100;
       G.targets=[{id:999,nx:(W/2+G.view.x)/W,ny:(H/2+G.view.y)/H,rn:.05,st:'on',a:1,born:0,life:.001,vx:0,vy:0,marks:[],kind:'sil'}];
@@ -290,6 +293,12 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       C.mode='tracking'; G.stats=__aim.test.newStats(); G.cool=0; G.view.x=0; G.view.y=0;
       const live={id:3,nx:.5,ny:.5,rn:.075,st:'on',a:1,marks:[],kind:'sil'};
       G.targets=[live]; const trackingHit=__aim.test.fire() && G.stats.hits===1 && live.st==='on';
+      C.mode='flick'; G.stats=__aim.test.newStats(); G.cool=0;
+      const midR=__aim.test.rpx({rn:.075}); G.targets=[{id:4,nx:(W/2+midR*.5)/W,ny:.5,rn:.075,st:'on',a:1,marks:[],kind:'sil',born:0}];
+      const midFire=__aim.test.fire() && G.stats.score===100;
+      C.mode='reaction'; G.stats=__aim.test.newStats(); G.cool=0; G.rs='live'; G.rFirst=false; G.cueT=0; G.t=1;
+      const reactionTarget={id:5,nx:.5,ny:.5,rn:.075,st:'on',a:1,marks:[],kind:'steel',born:0,life:5};
+      G.targets=[reactionTarget]; const reactionHit=__aim.test.fire() && G.stats.rts.length===1 && G.rs==='gap';
       const dead={st:'on',a:.2}; __aim.test.killTarget(dead); __aim.test.killTarget(dead);
       const killIdempotent=dead.st==='out' && dead.a===1;
       const f=__aim.field(), old=Math.random; Math.random=()=>.5;
@@ -300,9 +309,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       Math.random=old; G.targets=[]; __aim.test.setCue('',0,true);
       const cueHidden=$('cue').classList.contains('hidden') && $('cue').classList.contains('sm');
       __aim.test.quitToMenu();
-      return {nullAimResize,timeFallback,expired,precisionSpawn,skippedTargets,trackingHit,killIdempotent,activeSpawn,noSpawn,cueHidden,quit:G.phase==='menu'};
+      return {nullAimResize,dprFallback,timeFallback,expired,precisionSpawn,skippedTargets,trackingHit,midFire,reactionHit,killIdempotent,activeSpawn,noSpawn,cueHidden,quit:G.phase==='menu'};
     }""")
-    check('内部: リサイズ・時間既定値・時間切れ・精密スポーン・射撃スキップ・標的終了', r == {'nullAimResize': True, 'timeFallback': True, 'expired': True, 'precisionSpawn': True, 'skippedTargets': True, 'trackingHit': True, 'killIdempotent': True, 'activeSpawn': True, 'noSpawn': True, 'cueHidden': True, 'quit': True}, r)
+    check('内部: リサイズ・時間既定値・時間切れ・精密スポーン・射撃スキップ・標的終了', r == {'nullAimResize': True, 'dprFallback': True, 'timeFallback': True, 'expired': True, 'precisionSpawn': True, 'skippedTargets': True, 'trackingHit': True, 'midFire': True, 'reactionHit': True, 'killIdempotent': True, 'activeSpawn': True, 'noSpawn': True, 'cueHidden': True, 'quit': True}, r)
 
     close_ctx(ctx)
 
