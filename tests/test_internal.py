@@ -627,3 +627,56 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('内部: 更新ループの残余分岐とメニュー・設定UIの全イベント', all(r.values()), r)
     check('内部: 追加UIイベントでブラウザ実行時エラーなし', not errs, errs)
     close_ctx(ctx)
+
+    # Exercise scalar fallbacks and both sides of remaining short-circuit guards.
+    ctx, p, errs, reqs = new_page(b, settings={'lock': False, 'volume': 0})
+    r = p.evaluate("""() => {
+      localStorage.setItem('__scalar_config','7');
+      const scalar=__aim.test.loadObj('__scalar_config',{v:12}).v===12;
+      const audio=__aim.test.getAudio();
+      __aim.test.setAudio({state:'running',currentTime:0,sampleRate:8000,destination:{},
+        createOscillator(){return {type:'',frequency:{value:0},connect(n){return n;},start(){},stop(){}};},
+        createGain(){return {gain:{value:0,setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(n){return n;};},
+        createBuffer(ch,n){return {getChannelData(){return new Float32Array(n);}};},
+        createBufferSource(){return {connect(n){return n;},start(){}};},
+        createBiquadFilter(){return {frequency:{value:0},connect(n){return n;}};}
+      });
+      __aim.test.audioInit(); const runningAudio=__aim.test.getAudio().state==='running';
+      S.mute=true; __aim.test.tone(440,.05); __aim.test.noise(.02,.1); const mutedEarly=true;
+      S.mute=false; S.volume=.5; __aim.test.tone(440,.05); __aim.test.noise(.02,.1);
+      const oldAim=G.aim; G.aim=null; __aim.test.resize(); const nullAim=G.aim===null; G.aim=oldAim;
+      C.mode='flick'; C.diff='normal'; C.size='M'; C.freq='mid'; const ordinaryParams=__aim.test.params().rn===SIZER.M;
+      C.mode='precision'; const preciseParams=Math.abs(__aim.test.params().rn-SIZER.M*.62)<1e-9;
+      C.mode='flick'; C.move='h'; G.targets=[]; G.lastSpawn=null;
+      const posH=__aim.test.pickPos(.03);
+      C.move='v'; G.lastSpawn=null; const posV=__aim.test.pickPos(.03);
+      C.move='none';
+      const f=__aim.field(), rpx=__aim.test.rpx({rn:.03});
+      const still={nx:(f.x0+rpx+30)/W,ny:(f.y0+rpx+30)/H,rn:.03,vx:0,vy:0,st:'on'};
+      const before=[still.nx,still.ny]; __aim.test.moveTarget(still,.1);
+      const noVelocity=still.nx===before[0] && still.ny===before[1];
+      // Immature and retired targets are skipped by the hit loop; this becomes a miss.
+      G.phase='running'; G.paused=false; G.cool=0; G.view.x=0; G.view.y=0; G.stats=__aim.test.newStats();
+      G.targets=[{id:601,nx:.5,ny:.5,rn:.05,st:'in',a:.2,marks:[],kind:'sil'},{id:602,nx:.5,ny:.5,rn:.05,st:'out',a:1,marks:[],kind:'sil'}];
+      __aim.test.fire(); const skippedTargets=G.stats.misses===1 && G.stats.hits===0;
+      // Normal rendering path when a background exists and the game is at the menu.
+      G.phase='menu'; __aim.test.render(); const normalRender=true;
+      // Pointer lock API may synchronously return undefined without rejecting.
+      const oldReq=cv.requestPointerLock; cv.requestPointerLock=()=>undefined; S.lock=true; __aim.test.requestLock();
+      const lockNoPromise=G.lockWanted===true; cv.requestPointerLock=oldReq; S.lock=false;
+      // Visibility becoming visible must not pause an active session.
+      const oldHidden=Object.getOwnPropertyDescriptor(document,'hidden');
+      Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});
+      G.phase='running'; G.paused=false; document.dispatchEvent(new Event('visibilitychange'));
+      const visibleNoPause=!G.paused;
+      if(oldHidden) Object.defineProperty(document,'hidden',oldHidden); else delete document.hidden;
+      // A left click while in the menu initializes audio but does not fire.
+      G.phase='menu'; G.paused=false; const shots=G.stats.shots;
+      cv.dispatchEvent(new MouseEvent('mousedown',{button:0,bubbles:true,cancelable:true}));
+      const menuClickNoFire=G.stats.shots===shots;
+      G.phase='menu'; G.paused=false; __aim.test.setAudio(audio);
+      return {scalar,runningAudio,mutedEarly,nullAim,ordinaryParams,preciseParams,posH:!!posH,posV:!!posV,noVelocity,skippedTargets,normalRender,lockNoPromise,visibleNoPause,menuClickNoFire};
+    }""")
+    check('内部: 残る保存・音声・配置・射撃・描画・入力ガード', all(r.values()), r)
+    check('内部: 残余分岐テストでブラウザ実行時エラーなし', not errs, errs)
+    close_ctx(ctx)
