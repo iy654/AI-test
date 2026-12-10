@@ -16,6 +16,7 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720)):
     cdp.send('Profiler.enable')
     cdp.send('Profiler.startPreciseCoverage', {'callCount': True, 'detailed': True})
     COVERAGE_SESSIONS[id(ctx)] = cdp
+    page.on('load', lambda: COVERAGE_DATA.extend(cdp.send('Profiler.takePreciseCoverage').get('result', [])))
     errs, reqs = [], []
     page.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     page.on('console', lambda m: errs.append('console.error: ' + m.text) if m.type == 'error' else None)
@@ -50,12 +51,6 @@ def coverage_report():
                 key = (r['startOffset'], r['endOffset'])
                 ranges[key] = max(r['count'], ranges.get(key, 0))
                 names[key] = fn.get('functionName') or '<anonymous>'
-    for script in COVERAGE_DATA:
-        if not script.get('url', '').endswith('index.html'):
-            continue
-        for fn in script.get('functions', []):
-            if fn.get('functionName') in ('loadObj','loadHist','audioInit','tone','noise','resize','params','pickPos','moveTarget','startSession','fire','render','requestLock','showResult','init'):
-                print('COVERAGE_DEBUG', fn.get('functionName'), [(r['startOffset'],r['endOffset'],r['count']) for r in fn.get('ranges',[])], flush=True)
     total = len(ranges)
     covered = sum(1 for count in ranges.values() if count > 0)
     pct = 100.0 * covered / total if total else 0.0
