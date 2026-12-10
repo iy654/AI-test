@@ -210,10 +210,13 @@ const cv = $('cv'), ctx = cv.getContext('2d');
 let W = 800, H = 600, DPR = 1, BG = null;
 function field() { return { x0: W * 0.08, x1: W * 0.92, y0: H * 0.19, y1: H * 0.58 }; }  // 照準中央より少し下まで動けるようにし、トラッキングを成立させる
 function unitR() { return H * 0.62 * Math.pow(90 / clamp(S.fov, 60, 120), 0.9); } // FOVで標的の見かけの大きさが変わる
-/* ============ 視点の可動範囲（人間が首・眼球を動かして見回す範囲を参考に、画面サイズ比で定義） ============ */
-// 左右は±0.55W（FOV90°で約±50°）、上方向は0.35H、下方向は0.30H。端の手前20%で自然に減速する
-const LOOK = { x: 0.55, up: 0.35, down: 0.30, soft: 0.2 };
-function lookLimits() { return { x: W * LOOK.x, up: H * LOOK.up, down: H * LOOK.down }; }
+/* ============ カメラ視点：水平は正面を中心に左右各90度 ============ */
+/* view.x はパノラマ座標(px)。FOVに対するpx/degree換算でyawを保持し、画面比率に依存せず角度上限を固定する。 */
+const LOOK = { yaw: 90, up: 0.35, down: 0.30, soft: 0.2, targetYaw: 45 };
+function pixelsPerDegree() { return W / clamp(S.fov, 60, 120); }
+function viewYawDegrees() { return G.view.x / pixelsPerDegree(); }
+function targetYawDegrees(t) { return ((t.nx * W - W / 2) / pixelsPerDegree()); }
+function lookLimits() { return { x: pixelsPerDegree() * LOOK.yaw, up: H * LOOK.up, down: H * LOOK.down }; }
 
 /* ============ 背景：世界座標のベクター描画（画像のタイル繰り返しを使わないので継ぎ目が生じない） ============ */
 // 層ごとの横方向の移動比（1=地面・標的と同じ）。遠い層ほど小さく動き、視差で奥行きを出す。縦方向は全層1で水平線を一致させる
@@ -344,14 +347,17 @@ function lookAtScreen(x, y) { lookBy(x - W / 2, y - H / 2, true); } // 指定位
 // 標的の中心を照準（画面中央）に合わせられる画面座標の範囲。視点の可動範囲の外にある位置へは標的を出さない
 function reachBox(m) {
   const f = field(), L = lookLimits(), vx = G.view.x, vy = G.view.y;
-  const x0 = Math.max(f.x0 + m, W / 2 - vx - L.x), x1 = Math.min(f.x1 - m, W / 2 - vx + L.x);
+  const laneHalfPx = pixelsPerDegree() * LOOK.targetYaw;
+  const laneX0 = W / 2 - laneHalfPx - vx, laneX1 = W / 2 + laneHalfPx - vx;
+  const x0 = Math.max(f.x0 + m, W / 2 - vx - L.x, laneX0), x1 = Math.min(f.x1 - m, W / 2 - vx + L.x, laneX1);
   const y0 = Math.max(f.y0 + m, H / 2 - vy - L.up), y1 = Math.min(f.y1 - m, H / 2 - vy + L.down);
-  return { x0, x1: Math.max(x0, x1), y0, y1: Math.max(y0, y1) };
+  return { x0, x1, y0, y1 };
 }
 function activeTargets() { return G.targets.filter(t => t.st !== 'out'); }
 
 function pickPos(rn) {
   const r = rn * unitR(), m = r * 1.25, mv = C.mode !== 'tracking' ? C.move : 'none', f = reachBox(m);
+  if (f.x1 < f.x0 || f.y1 < f.y0) return null; // 現在の視点から標的レーンが見えない場合は出現させない
   const act = activeTargets();
   for (let i = 0; i < 40; i++) {
     const x = rand(f.x0, f.x1), y = rand(f.y0, f.y1);
@@ -764,7 +770,7 @@ window.__aim = {
     addPop, render, drawTarget, drawWeapon, drawCross, updateHUD, requestLock,
     releaseLock, refreshMenu, setCfg, fmtMs, delta, showResult, startLoop,
     stopLoop, loop, condKey, activeTargets, unitR, rpx, curR, tx, ty, pct, newStats, quitToMenu, setCue,
-    lookLimits, clampView, reachBox, lookBy, softStep, railY, buildScene, drawScene, LOOK, PAR, getScene: () => SC,
+    lookLimits, clampView, reachBox, lookBy, softStep, railY, buildScene, drawScene, LOOK, PAR, pixelsPerDegree, viewYawDegrees, targetYawDegrees, getScene: () => SC,
     getAudio: () => AC, setAudio: value => { AC = value; }, getBackground: () => BG, setBackground: value => { BG = value; }
   }
 };
