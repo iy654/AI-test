@@ -281,7 +281,7 @@ function tx(t) { return t.nx * W - G.view.x; }
 function ty(t) { return t.ny * H - G.view.y; }
 function recPx() { return S.recoil ? G.rec * H * 0.012 * S.recoilAmt : 0; }
 function effAim() { return { x: W / 2, y: H / 2 }; }
-function lookBy(dx, dy) { G.view.x = clamp(G.view.x + dx, -W * 0.6, W * 0.6); G.view.y = clamp(G.view.y + dy, -H * 0.4, H * 0.4); G.aim.x = W / 2; G.aim.y = H / 2; }
+function lookBy(dx, dy) { G.view.x = clamp(G.view.x + dx, -W * 1000, W * 1000); G.view.y = clamp(G.view.y + dy, -H * 1000, H * 1000); G.aim.x = W / 2; G.aim.y = H / 2; }
 function lookAtScreen(x, y) { lookBy(x - W / 2, y - H / 2); }
 function activeTargets() { return G.targets.filter(t => t.st !== 'out'); }
 
@@ -551,7 +551,8 @@ function render() {
   ctx.save();
   if (S.shake && G.shake > 0 && G.phase === 'running' && !G.paused) ctx.translate((Math.random() - 0.5) * 5 * G.shake, (Math.random() - 0.5) * 5 * G.shake);
   ctx.fillStyle = '#24271f'; ctx.fillRect(0, 0, W, H);
-  ctx.drawImage(BG, -G.view.x, -G.view.y, W, H);
+  const bgx = -((G.view.x % W + W) % W), bgy = -((G.view.y % H + H) % H);
+  for (const ox of [bgx, bgx + W]) for (const oy of [bgy, bgy + H]) ctx.drawImage(BG, ox, oy, W, H);
   for (const m of G.marks) { ctx.globalAlpha = Math.min(1, m.life); ctx.fillStyle = 'rgba(15,15,12,.9)'; ctx.beginPath(); ctx.arc(m.x, m.y, 2.6, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(220,210,180,.7)'; ctx.stroke(); ctx.globalAlpha = 1; }
   for (const t of G.targets) drawTarget(t);
   drawWeapon();
