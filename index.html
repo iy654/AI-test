@@ -624,8 +624,8 @@ document.querySelectorAll('#modes button').forEach(b => b.addEventListener('clic
 $('selDiff').addEventListener('change', e => { const p = PRESET[e.target.value]; C.diff = e.target.value; Object.assign(C, p); saveObj(KEY_C, C); refreshMenu(); });
 $('btnStart').addEventListener('click', startSession);
 $('btnSettings').addEventListener('click', () => { $('settings').classList.remove('hidden'); });
-$('btnSettingsClose').addEventListener('click', () => { $('settings').classList.add('hidden'); });
-$('btnPauseSettings').addEventListener('click', () => { $('settings').classList.remove('hidden'); });
+$('btnSettingsClose').addEventListener('click', () => { $('settings').classList.add('hidden'); if (G.paused) $('pause').classList.remove('hidden'); });
+$('btnPauseSettings').addEventListener('click', () => { $('pause').classList.add('hidden'); $('settings').classList.remove('hidden'); });
 $('btnResume').addEventListener('click', resumeGame);
 $('btnQuit').addEventListener('click', quitToMenu);
 $('btnRetry').addEventListener('click', startSession);
