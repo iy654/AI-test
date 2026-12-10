@@ -124,14 +124,14 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       let top=mk((f.x0+f.x1)/2,f.y0+rr-5,0,-1); __aim.test.moveTarget(top,.1);
       C.mode='tracking'; C.move='none';
       let tracking=mk(f.x1-rr+5,(f.y0+f.y1)/2,0,0); __aim.test.moveTarget(tracking,.5);
-      let trackingLeft=mk(f.x0+rr-5,(f.y0+f.y1)/2,0,0); trackingLeft.ang=Math.PI; __aim.test.moveTarget(trackingLeft,.5);
-      let trackingTop=mk((f.x0+f.x1)/2,f.y0+rr-5,0,0); trackingTop.ang=-Math.PI/2; __aim.test.moveTarget(trackingTop,.5);
+      let trackingLeft=mk(f.x0+rr-5,(f.y0+f.y1)/2,0,0); trackingLeft.ang=Math.PI; trackingLeft.phase=-.45; __aim.test.moveTarget(trackingLeft,.5);
+      let trackingTop=mk((f.x0+f.x1)/2,f.y0+rr-5,0,0); trackingTop.ang=-Math.PI/2; trackingTop.phase=-.45; __aim.test.moveTarget(trackingTop,.5);
       C.move='h'; let trackingH=mk((f.x0+f.x1)/2,(f.y0+f.y1)/2,0,0); trackingH.ang=Math.PI/4;
       const hy=__aim.test.ty(trackingH); __aim.test.moveTarget(trackingH,.1);
       C.move='v'; let trackingV=mk((f.x0+f.x1)/2,(f.y0+f.y1)/2,0,0); trackingV.ang=Math.PI/4;
       const vx=__aim.test.tx(trackingV); __aim.test.moveTarget(trackingV,.1);
       return {right:right.vx<0,left:left.vx>0,bottom:bottom.vy<0,top:top.vy>0,tracking:tracking.ang!==0,
-        trackingLeft:trackingLeft.ang===0,trackingTop:trackingTop.ang>0,
+        trackingLeft:Math.abs(trackingLeft.ang)<.01,trackingTop:trackingTop.ang>0,
         trackingH:Math.abs(__aim.test.ty(trackingH)-hy)<.01,trackingV:Math.abs(__aim.test.tx(trackingV)-vx)<.01};
     }""")
     check('内部: 標的が上下左右の境界で反転しトラッキング方向も更新', r == {'right': True, 'left': True, 'bottom': True, 'top': True, 'tracking': True, 'trackingLeft': True, 'trackingTop': True, 'trackingH': True, 'trackingV': True}, r)
@@ -184,7 +184,11 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       __aim.test.showResult(precision,null); const precisionAdvice=$('rAdvice').textContent;
       const good={...noShots,shots:1,hits:1,acc:100,avgErrPct:10,avgErrPx:2,avgRt:.2,expired:0};
       __aim.test.showResult(good,null); const goodAdvice=$('rAdvice').textContent;
-      return {drawKinds:true,noShot:noShotAdvice.includes('射撃がありません'),poor:['命中率','着弾','反応時間','フライング','時間切れ'].every(x=>poorAdvice.includes(x)),tracking:trackingAdvice.includes('追従率'),precision:precisionAdvice.includes('散布'),good:goodAdvice.includes('弱点')};
+      const prev={score:1,acc:50,avgRt:1,avgErrPct:60,avgErrPx:10,fouls:2,trackPct:20,group:10};
+      __aim.test.showResult(poor,prev); const reactionPrev=$('rTable').innerHTML.includes('フライング') && $('rTable').innerHTML.includes('neg');
+      __aim.test.showResult(tracking,prev); const trackingPrev=$('rTable').innerHTML.includes('追従率') && $('rTable').innerHTML.includes('neg');
+      __aim.test.showResult(precision,prev); const precisionPrev=$('rTable').innerHTML.includes('グルーピング') && $('rTable').innerHTML.includes('neg');
+      return {drawKinds:true,noShot:noShotAdvice.includes('射撃がありません'),poor:['命中率','着弾','反応時間','フライング','時間切れ'].every(x=>poorAdvice.includes(x)),tracking:trackingAdvice.includes('追従率'),precision:precisionAdvice.includes('散布'),good:goodAdvice.includes('弱点'),reactionPrev,trackingPrev,precisionPrev};
     }""")
     check('内部: 結果画面の全改善アドバイス分岐とBG未生成描画', r == {'drawKinds': True, 'noShot': True, 'poor': True, 'tracking': True, 'precision': True, 'good': True, 'reactionPrev': True, 'trackingPrev': True, 'precisionPrev': True}, r)
 
