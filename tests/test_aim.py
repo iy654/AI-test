@@ -60,8 +60,8 @@ def coverage_report():
         uncovered = sorted((a, b, names[(a, b)]) for (a, b), count in ranges.items() if count == 0)
         print('UNCOVERED JS BLOCKS (%d):' % len(uncovered), flush=True)
         for a, b, name in uncovered:
-            line = source.count('\\n', 0, a) + 1
-            end_line = source.count('\\n', 0, b) + 1
+            line = source.count('\n', 0, a) + 1
+            end_line = source.count('\n', 0, b) + 1
             print('  lines %d-%d function=%s offsets=%d-%d' % (line, end_line, name, a, b), flush=True)
     except Exception as e:
         print('COVERAGE_DETAIL_WARNING:', str(e), flush=True)
