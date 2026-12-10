@@ -84,8 +84,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       };
       S.volume = .5;
       __aim.test.audioInit();
-      __aim.test.tone(440, .05, undefined, .1);
-      __aim.test.noise(.03, .1);
+      __aim.test.tone(440, .05, undefined, .1, .2);
+      __aim.test.noise(.2, .1);
       const defaults = lastOsc.type === 'sine' && lastFilter.frequency.value === 300;
       const resumed = AC.state === 'running';
       AC.state = 'suspended'; __aim.test.audioInit();
@@ -207,7 +207,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
 
     # Rendering and result-table formatting/advice branches.
     r = p.evaluate("""() => {
-      const bg=BG; BG=null; __aim.test.render(); BG=bg;
+      const bg=BG; let transforms=0; const oldTransform=ctx.setTransform; ctx.setTransform=function(){transforms++; return oldTransform.apply(ctx,arguments);};
+      BG=null; __aim.test.render(); const renderEarly=transforms===0; BG=bg; ctx.setTransform=oldTransform;
       const kinds=['sil','steel','prec'];
       const oldTargets=G.targets; G.targets=kinds.map((kind,i)=>({id:i+1,kind,nx:.5+i*.01,ny:.35,rn:.055,st:'on',a:1,marks:[]}));
       __aim.test.render(); G.targets=oldTargets;
@@ -227,9 +228,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       __aim.test.showResult(poor,prev); const reactionPrev=$('rTable').innerHTML.includes('フライング') && $('rTable').innerHTML.includes('neg');
       __aim.test.showResult(tracking,prev); const trackingPrev=$('rTable').innerHTML.includes('追従率') && $('rTable').innerHTML.includes('neg');
       __aim.test.showResult(precision,prev); const precisionPrev=$('rTable').innerHTML.includes('グルーピング') && $('rTable').innerHTML.includes('neg');
-      return {drawKinds:true,noShot:noShotAdvice.includes('射撃がありません'),poor:['命中率','着弾','反応時間','フライング','時間切れ'].every(x=>poorAdvice.includes(x)),tracking:trackingAdvice.includes('追従率'),precision:precisionAdvice.includes('散布'),good:goodAdvice.includes('弱点'),reactionPrev,trackingPrev,precisionPrev};
+      return {drawKinds:true,renderEarly,noShot:noShotAdvice.includes('射撃がありません'),poor:['命中率','着弾','反応時間','フライング','時間切れ'].every(x=>poorAdvice.includes(x)),tracking:trackingAdvice.includes('追従率'),precision:precisionAdvice.includes('散布'),good:goodAdvice.includes('弱点'),reactionPrev,trackingPrev,precisionPrev};
     }""")
-    check('内部: 結果画面の全改善アドバイス分岐とBG未生成描画', r == {'drawKinds': True, 'noShot': True, 'poor': True, 'tracking': True, 'precision': True, 'good': True, 'reactionPrev': True, 'trackingPrev': True, 'precisionPrev': True}, r)
+    check('内部: 結果画面の全改善アドバイス分岐とBG未生成描画', r == {'drawKinds': True, 'renderEarly': True, 'noShot': True, 'poor': True, 'tracking': True, 'precision': True, 'good': True, 'reactionPrev': True, 'trackingPrev': True, 'precisionPrev': True}, r)
 
     r = p.evaluate("""() => ({
       fmtNull:__aim.test.fmtMs(null)==='-',
@@ -325,7 +326,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       Object.defineProperties(fallback,{movementX:{value:3},movementY:{value:4}});
       document.dispatchEvent(fallback);
       const noLockMove=G.view.x!==fallbackBefore.x || G.view.y!==fallbackBefore.y;
-      S.lock=false; G.phase='countdown'; G.paused=false; G.pausedAt=-1000;
+      S.lock=false; G.phase='countdown'; G.paused=false; G.pausedAt=0;
       document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
       const escapeCountdown=G.paused===true;
       G.phase='running'; G.paused=true; G.pausedAt=-1000;
