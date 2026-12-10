@@ -154,7 +154,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     p.fill('#sSensX', '2'); p.dispatch_event('#sSensX', 'input'); p.click('#btnSettingsClose')
     start(p); aim_at(p, 640, 360)
     shoot(p); a = st(p)['aim']
-    check('反動OFFで発射後も照準位置が動かない', p.evaluate('effAim().y') == a['y'] and p.evaluate('recPx()') == 0)
+    check('反動OFFで発射後も照準位置が動かない', p.evaluate('effAim().y') == a['y'] and p.evaluate('effAim().x') == a['x'])
     close_ctx(ctx)
     ctx2, p2, errs2, reqs2 = new_page(b, settings={'sensX': 2, 'sensY': 1.5, 'crossColor': '#ff5a5a', 'recoil': False})
     check('設定が再読込後も保持される(感度/照準色/反動)', p2.evaluate('S.sensX') == 2 and p2.evaluate('S.crossColor') == '#ff5a5a' and p2.evaluate('S.recoil') == False and p2.evaluate('S.sensY') == 1.5)
