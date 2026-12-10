@@ -231,9 +231,11 @@ if __name__ == '__main__':
         which = sys.argv[1] if len(sys.argv) > 1 else 'all'
         import test_modes
         import test_edge_cases
+        import test_internal
         if which in ('all', 'core'): run(b)
         if which in ('all', 'modes'): test_modes.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
         if which in ('all', 'edge'): test_edge_cases.run(b, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
+        if which in ('all', 'internal'): test_internal.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
         coverage_report()
         b.close()
     bad = [r for r in RESULTS if not r[1]]
