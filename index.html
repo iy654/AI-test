@@ -279,7 +279,6 @@ function tScale(t) { return t.st === 'in' ? t.a : t.st === 'out' ? t.a : 1; }
 function curR(t) { return rpx(t) * (0.35 + 0.65 * tScale(t)); }  // 現在の見た目の半径＝当たり判定の半径
 function tx(t) { return t.nx * W - G.view.x; }
 function ty(t) { return t.ny * H - G.view.y; }
-function recPx() { return S.recoil ? G.rec * H * 0.012 * S.recoilAmt : 0; }
 function effAim() { return { x: W / 2, y: H / 2 }; }
 function lookBy(dx, dy) { G.view.x = clamp(G.view.x + dx, -W * 1000, W * 1000); G.view.y = clamp(G.view.y + dy, -H * 1000, H * 1000); G.aim.x = W / 2; G.aim.y = H / 2; }
 function lookAtScreen(x, y) { lookBy(x - W / 2, y - H / 2); }
@@ -692,7 +691,14 @@ window.__aim = {
   targets: () => G.targets.map(t => ({ id: t.id, x: tx(t), y: ty(t), r: curR(t), st: t.st, a: t.a, kind: t.kind, vx: t.vx, vy: t.vy })),
   lookAt: lookAtScreen,
   state: () => ({ phase: G.phase, paused: G.paused, t: G.t, cd: G.cd, rs: G.rs, stats: G.stats, aim: { x: W / 2, y: H / 2 }, view: { ...G.view }, rec: G.rec, raf: !!raf, locked: !!document.pointerLockElement, cool: G.cool, limit: G.limit }),
-  size: () => ({ W, H, DPR })
+  size: () => ({ W, H, DPR }),
+  test: {
+    loadObj, saveObj, saveHist, vol, tone, noise, audioInit, params, pickPos,
+    spawnTarget, moveTarget, killTarget, beginRun, update, animTargets, fire,
+    addPop, render, drawTarget, drawWeapon, drawCross, updateHUD, requestLock,
+    releaseLock, refreshMenu, setCfg, fmtMs, delta, showResult, startLoop,
+    stopLoop, loop, condKey, activeTargets
+  }
 };
 
 /* ============ 起動 ============ */
