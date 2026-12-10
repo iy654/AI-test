@@ -243,7 +243,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const noSpawn=__aim.test.spawnTarget({})===null;
       Math.random=old; G.targets=[]; __aim.test.setCue('',0,true);
       const cueHidden=$('cue').classList.contains('hidden') && $('cue').classList.contains('sm');
-      __aim.quitToMenu();
+      __aim.test.quitToMenu();
       return {nullAimResize,timeFallback,expired,precisionSpawn,skippedTargets,trackingHit,killIdempotent,activeSpawn,noSpawn,cueHidden,quit:G.phase==='menu'};
     }""")
     check('内部: リサイズ・時間既定値・時間切れ・精密スポーン・射撃スキップ・標的終了', r == {'nullAimResize': True, 'timeFallback': True, 'expired': True, 'precisionSpawn': True, 'skippedTargets': True, 'trackingHit': True, 'killIdempotent': True, 'activeSpawn': True, 'noSpawn': True, 'cueHidden': True, 'quit': True}, r)
