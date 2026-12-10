@@ -81,7 +81,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.targets=[];
       const target=__aim.test.spawnTarget({pos:{x:W/2,y:H*.35},kind:'steel',life:5});
       Math.random=old;
-      return {fallbacks:pp.speed===.2 && pp.rn===.038*.62 && pp.interval===.7 && !!basic && !!repeatFallback,
+      return {fallbacks:pp.speed===.2 && pp.rn===.055*.62 && pp.interval===.7 && !!basic && !!repeatFallback,
         horizontalBlocked,verticalBlocked,full,target:!!target && target.kind==='steel' && target.life===5};
     }""")
     check('内部: 難易度・サイズ・頻度の不正値と標的配置の全分岐', r == {'fallbacks': True, 'horizontalBlocked': True, 'verticalBlocked': True, 'full': True, 'target': True}, r)
@@ -173,7 +173,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const c=$('sCrossColor'); c.value='#ff5a5a'; c.dispatchEvent(new Event('change',{bubbles:true}));
     }""")
     check('内部: 設定スライダー・チェックボックス・色選択が状態へ反映', p.evaluate("S.sensX===1.75 && S.mute===true && S.crossColor==='#ff5a5a'"))
-    p.reload()
-    check('内部: UIから変更した設定が再読み込み後も保持', p.evaluate("S.sensX===1.75 && S.mute===true && S.crossColor==='#ff5a5a'"))
+    p2 = ctx.new_page()
+    p2.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
+    p2.goto(p.url)
+    check('内部: UIから変更した設定が再読み込み後も保持', p2.evaluate("S.sensX===1.75 && S.mute===true && S.crossColor==='#ff5a5a'"))
     check('内部: 設定操作後もブラウザエラーなし', not errs, errs)
     close_ctx(ctx)
