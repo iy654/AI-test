@@ -232,6 +232,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       document.exitPointerLock=()=>{exited=true;};
       __aim.test.releaseLock();
       const releaseBranch=exited && !G.lockWanted;
+      document.exitPointerLock=()=>{throw new Error('exit denied');};
+      __aim.test.releaseLock();
+      const releaseCatch=!G.lockWanted;
       if(own) Object.defineProperty(document,'pointerLockElement',own); else delete document.pointerLockElement;
       document.exitPointerLock=oldExit;
 
@@ -240,6 +243,12 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.skipMoves=0; G.phase='running'; G.paused=false;
       document.dispatchEvent(new Event('pointerlockchange'));
       const lockChange=G.skipMoves===2;
+      Object.defineProperty(document,'pointerLockElement',{configurable:true,get:()=>null});
+      G.lockWanted=true; G.phase='running'; G.paused=false;
+      document.dispatchEvent(new Event('pointerlockchange'));
+      const lockLost=G.paused===true;
+      G.paused=false; G.phase='running'; G.lockWanted=false;
+      Object.defineProperty(document,'pointerLockElement',{configurable:true,get:()=>cv});
       const view0={...G.view};
       const skipped= new MouseEvent('mousemove');
       Object.defineProperties(skipped,{movementX:{value:20},movementY:{value:20}});
@@ -264,9 +273,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const cm=new MouseEvent('contextmenu',{bubbles:true,cancelable:true});
       cv.dispatchEvent(cm);
       const contextMenuPrevented=cm.defaultPrevented;
-      return {rejectedFallback,releaseBranch,lockChange,skipFirst,skipSpike,lockMove,noLockMove,contextMenuPrevented};
+      return {rejectedFallback,releaseBranch,releaseCatch,lockChange,lockLost,skipFirst,skipSpike,lockMove,noLockMove,contextMenuPrevented};
     }""")
-    check('内部: Pointer Lock拒否・解除・ロック喪失・移動スパイク・フォールバック', r == {'rejectedFallback': True, 'releaseBranch': True, 'lockChange': True, 'skipFirst': True, 'skipSpike': True, 'lockMove': True, 'noLockMove': True, 'contextMenuPrevented': True}, r)
+    check('内部: Pointer Lock拒否・解除・ロック喪失・移動スパイク・フォールバック', r == {'rejectedFallback': True, 'releaseBranch': True, 'releaseCatch': True, 'lockChange': True, 'lockLost': True, 'skipFirst': True, 'skipSpike': True, 'lockMove': True, 'noLockMove': True, 'contextMenuPrevented': True}, r)
 
     r = p.evaluate("""() => {
       const oldAim=G.aim; G.aim=null; __aim.test.resize(); const nullAimResize=!!BG; G.aim=oldAim;
