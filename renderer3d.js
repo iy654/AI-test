@@ -3,8 +3,8 @@
 const canvas=document.getElementById('world3d'); if(!canvas)return;
 const gl=canvas.getContext('webgl',{alpha:true,antialias:true,depth:true});
 if(!gl){window.Aim3D={supported:false,render(){},info(){return{supported:false}}};return;}
-const V="attribute vec3 p;attribute vec3 n;attribute vec3 c;uniform mat4 mvp;varying vec3 N;varying vec3 C;varying float F;void main(){gl_Position=mvp*vec4(p,1.0);N=n;C=c;F=clamp((length(p)-24.0)/160.0,0.0,.82);}";
-const F="precision mediump float;varying vec3 N;varying vec3 C;varying float F;uniform vec3 fog;void main(){float l=.38+max(dot(normalize(N),normalize(vec3(-.4,.9,.3))),0.0)*.72;gl_FragColor=vec4(mix(C*l,fog,F),1.0);}";
+const V="attribute vec3 p;attribute vec3 n;attribute vec3 c;uniform mat4 mvp;varying vec3 N;varying vec3 C;varying float F;varying vec3 W;void main(){vec4 wp=vec4(p,1.0);gl_Position=mvp*wp;N=n;C=c;W=p;F=clamp((length(p)-24.0)/160.0,0.0,.82);}";
+const F="precision mediump float;varying vec3 N;varying vec3 C;varying float F;varying vec3 W;uniform vec3 fog;void main(){vec3 n=normalize(N);vec3 light=normalize(vec3(-.4,.9,.3));float diffuse=max(dot(n,light),0.0);float grain=fract(sin(dot(floor(W.xz*2.7),vec2(127.1,311.7)))*43758.5453);float shade=.34+diffuse*.78;vec3 albedo=C*(.82+grain*.24);float spec=pow(max(dot(reflect(-light,n),normalize(vec3(.2,.5,1.0))),0.0),22.0)*.08;vec3 color=albedo*shade+spec;gl_FragColor=vec4(mix(color,fog,F),1.0);}";
 function sh(t,s){let x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x));return x;}
 let pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,V));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,F));gl.linkProgram(pr);gl.useProgram(pr);
 const L={p:gl.getAttribLocation(pr,'p'),n:gl.getAttribLocation(pr,'n'),c:gl.getAttribLocation(pr,'c'),m:gl.getUniformLocation(pr,'mvp'),fog:gl.getUniformLocation(pr,'fog')};
@@ -38,11 +38,11 @@ function render(o){let d=Math.min(devicePixelRatio||1,2),w=Math.floor(innerWidth
  let start=a.length;let x=1.02,y=-.78,z=-2.1-(o.kick||0)*.08,metal=[.18,.21,.22],dark=[.06,.075,.08],steel=[.42,.46,.47],wood=[.25,.19,.12];
  box(x,y,z,.38,.2,.9,metal);box(x,y+.12,z-.1,.32,.04,.75,steel);box(x,y-.18,z+.2,.22,.36,.24,dark);box(x,y-.31,z+.16,.2,.08,.3,wood);box(x,y+.02,z-.62,.12,.1,.45,dark);cylZ(x,y+.02,z-.72,.065,.55,dark);
  let type=o.weapon||'assault';
- if(type==='handgun'){box(x,y-.08,z-.4,.23,.13,.28,steel);box(x,y-.27,z+.14,.16,.33,.16,dark);}
- if(type==='shotgun'){box(x,y+.02,z-.92,.2,.16,.52,steel);cylZ(x-.06,y+.02,z-.70,.055,.72,dark);box(x,y-.07,z-.52,.3,.14,.35,wood);}
- if(type==='sniper'){box(x,y+.2,z-.34,.14,.14,.6,dark);cylZ(x,y+.21,z-.58,.09,.62,steel);box(x,y+.22,z-.78,.09,.1,.16,steel);}
- if(type==='smg'){box(x,y+.03,z-.73,.22,.13,.32,steel);box(x,y-.29,z+.14,.17,.4,.16,dark);box(x,y+.16,z-.4,.14,.08,.2,dark);}
- if(type==='assault'){box(x,y+.04,z-.62,.18,.13,.35,steel);box(x,y-.3,z+.15,.17,.4,.16,dark);box(x,y+.18,z-.42,.16,.09,.2,dark);}
+ if(type==='handgun'){box(x,y-.08,z-.4,.23,.13,.28,steel);box(x,y-.27,z+.14,.16,.33,.16,dark);box(x,y-.15,z-.18,.04,.12,.22,wood);box(x+.12,y-.12,z-.30,.05,.035,.16,dark);}
+ if(type==='shotgun'){box(x,y+.02,z-.92,.2,.16,.52,steel);cylZ(x-.06,y+.02,z-.70,.055,.72,dark);box(x,y-.07,z-.52,.3,.14,.35,wood);box(x,y-.05,z-.30,.25,.12,.28,wood);box(x,y+.16,z-.25,.06,.05,.18,steel);}
+ if(type==='sniper'){box(x,y+.2,z-.34,.14,.14,.6,dark);cylZ(x,y+.21,z-.58,.09,.62,steel);box(x,y+.22,z-.78,.09,.1,.16,steel);cyl(x,y+.22,z-.28,.13,.34,dark,12);box(x,y-.40,z-.55,.035,.30,.05,steel);box(x+.12,y-.40,z-.55,.035,.30,.05,steel);}
+ if(type==='smg'){box(x,y+.03,z-.73,.22,.13,.32,steel);box(x,y-.29,z+.14,.17,.4,.16,dark);box(x,y+.16,z-.4,.14,.08,.2,dark);box(x,y-.25,z-.44,.13,.26,.18,dark);}
+ if(type==='assault'){box(x,y+.04,z-.62,.18,.13,.35,steel);box(x,y-.3,z+.15,.17,.4,.16,dark);box(x,y+.18,z-.42,.16,.09,.2,dark);box(x,y+.24,z-.25,.12,.05,.36,steel);box(x,y-.12,z-.50,.16,.24,.13,dark);}
  meta.weaponParts=(a.length-start)/9;const gunData=new Float32Array(a.slice(start));gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,gunData);gl.drawArrays(gl.TRIANGLES,env,gunData.length/9);a.length=start;
 }
 window.Aim3D={supported:true,render,info(){return{supported:true,renderer:'WebGL 3D',...meta,vertices:env};}};
