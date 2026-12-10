@@ -22,8 +22,21 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     p.reload()
     check('内部: 壊れたJSONを読み込んでも設定・履歴が既定値へ復旧', p.evaluate("S.sensX===1 && C.mode==='flick' && __aim.loadHist().length===0"))
     r = p.evaluate("""() => {
+      localStorage.removeItem('__missing_after_reload');
+      const missing=__aim.test.loadObj('__missing_after_reload',{v:9});
+      localStorage.setItem('__array_after_reload','[]');
+      const array=__aim.test.loadObj('__array_after_reload',{v:10});
+      localStorage.setItem('__bad_after_reload','{');
+      const malformed=__aim.test.loadObj('__bad_after_reload',{v:11});
+      localStorage.setItem('aimtrainer.history.v1','{');
+      const badHistory=__aim.loadHist();
+      return missing.v===9 && array.v===10 && malformed.v===11 && badHistory.length===0;
+    }""")
+    check('内部: JSON parse失敗・missing・arrayの読込fallbackを直接検証', r, r)
+    r = p.evaluate("""() => {
       const original = Object.getOwnPropertyDescriptor(localStorage, 'setItem');
       Object.defineProperty(localStorage, 'setItem', {configurable:true, value:()=>{throw new Error('quota');}});
+      let intercepted=false; try { localStorage.setItem('probe','x'); } catch(e) { intercepted=true; }
       try {
         __aim.test.saveObj('blocked', {v: 1});
         __aim.test.saveHist([{key:'x'}]);
@@ -31,7 +44,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         if(original) Object.defineProperty(localStorage, 'setItem', original);
         else delete localStorage.setItem;
       }
-      return true;
+      return intercepted;
     }""")
     check('内部: localStorage容量不足でも保存処理が例外を外へ出さない', r and not errs, errs)
 
@@ -179,7 +192,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     r = p.evaluate("""() => {
       const bg=BG; BG=null; __aim.test.render(); BG=bg;
       const kinds=['sil','steel','prec'];
-      for(const kind of kinds) __aim.test.drawTarget({kind,nx:.5,ny:.35,rn:.055,st:'on',a:1,marks:[]});
+      const oldTargets=G.targets; G.targets=kinds.map((kind,i)=>({id:i+1,kind,nx:.5+i*.01,ny:.35,rn:.055,st:'on',a:1,marks:[]}));
+      __aim.test.render(); G.targets=oldTargets;
       S.recoil=true; G.rec=1; __aim.test.drawWeapon(); S.recoil=false; __aim.test.drawWeapon();
       __aim.test.drawCross(); __aim.test.updateHUD();
       const noShots={mode:'flick',diff:'normal',size:'M',move:'none',freq:'mid',time:8,score:0,hits:0,shots:0,misses:0,acc:0,avgRt:null,bestRt:null,avgErrPct:null,avgErrPx:null,expired:0,fouls:0,trackPct:null,group:null};
@@ -292,7 +306,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     r = p.evaluate("""() => {
       const oldAim=G.aim; G.aim=null; __aim.test.resize(); const nullAimResize=!!BG; G.aim=oldAim;
       const oldDpr=Object.getOwnPropertyDescriptor(window,'devicePixelRatio');
-      Object.defineProperty(window,'devicePixelRatio',{configurable:true,value:0}); __aim.test.resize(); const dprFallback=DPR===1;
+      Object.defineProperty(window,'devicePixelRatio',{configurable:true,value:0}); const rawDpr=window.devicePixelRatio; __aim.test.resize(); const dprFallback=rawDpr===0 && DPR===1;
       if(oldDpr) Object.defineProperty(window,'devicePixelRatio',oldDpr); else delete window.devicePixelRatio;
       C.time=0; S.lock=false; __aim.startSession(); const timeFallback=G.limit===60; __aim.test.stopLoop(); G.phase='running'; G.paused=false;
       G.stats=__aim.test.newStats(); C.mode='flick'; G.t=0; G.limit=100; G.spawnT=100;
