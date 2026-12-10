@@ -33,7 +33,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     start(p); t = wait_target(p); y0 = t['y']; p.wait_for_timeout(500)
     t2 = [q for q in tg(p) if q['id'] == t['id']]
     check('縦移動標的はy方向のみ動く', (not t2) or (abs(t2[0]['y'] - y0) > 3 and abs(t2[0]['x'] - t['x']) < 0.5), (t2[0]['x'] - t['x'], t2[0]['y'] - y0) if t2 else 'gone')
-    ctx.close()
+    close_ctx(ctx)
 
     # ---- トラッキング ----
     ctx, p, errs, reqs = new_page(b, cfg={'mode': 'tracking', 'time': 8, 'diff': 'normal', 'size': 'L', 'move': 'none', 'freq': 'mid'})
@@ -42,6 +42,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('トラッキング開始時に標的が出現', first is not None)
     if first:
         aim_at(p, first['x'], first['y'])
+        p.evaluate('G.targets[0].ang = Math.PI / 2')
         aligned = [q for q in tg(p) if q['id'] == first['id']]
         if aligned:
             q = aligned[0]
@@ -62,15 +63,17 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     p.wait_for_timeout(100)
     warm = st(p)['stats']
     check('トラッキング追従計測が開始される', warm['trackTotal'] > 0 and warm['trackT'] > 0, (warm['trackT'], warm['trackTotal']))
-    t0 = time.time(); maxj = 0
+    t0 = time.time(); maxj = 0; below_center = False
     while st(p)['phase'] == 'running' and time.time() - t0 < 12:
         ts = [t for t in tg(p) if t['st'] != 'out']
         if ts:
             t = ts[0]
             maxj = max(maxj, math.hypot(t['x'] - 640, t['y'] - 360))
+            below_center = below_center or p.evaluate('G.targets[0] && G.targets[0].ny * H > H / 2')
         p.wait_for_timeout(20)
     p.evaluate("() => clearInterval(window.__followTimer)")
     check('トラッキング標的が滑らかに移動し照準追従で中央近くに保てる', maxj < 60, round(maxj, 1))
+    check('トラッキング標的が照準中央より下側にも移動できる', below_center)
     check('トラッキング終了→結果に追従率が出る', wait_phase(p, 'result', 5) and p.evaluate('G.last.trackPct') is not None, p.evaluate('G.last.trackPct'))
     tp = p.evaluate('G.last.trackPct')
     check('標的を追い続けると追従率が高い(>=70%)', tp >= 70, round(tp, 1))
