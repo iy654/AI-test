@@ -265,3 +265,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('内部: UIから変更した設定が再読み込み後も保持', p2.evaluate("S.sensX===1.75 && S.mute===true && S.crossColor==='#ff5a5a'"))
     check('内部: 設定操作後もブラウザエラーなし', not errs, errs)
     close_ctx(ctx)
+
+    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'unknown'}, settings={'lock': False})
+    check('内部: 不正な保存モードは起動時にフリックへ戻る', p.evaluate("C.mode==='flick'"), p.evaluate("C.mode"))
+    check('内部: 不正な設定からの起動で実行時エラーなし', not errs, errs)
+    close_ctx(ctx)
