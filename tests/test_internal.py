@@ -99,13 +99,18 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       for(let x=f.x0+10;x<f.x1;x+=30) for(let y=f.y0+10;y<f.y1;y+=30)
         G.targets.push({st:'on',nx:x/W,ny:y/H,rn:.075});
       const full = __aim.test.pickPos(.075) === null;
-      G.targets=[];
+      G.targets=[]; G.lastSpawn=null; C.move=null;
+      const moveFallback=!!__aim.test.pickPos(.03);
       const target=__aim.test.spawnTarget({pos:{x:W/2,y:H*.35},kind:'steel',life:5});
+      const lifeFallback=__aim.test.spawnTarget({pos:{x:W*.4,y:H*.35},life:0}).life===pp.life;
+      C.move='h'; const horizontal=__aim.test.spawnTarget({pos:{x:W*.3,y:H*.35}});
+      C.move='v'; const vertical=__aim.test.spawnTarget({pos:{x:W*.7,y:H*.35}});
+      const spawnDirections=horizontal.vx!==0 && horizontal.vy===0 && vertical.vy!==0 && vertical.vx===0;
       Math.random=old;
-      return {fallbacks:pp.speed===.2 && pp.rn===.055*.62 && pp.interval===.7 && !!basic && !!repeatFallback,
-        horizontalBlocked,verticalBlocked,full,target:!!target && target.kind==='steel' && target.life===5};
+      return {fallbacks:pp.speed===.2 && pp.rn===.055*.62 && pp.interval===.7 && !!basic && !!repeatFallback && moveFallback,
+        horizontalBlocked,verticalBlocked,full,target:!!target && target.kind==='steel' && target.life===5,lifeFallback,spawnDirections};
     }""")
-    check('内部: 難易度・サイズ・頻度の不正値と標的配置の全分岐', r == {'fallbacks': True, 'horizontalBlocked': True, 'verticalBlocked': True, 'full': True, 'target': True}, r)
+    check('内部: 難易度・サイズ・頻度の不正値と標的配置の全分岐', r == {'fallbacks': True, 'horizontalBlocked': True, 'verticalBlocked': True, 'full': True, 'target': True, 'lifeFallback': True, 'spawnDirections': True}, r)
 
     # Movement boundaries in horizontal, vertical and tracking modes.
     r = p.evaluate("""() => {
@@ -119,9 +124,17 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       let top=mk((f.x0+f.x1)/2,f.y0+rr-5,0,-1); __aim.test.moveTarget(top,.1);
       C.mode='tracking'; C.move='none';
       let tracking=mk(f.x1-rr+5,(f.y0+f.y1)/2,0,0); __aim.test.moveTarget(tracking,.5);
-      return {right:right.vx<0,left:left.vx>0,bottom:bottom.vy<0,top:top.vy>0,tracking:tracking.ang!==0};
+      let trackingLeft=mk(f.x0+rr-5,(f.y0+f.y1)/2,0,0); trackingLeft.ang=Math.PI; __aim.test.moveTarget(trackingLeft,.5);
+      let trackingTop=mk((f.x0+f.x1)/2,f.y0+rr-5,0,0); trackingTop.ang=-Math.PI/2; __aim.test.moveTarget(trackingTop,.5);
+      C.move='h'; let trackingH=mk((f.x0+f.x1)/2,(f.y0+f.y1)/2,0,0); trackingH.ang=Math.PI/4;
+      const hy=__aim.test.ty(trackingH); __aim.test.moveTarget(trackingH,.1);
+      C.move='v'; let trackingV=mk((f.x0+f.x1)/2,(f.y0+f.y1)/2,0,0); trackingV.ang=Math.PI/4;
+      const vx=__aim.test.tx(trackingV); __aim.test.moveTarget(trackingV,.1);
+      return {right:right.vx<0,left:left.vx>0,bottom:bottom.vy<0,top:top.vy>0,tracking:tracking.ang!==0,
+        trackingLeft:trackingLeft.ang===0,trackingTop:trackingTop.ang>0,
+        trackingH:Math.abs(__aim.test.ty(trackingH)-hy)<.01,trackingV:Math.abs(__aim.test.tx(trackingV)-vx)<.01};
     }""")
-    check('内部: 標的が上下左右の境界で反転しトラッキング方向も更新', r == {'right': True, 'left': True, 'bottom': True, 'top': True, 'tracking': True}, r)
+    check('内部: 標的が上下左右の境界で反転しトラッキング方向も更新', r == {'right': True, 'left': True, 'bottom': True, 'top': True, 'tracking': True, 'trackingLeft': True, 'trackingTop': True, 'trackingH': True, 'trackingV': True}, r)
 
     # Session state, update modes, animation removal and early returns.
     r = p.evaluate("""() => {
