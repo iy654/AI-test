@@ -39,6 +39,17 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         settings={'lock': False}
     )
     check('視点: 訓練開始', start(p))
+    weapon_check = p.evaluate("""() => {
+      const expected = ['handgun','shotgun','sniper','assault','smg'];
+      const select = document.getElementById('selWeapon');
+      const out = [];
+      for (const id of expected) { select.value = id; select.dispatchEvent(new Event('change')); out.push({id, name: __aim.test.weaponInfo().name, cooldown: __aim.test.weaponCooldown(), recoil: __aim.test.WEAPONS[id].recoil}); }
+      return { options: Array.from(select.options).map(o => o.value), out };
+    }""")
+    check('武器: 5種類をメニューから選択でき、発射間隔と反動が武器別に設定される',
+          weapon_check['options'] == ['handgun','shotgun','sniper','assault','smg'] and len(set(x['cooldown'] for x in weapon_check['out'])) == 5 and len(set(x['recoil'] for x in weapon_check['out'])) == 5, weapon_check)
+    p.evaluate("document.getElementById('selWeapon').value='assault'; document.getElementById('selWeapon').dispatchEvent(new Event('change'))")
+
     L = p.evaluate('__aim.test.lookLimits()')
     check('視点: 水平可動範囲はFOV90で左右各90度（合計180度）、上下は画面高さの半分未満',
           abs(L['x'] - 1280) < 1e-6 and 0 < L['up'] <= 720 * 0.4 and 0 < L['down'] <= 720 * 0.4, L)
@@ -207,7 +218,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const t = __aim.test, r = t.rpx({ rn: 0.055 }), box = t.movementBox(r), y = (box.y0 + box.y1) / 2;
       G.view.x = 0; G.view.y = 0; C.mode = 'flick'; C.move = 'h';
       const right = t.spawnTarget({ pos: { x: W / 2, y } }); right.st = 'on'; right.a = 1; right.vx = 0.3;
-      t.moveTarget(right, 10); const rightX = t.nx * W - G.view.x, rightV = right.vx;
+      t.moveTarget(right, 10); const rightX = t.tx(right), rightV = right.vx;
       t.moveTarget(right, 0.05); const rightAfter = t.tx(right);
       const left = t.spawnTarget({ pos: { x: W / 2, y } }); left.st = 'on'; left.a = 1; left.vx = -0.3;
       t.moveTarget(left, 10); const leftX = t.tx(left), leftV = left.vx;
