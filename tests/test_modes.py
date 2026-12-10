@@ -7,7 +7,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     start(p)
     maxn, mind, maxjump, okfield = 0, 1e9, 0, True
     prev = {}
-    fld = p.evaluate('__aim.field()')
+    fld = p.evaluate('__aim.test.movementBox(__aim.test.rpx({rn:__aim.test.params().rn}))')
     for _ in range(90):
         now, ts = p.evaluate('[performance.now(), __aim.targets()]')
         ts = [t for t in ts if t['st'] != 'out']
