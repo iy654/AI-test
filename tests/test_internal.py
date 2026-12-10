@@ -325,7 +325,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       Object.defineProperties(fallback,{movementX:{value:3},movementY:{value:4}});
       document.dispatchEvent(fallback);
       const noLockMove=G.view.x!==fallbackBefore.x || G.view.y!==fallbackBefore.y;
-      G.phase='countdown'; G.paused=false; G.pausedAt=-1000;
+      S.lock=false; G.phase='countdown'; G.paused=false; G.pausedAt=-1000;
       document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
       const escapeCountdown=G.paused===true;
       G.phase='running'; G.paused=true; G.pausedAt=-1000;
