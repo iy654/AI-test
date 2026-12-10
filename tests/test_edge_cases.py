@@ -20,11 +20,12 @@ def run(b, new_page, st, tg, wait_phase, wait_target, aim_at, start, shoot):
     check('追加: マウス移動で視点オフセットが変化', abs(s['view']['x']) + abs(s['view']['y']) > 0, s['view'])
     check('追加: マウス移動後も照準座標は画面中央', abs(s['aim']['x'] - 640) < .01 and abs(s['aim']['y'] - 360) < .01, s['aim'])
 
-    p.evaluate('__aim.lookAt(1000000, 1000000)')
+    p.evaluate('G.view.x = 0; G.view.y = 0; __aim.lookAt(1000000, 1000000)')
     s = st(p)
     check('追加: 視点移動の上限を超えない', abs(s['view']['x']) <= 1280 * .6 and abs(s['view']['y']) <= 720 * .4, s['view'])
 
     # Align a live target with the fixed center crosshair, then click away from it.
+    p.evaluate('G.view.x = 0; G.view.y = 0')
     t = wait_target(p, 5)
     check('追加: カメラ試験用の標的が出現', t is not None)
     if t:
