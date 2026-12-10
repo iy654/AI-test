@@ -14,13 +14,23 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       return [missing.v, array.v, history.length];
     }""")
     check('内部: 未保存・配列形式の設定は既定値へ戻る', r == [7, 8, 0], r)
+    p.evaluate("""() => {
+      localStorage.setItem('aimtrainer.settings.v1','{broken');
+      localStorage.setItem('aimtrainer.config.v1','{broken');
+      localStorage.setItem('aimtrainer.history.v1','{broken');
+    }""")
+    p.reload()
+    check('内部: 壊れたJSONを読み込んでも設定・履歴が既定値へ復旧', p.evaluate("S.sensX===1 && C.mode==='flick' && __aim.loadHist().length===0"))
     r = p.evaluate("""() => {
-      const original = Storage.prototype.setItem;
-      Storage.prototype.setItem = () => { throw new Error('quota'); };
+      const original = Object.getOwnPropertyDescriptor(localStorage, 'setItem');
+      Object.defineProperty(localStorage, 'setItem', {configurable:true, value:()=>{throw new Error('quota');}});
       try {
         __aim.test.saveObj('blocked', {v: 1});
         __aim.test.saveHist([{key:'x'}]);
-      } finally { Storage.prototype.setItem = original; }
+      } finally {
+        if(original) Object.defineProperty(localStorage, 'setItem', original);
+        else delete localStorage.setItem;
+      }
       return true;
     }""")
     check('内部: localStorage容量不足でも保存処理が例外を外へ出さない', r and not errs, errs)
@@ -259,10 +269,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const c=$('sCrossColor'); c.value='#ff5a5a'; c.dispatchEvent(new Event('change',{bubbles:true}));
     }""")
     check('内部: 設定スライダー・チェックボックス・色選択が状態へ反映', p.evaluate("S.sensX===1.75 && S.mute===true && S.crossColor==='#ff5a5a'"))
-    p2 = ctx.new_page()
-    p2.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
-    p2.goto(p.url)
-    check('内部: UIから変更した設定が再読み込み後も保持', p2.evaluate("S.sensX===1.75 && S.mute===true && S.crossColor==='#ff5a5a'"))
+    p.reload()
+    check('内部: UIから変更した設定が再読み込み後も保持', p.evaluate("S.sensX===1.75 && S.mute===true && S.crossColor==='#ff5a5a'"))
     check('内部: 設定操作後もブラウザエラーなし', not errs, errs)
     close_ctx(ctx)
 
