@@ -208,7 +208,8 @@ const SFX = {
 /* ============ 画面サイズ・背景（オフスクリーンに事前描画） ============ */
 const cv = $('cv'), ctx = cv.getContext('2d');
 let W = 800, H = 600, DPR = 1, BG = null;
-function field() { return { x0: W * 0.08, x1: W * 0.92, y0: H * 0.19, y1: H * 0.58 }; }  // 照準中央より少し下まで動けるようにし、トラッキングを成立させる
+function field() { return { x0: W * 0.08, x1: W * 0.92, y0: H * 0.19, y1: H * 0.58 }; }  // 出現位置は中央寄りを維持
+function movementBox(m) { const f = field(); return { x0: m, x1: W - m, y0: f.y0 + m, y1: f.y1 - m }; } // 移動標的は半径分の余白を残して画面左右端まで移動
 function unitR() { return H * 0.62 * Math.pow(90 / clamp(S.fov, 60, 120), 0.9); } // FOVで標的の見かけの大きさが変わる
 /* ============ カメラ視点：水平は正面を中心に左右各90度 ============ */
 /* view.x はパノラマ座標(px)。FOVに対するpx/degree換算でyawを保持し、画面比率に依存せず角度上限を固定する。 */
@@ -241,7 +242,8 @@ function buildScene() {
     sc.bermDots = []; for (let i = 0; i < Math.ceil((b - a) / 5); i++) sc.bermDots.push([a + rnd() * (b - a), -rnd() * H * 0.075, 1 + rnd() * 3, 1 + rnd() * 2, rnd() < 0.5]);
     sc.pillars = []; const cols = ['#c9b458', '#d7d9cf', '#b5482f', '#d7d9cf', '#c9b458']; for (let i = -4; i <= 4; i++) { const x = W * 0.25 + i * W * 0.5; if (x > a && x < b) sc.pillars.push({ x, col: cols[Math.abs(i) % cols.length] }); }
     sc.hangers = []; for (let x = Math.floor(a / (W * 0.12)) * W * 0.12; x < b; x += W * 0.12) sc.hangers.push(x); }
-  sc.groundTufts = []; { const [a, b] = sc.x.ground; for (let i = 0; i < 1800; i++) sc.groundTufts.push({ x: a + rnd() * (b - a), z: 3 + rnd() * 110, len: 1 + rnd() * 8, seed: rnd() }); }
+  sc.groundTufts = []; { const [a, b] = sc.x.ground; for (let i = 0; i < 2200; i++) sc.groundTufts.push({ x: a + rnd() * (b - a), z: 3 + rnd() * 110, len: 1 + rnd() * 9, seed: rnd() }); }
+  sc.gravel = []; { const [a, b] = sc.x.ground; for (let i = 0; i < 2600; i++) sc.gravel.push({ x: a + rnd() * (b - a), z: 3 + rnd() * 145, size: 0.6 + rnd() * 2.8, tone: rnd(), shape: 0.55 + rnd() * 0.9 }); }
   const tile = document.createElement('canvas'); tile.width = tile.height = 160; const tg = tile.getContext('2d'); // 地面の粒子（端が周期的につながる縁取り描画で、繰り返しの継ぎ目が出ない）
   for (let i = 0; i < 420; i++) { const x = rnd() * 160, y = rnd() * 160, s = 1 + rnd() * 1.5; tg.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.10)'; for (const ox of [-160, 0, 160]) for (const oy of [-160, 0, 160]) tg.fillRect(x + ox, y + oy, s, s); }
   try { sc.grain = ctx.createPattern(tile, 'repeat'); } catch (e) { sc.grain = null; }
@@ -252,7 +254,7 @@ function buildBG() {
   BG = document.createElement('canvas'); BG.width = Math.ceil(W * DPR); BG.height = Math.ceil(H * DPR);
   const g = BG.getContext('2d'); g.scale(DPR, DPR);
   const rg = g.createRadialGradient(W / 2, H * 0.5, Math.min(W, H) * 0.35, W / 2, H * 0.5, Math.hypot(W, H) * 0.58);
-  rg.addColorStop(0, 'rgba(0,0,0,0)'); rg.addColorStop(1, 'rgba(0,0,0,.42)'); g.fillStyle = rg; g.fillRect(0, 0, W, H);
+  rg.addColorStop(0, 'rgba(0,0,0,0)'); rg.addColorStop(1, 'rgba(0,0,0,.24)'); g.fillStyle = rg; g.fillRect(0, 0, W, H);
   SC = buildScene();
 }
 function railY() { const L = lookLimits(); return H * 0.147 - clamp(G.view.y, -L.up, L.down); } // 標的を吊るレールの画面y（視点の上下に追従）
@@ -260,12 +262,13 @@ function drawScene() {
   const L = lookLimits(), vx = clamp(G.view.x, -L.x, L.x), vy = clamp(G.view.y, -L.up, L.down), hz = SC.hz, K = SC.K, hy = hz - vy;
   const layer = (k, fn) => { ctx.save(); ctx.translate(-vx * k, -vy); fn(); ctx.restore(); };
   const poly = (pts, base, fill) => { ctx.beginPath(); ctx.moveTo(pts[0][0], hz + pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], hz + pts[i][1]); ctx.lineTo(pts[pts.length - 1][0], hz + base); ctx.lineTo(pts[0][0], hz + base); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); };
-  // 空（上へ行くほど濃く、水平線に近いほど霞んで明るい）
-  let g = ctx.createLinearGradient(0, hy - H * 1.25, 0, hy); g.addColorStop(0, '#27384a'); g.addColorStop(0.55, '#4e6b80'); g.addColorStop(1, '#a9b9b2');
+  // 晴天の空：上空の青から地平線の霞へ連続する大気グラデーション
+  let g = ctx.createLinearGradient(0, hy - H * 1.25, 0, hy); g.addColorStop(0, '#315a7b'); g.addColorStop(0.42, '#6594b2'); g.addColorStop(0.78, '#a9c5d0'); g.addColorStop(1, '#e0d9c4');
   ctx.fillStyle = g; ctx.fillRect(-12, -12, W + 24, Math.max(0, hy) + 16);
-  layer(PAR.cloud, () => { ctx.fillStyle = 'rgba(235,240,235,.16)'; for (const c of SC.clouds) { ctx.beginPath(); ctx.ellipse(c.x, c.y, c.w, c.h, 0, 0, 7); ctx.ellipse(c.x + c.w * 0.5, c.y - c.h * 0.4, c.w * 0.6, c.h * 0.8, 0, 0, 7); ctx.fill(); } });
-  layer(PAR.far, () => poly(SC.far, 40, '#7f918c'));     // 遠景の山（薄く霞む）
-  layer(PAR.near, () => poly(SC.near, 40, '#5b6f63'));   // 中景の丘
+  const sun = ctx.createRadialGradient(W * 0.78, hy - H * 0.23, 2, W * 0.78, hy - H * 0.23, H * 0.62); sun.addColorStop(0, 'rgba(255,244,210,.34)'); sun.addColorStop(.28, 'rgba(255,238,204,.13)'); sun.addColorStop(1, 'rgba(255,238,204,0)'); ctx.fillStyle = sun; ctx.fillRect(0, 0, W, Math.max(0, hy));
+  layer(PAR.cloud, () => { for (const c of SC.clouds) { const cg = ctx.createLinearGradient(c.x, c.y - c.h, c.x, c.y + c.h * 1.4); cg.addColorStop(0, 'rgba(255,255,250,.66)'); cg.addColorStop(.45, 'rgba(238,241,231,.42)'); cg.addColorStop(1, 'rgba(174,190,192,.10)'); ctx.fillStyle = cg; ctx.beginPath(); ctx.ellipse(c.x, c.y, c.w, c.h, 0, 0, Math.PI * 2); ctx.ellipse(c.x + c.w * .42, c.y - c.h * .38, c.w * .58, c.h * .82, -.08, 0, Math.PI * 2); ctx.ellipse(c.x - c.w * .38, c.y - c.h * .18, c.w * .43, c.h * .68, .08, 0, Math.PI * 2); ctx.ellipse(c.x + c.w * .08, c.y + c.h * .1, c.w * .72, c.h * .62, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.20)'; ctx.beginPath(); ctx.ellipse(c.x - c.w * .12, c.y - c.h * .32, c.w * .34, c.h * .18, -.12, 0, Math.PI * 2); ctx.fill(); } });
+  layer(PAR.far, () => { const fg = ctx.createLinearGradient(0, hz - H * .2, 0, hz + H * .04); fg.addColorStop(0, '#9aaea9'); fg.addColorStop(1, '#718b85'); poly(SC.far, 40, fg); });
+  layer(PAR.near, () => { const ng = ctx.createLinearGradient(0, hz - H * .12, 0, hz + H * .04); ng.addColorStop(0, '#6f8872'); ng.addColorStop(1, '#455f4b'); poly(SC.near, 40, ng); });
   layer(PAR.mid, () => {
     // 幹・枝・不規則な樹冠を持つ樹木。遠景の樹形は簡略化しつつ個体差を維持する。
     for (const t of SC.trees) {
@@ -279,9 +282,10 @@ function drawScene() {
       else if (t.shape === 1) { ctx.moveTo(cx, top); ctx.lineTo(cx - t.w * .62, base - t.trunk * .12); ctx.lineTo(cx - t.w * .36, top + t.h * .32); ctx.lineTo(cx + t.w * .48, base - t.trunk * .1); ctx.closePath(); }
       else { ctx.ellipse(cx, top + t.h * .46, t.w * .62, t.h * .48, 0, 0, Math.PI * 2); }
       ctx.fill();
-      ctx.fillStyle = greens[1]; ctx.globalAlpha = .72;
-      for (let j = 0; j < 5; j++) { const px = cx + Math.sin(j * 2.31 + t.x) * t.w * .34, py = top + t.h * (.18 + j * .12); ctx.beginPath(); ctx.ellipse(px, py, t.w * (.18 + (j % 2) * .07), t.h * .13, (j - 2) * .08, 0, Math.PI * 2); ctx.fill(); }
-      ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(180,190,130,.12)'; ctx.beginPath(); ctx.ellipse(cx - t.w * .15, top + t.h * .32, t.w * .16, t.h * .2, -.3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = greens[1]; ctx.globalAlpha = .76;
+      for (let j = 0; j < 9; j++) { const a = j * 2.399 + t.x * .013, rr = .18 + (j % 3) * .12, px = cx + Math.cos(a) * t.w * rr, py = top + t.h * (.16 + ((j * 7) % 10) * .065); ctx.beginPath(); ctx.ellipse(px, py, t.w * (.13 + (j % 2) * .075), t.h * (.075 + (j % 3) * .025), a * .15, 0, Math.PI * 2); ctx.fill(); }
+      ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(194,205,151,.22)'; ctx.beginPath(); ctx.ellipse(cx - t.w * .18, top + t.h * .28, t.w * .2, t.h * .12, -.35, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(28,35,26,.32)'; ctx.lineWidth = Math.max(.7, t.w * .018); ctx.beginPath(); ctx.moveTo(t.x, base - t.trunk * .3); ctx.lineTo(cx - t.w * .12, top + t.h * .48); ctx.stroke();
     } // 樹木
     for (const m of SC.marks) {
       if (m.t === 'tower') { ctx.fillStyle = '#3a3d36'; ctx.fillRect(m.x - 5, hz - H * 0.16, 10, H * 0.16); ctx.fillStyle = '#454a40'; ctx.fillRect(m.x - 18, hz - H * 0.19, 36, H * 0.04); ctx.fillStyle = 'rgba(220,214,140,.55)'; ctx.fillRect(m.x - 14, hz - H * 0.18, 28, H * 0.012); }
@@ -297,9 +301,11 @@ function drawScene() {
     ctx.fillStyle = 'rgba(0,0,0,.13)'; ctx.beginPath(); for (const d of SC.bermDots) if (d[4]) ctx.rect(d[0], hz + d[1], d[2], d[3]); ctx.fill();
     ctx.fillStyle = 'rgba(255,230,180,.06)'; ctx.beginPath(); for (const d of SC.bermDots) if (!d[4]) ctx.rect(d[0], hz + d[1], d[2], d[3]); ctx.fill();
     // 地面（水平線で霞み、手前ほど濃い）
-    g = ctx.createLinearGradient(0, hz, 0, hz + H * 0.45); g.addColorStop(0, '#7d8570'); g.addColorStop(0.35, '#444a38'); g.addColorStop(1, '#2b2e23');
+    g = ctx.createLinearGradient(0, hz, 0, hz + H * 0.55); g.addColorStop(0, '#a3a184'); g.addColorStop(.16, '#77785b'); g.addColorStop(.42, '#4e543d'); g.addColorStop(1, '#282d20');
     ctx.fillStyle = g; ctx.fillRect(x0, hz, x1 - x0, bottom - hz);
-    if (SC.grain) { ctx.fillStyle = SC.grain; ctx.fillRect(x0, hz, x1 - x0, bottom - hz); }
+    if (SC.grain) { ctx.globalAlpha = .72; ctx.fillStyle = SC.grain; ctx.fillRect(x0, hz, x1 - x0, bottom - hz); ctx.globalAlpha = 1; }
+    // 砂利：遠方では細粒、手前では形状とハイライトが分かる大きさで投影
+    for (const d of SC.gravel) { const depth = K / d.z, y = hz + depth, x = d.x; if (y < hz + 2 || y > bottom || x < x0 || x > x1) continue; const scale = clamp(depth / (H * .48), .025, 1.45), rx = d.size * scale * 1.9, ry = rx * d.shape * .52; if (Math.abs(x - W / 2) < depth * .10 && d.tone < .62) continue; ctx.fillStyle = d.tone < .34 ? 'rgba(34,38,31,.40)' : d.tone < .68 ? 'rgba(151,139,108,.48)' : 'rgba(206,195,158,.42)'; ctx.beginPath(); ctx.ellipse(x, y, rx, Math.max(.35, ry), d.tone * .8, 0, Math.PI * 2); ctx.fill(); if (scale > .42) { ctx.strokeStyle = 'rgba(235,224,190,.18)'; ctx.lineWidth = Math.max(.4, scale * .55); ctx.beginPath(); ctx.moveTo(x - rx * .45, y - ry * .2); ctx.lineTo(x + rx * .35, y - ry * .45); ctx.stroke(); } }
     // 手前ほど大きくなる砂利・草の小さな塊。射撃レーン中央は視認性を優先して密度を抑える。
     for (const d of SC.groundTufts) {
       const depth = K / d.z, y = hz + depth, x = d.x;
@@ -415,7 +421,7 @@ function spawnTarget(opts) {
 function killTarget(t) { if (t.st !== 'out') { t.st = 'out'; t.a = 1; } }
 
 function moveTarget(t, dt) {
-  const r = rpx(t), f = reachBox(r);
+  const r = rpx(t), f = movementBox(r);
   if (C.mode === 'tracking') {
     // 向きをゆっくり変化させ、速度も滑らかに増減させる（瞬間移動・急停止なし）
     t.phase += dt * 0.9; t.ang += Math.sin(t.phase * 1.3) * dt * 1.4;
@@ -799,7 +805,7 @@ window.__aim = {
     addPop, render, drawTarget, drawWeapon, drawCross, updateHUD, requestLock,
     releaseLock, refreshMenu, setCfg, fmtMs, delta, showResult, startLoop,
     stopLoop, loop, condKey, activeTargets, unitR, rpx, curR, tx, ty, pct, newStats, quitToMenu, setCue,
-    lookLimits, clampView, reachBox, lookBy, softStep, railY, buildScene, drawScene, LOOK, PAR, pixelsPerDegree, viewYawDegrees, targetYawDegrees, getScene: () => SC,
+    lookLimits, clampView, reachBox, movementBox, lookBy, softStep, railY, buildScene, drawScene, LOOK, PAR, pixelsPerDegree, viewYawDegrees, targetYawDegrees, getScene: () => SC,
     getAudio: () => AC, setAudio: value => { AC = value; }, getBackground: () => BG, setBackground: value => { BG = value; }
   }
 };
