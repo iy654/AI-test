@@ -1,4 +1,5 @@
 import json
+import math
 
 
 # 視点・空間表現の改善要件 (docs/viewpoint_and_environment_improvements.md) の確認項目に対応するテスト
