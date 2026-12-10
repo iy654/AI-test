@@ -207,16 +207,16 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.view.x = 0; G.view.y = 0; C.mode = 'flick'; C.move = 'h';
       const right = t.spawnTarget({ pos: { x: W / 2, y } }); right.st = 'on'; right.a = 1; right.vx = 0.3;
       t.moveTarget(right, 10); const rightX = t.nx * W - G.view.x, rightV = right.vx;
-      t.moveTarget(right, 0.05); const rightAfter = right.nx * W - G.view.x;
+      t.moveTarget(right, 0.05); const rightAfter = t.tx(right);
       const left = t.spawnTarget({ pos: { x: W / 2, y } }); left.st = 'on'; left.a = 1; left.vx = -0.3;
-      t.moveTarget(left, 10); const leftX = left.nx * W - G.view.x, leftV = left.vx;
-      t.moveTarget(left, 0.05); const leftAfter = left.nx * W - G.view.x;
+      t.moveTarget(left, 10); const leftX = t.tx(left), leftV = left.vx;
+      t.moveTarget(left, 0.05); const leftAfter = t.tx(left);
       return { r, rightX, rightV, rightAfter, leftX, leftV, leftAfter, box };
     }""")
-    check('横移動: 標的は画面右端(半径分の余白)まで進み、端で右方向へ進み続けず反転する', edge['rightX'] <= 1280 - edge['r'] + 0.1 and edge['rightX'] >= 1280 - edge['r'] - 0.1 and edge['rightV'] < 0 and edge['rightAfter'] < edge['rightX'], edge)
-    check('横移動: 標的は画面左端(半径分の余白)まで進み、端で左方向へ進み続けず反転する', edge['leftX'] >= edge['r'] - 0.1 and edge['leftX'] <= edge['r'] + 0.1 and edge['leftV'] > 0 and edge['leftAfter'] > edge['leftX'], edge)
+    check('横移動: 標的は画面右端(半径分の余白)まで進み、端で右方向へ進み続けず反転する', math.isfinite(edge['rightX']) and abs(edge['rightX'] - (p.evaluate('__aim.size().W') - edge['r'])) <= 0.1 and edge['rightV'] < 0 and edge['rightAfter'] < edge['rightX'], edge)
+    check('横移動: 標的は画面左端(半径分の余白)まで進み、端で左方向へ進み続けず反転する', math.isfinite(edge['leftX']) and abs(edge['leftX'] - edge['r']) <= 0.1 and edge['leftV'] > 0 and edge['leftAfter'] > edge['leftX'], edge)
     scene_detail = p.evaluate("""() => { const s = __aim.test.getScene(); return { gravel: s.gravel.length, tufts: s.groundTufts.length, trees: s.trees.length, clouds: s.clouds.length }; }""")
-    check('環境: 地面に砂利粒子と草の描画データが十分に生成される', scene_detail.gravel >= 2000 and scene_detail.tufts >= 2000, scene_detail)
+    check('環境: 地面に砂利粒子と草の描画データが十分に生成される', scene_detail['gravel'] >= 2000 and scene_detail['tufts'] >= 2000, scene_detail)
 
     keep = p.evaluate("""() => {
       const t = __aim.test; G.view.x = 90; G.view.y = -40; G.targets = []; G.lastSpawn = null; C.mode = 'flick'; C.move = 'none';
