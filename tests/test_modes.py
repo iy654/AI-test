@@ -1,6 +1,6 @@
 import math, time, json
 
-def run(b, check, new_page, st, tg, wait_phase, wait_target, aim_at, start):
+def run(b, check, new_page, st, tg, wait_phase, wait_target, aim_at, start, shoot):
 
     # ---- フリック: 出現上限・重なり・時間切れ・移動の滑らかさ ----
     ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 8, 'diff': 'hard', 'size': 'S', 'move': 'h', 'freq': 'high'})
@@ -60,7 +60,7 @@ def run(b, check, new_page, st, tg, wait_phase, wait_target, aim_at, start):
     # ---- 反応速度 ----
     ctx, p, errs, reqs = new_page(b, cfg={'mode': 'reaction', 'time': 12, 'diff': 'normal', 'size': 'M', 'move': 'none', 'freq': 'mid'})
     start(p); p.wait_for_timeout(150)
-    sh0 = st(p)['stats']; aim_at(p, 640, 300); p.mouse.click(640, 300)
+    sh0 = st(p)['stats']; aim_at(p, 640, 300); shoot(p)
     s = st(p)
     check('合図前の射撃はフライングで、射撃数に数えない', s['rs'] == 'wait' and s['stats']['fouls'] == 1 and s['stats']['shots'] == 0, (s['rs'], s['stats']['fouls'], s['stats']['shots']))
     check('合図前は標的が存在しない', len([t for t in tg(p) if t['st'] != 'out']) == 0)
@@ -69,7 +69,7 @@ def run(b, check, new_page, st, tg, wait_phase, wait_target, aim_at, start):
     if t:
         p.wait_for_timeout(250)
         t = [q for q in tg(p) if q['id'] == t['id']][0]
-        aim_at(p, t['x'], t['y']); p.wait_for_timeout(120); p.mouse.click(t['x'], t['y'])
+        aim_at(p, t['x'], t['y']); p.wait_for_timeout(120); shoot(p)
         s = st(p)['stats']
         check('合図後の最初の射撃で反応時間が記録され命中する', len(s['rts']) == 1 and 0.3 < s['rts'][0] < 2.0 and s['hits'] == 1, (s['rts'], s['hits']))
     wait_phase(p, 'result', 15)
@@ -84,7 +84,7 @@ def run(b, check, new_page, st, tg, wait_phase, wait_target, aim_at, start):
         t = [q for q in tg(p) if q['id'] == t['id']][0]
         off = [(0.2, 0.1), (-0.15, 0.25), (0.1, -0.2)][k]
         aim_at(p, t['x'] + off[0] * t['r'], t['y'] + off[1] * t['r']); p.wait_for_timeout(120)
-        p.mouse.click(t['x'] + off[0] * t['r'], t['y'] + off[1] * t['r'])
+        shoot(p)
         p.wait_for_timeout(500)
     s = st(p)['stats']
     check('精密射撃: 標的は小型で1つずつ出現', True)
@@ -125,7 +125,7 @@ def run(b, check, new_page, st, tg, wait_phase, wait_target, aim_at, start):
     p.click('#btnSettings'); p.uncheck('#sRecoil'); p.select_option('#sCrossColor', '#ff5a5a')
     p.fill('#sSensX', '2'); p.dispatch_event('#sSensX', 'input'); p.click('#btnSettingsClose')
     start(p); aim_at(p, 640, 360)
-    p.mouse.click(640, 360); a = st(p)['aim']
+    shoot(p); a = st(p)['aim']
     check('反動OFFで発射後も照準位置が動かない', p.evaluate('effAim().y') == a['y'] and p.evaluate('recPx()') == 0)
     ctx.close()
     ctx2, p2, errs2, reqs2 = new_page(b, settings={'sensX': 2, 'sensY': 1.5, 'crossColor': '#ff5a5a', 'recoil': False})
