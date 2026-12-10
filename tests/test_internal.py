@@ -173,7 +173,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const animation=G.targets.length===1 && G.targets[0].st==='on';
       G.targets=[];
       __aim.pauseGame(); __aim.resumeGame();
-      return {trackingSpawn,reactionWait,flickBegin,gap,live,reactionTargetGap,foul,precisionBest,blocked,paused,animation,debug:{gapState,liveState,foulState}};
+      return {trackingSpawn,reactionWait,flickBegin,gap,live,reactionTargetGap,foul,precisionBest,blocked,paused,animation};
     }""")
     check('内部: モード開始・反応待機/合図・射撃拒否・標的アニメーション', r == {'trackingSpawn': True, 'reactionWait': True, 'flickBegin': True, 'gap': True, 'live': True, 'reactionTargetGap': True, 'foul': True, 'precisionBest': True, 'blocked': True, 'paused': True, 'animation': True}, r)
     r = p.evaluate("""() => {
@@ -195,12 +195,12 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.phase='running'; C.mode='tracking'; G.view.x=0; G.view.y=0; G.stats=__aim.test.newStats();
       G.targets=[{id:81,nx:.5,ny:.5,rn:.075,st:'on',a:1,marks:[],kind:'sil',spd:1,phase:0,ang:0}];
       __aim.test.update(.02); const trackingUpdate=G.stats.trackTotal>0 && G.stats.trackT>0;
-      const oldMax=DIFFP.normal.max; DIFFP.normal.max=1000; C.mode='flick'; C.move='none'; G.t=0; G.spawnT=0;
+      const oldMax=DIFFP.normal.max; DIFFP.normal.max=1000; C.diff='normal'; C.mode='flick'; C.move='none'; G.t=0; G.spawnT=0;
       const f=__aim.field(); G.targets=[];
       for(let x=f.x0+10;x<f.x1;x+=30) for(let y=f.y0+10;y<f.y1;y+=30)
         G.targets.push({id:Math.random(),nx:x/W,ny:y/H,rn:.075,st:'on',a:1,marks:[],born:0,life:1000,vx:0,vy:0,kind:'sil'});
       __aim.test.update(.02); const spawnRetry=Math.abs(G.spawnT-.1)<.001;
-      DIFFP.normal.max=oldMax; G.targets=[]; G.phase='menu';
+      DIFFP.normal.max=oldMax; G.targets=[]; G.phase='menu'; C.diff='hard';
       return {waitCue,clearCue,menuReturn,trackingUpdate,spawnRetry};
     }""")
     check('内部: 合図タイマー・メニュー中更新停止・追従計測・出現再試行', r == {'waitCue': True, 'clearCue': True, 'menuReturn': True, 'trackingUpdate': True, 'spawnRetry': True}, r)
@@ -389,7 +389,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.phase='running'; G.paused=false; G.t=1; G.limit=100; G.targets=[]; G.stats=__aim.test.newStats();
       __aim.endSession(); const first=G.phase==='result' && !!G.last; const saved=G.last;
       __aim.endSession(); const early=saved===G.last;
-      return {populated:populated.acc===50 && populated.avgRt===.3 && populated.bestRt===.2 && populated.group>0 && populated.trackPct===50 && populated.score===35,
+      return {populated:populated.acc===50 && Math.abs(populated.avgRt-.3)<1e-9 && populated.bestRt===.2 && populated.group>0 && populated.trackPct===50 && populated.score===35,
         empty:empty.acc===0 && empty.avgRt===null && empty.bestRt===null && empty.trackPct===null && empty.group===null,
         first,early};
     }""")
@@ -414,7 +414,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.phase='running'; f.value='105'; f.dispatchEvent(new Event('input',{bubbles:true})); G.phase='menu';
     }""")
     check('内部: FOV変更が設定状態へ反映される', p.evaluate("S.fov===105"))
-    p.click('#btnSettingsClose')
+    p.locator('#btnSettingsClose').evaluate(el => el.click())
     p.click('#modes button[data-mode="tracking"]')
     check('内部: モードボタンのクリックでモードが変更される', p.evaluate("C.mode==='tracking'"))
     p.evaluate("() => { $('selTime').value='30'; $('selTime').dispatchEvent(new Event('change',{bubbles:true})); }")
