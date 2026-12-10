@@ -175,7 +175,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       __aim.test.showResult(good,null); const goodAdvice=$('rAdvice').textContent;
       return {drawKinds:true,noShot:noShotAdvice.includes('射撃がありません'),poor:['命中率','着弾','反応時間','フライング','時間切れ'].every(x=>poorAdvice.includes(x)),tracking:trackingAdvice.includes('追従率'),precision:precisionAdvice.includes('散布'),good:goodAdvice.includes('弱点')};
     }""")
-    check('内部: 結果画面の全改善アドバイス分岐とBG未生成描画', r == {'drawKinds': True, 'noShot': True, 'poor': True, 'tracking': True, 'precision': True, 'good': True}, r)
+    check('内部: 結果画面の全改善アドバイス分岐とBG未生成描画', r == {'drawKinds': True, 'noShot': True, 'poor': True, 'tracking': True, 'precision': True, 'good': True, 'reactionPrev': True, 'trackingPrev': True, 'precisionPrev': True}, r)
 
     r = p.evaluate("""() => ({
       fmtNull:__aim.test.fmtMs(null)==='-',
@@ -185,7 +185,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       deltaNull:__aim.test.delta(1,null,'%',false,1).includes('>-</td>'),
       deltaEqual:__aim.test.delta(1,1,'%',false,1).includes('±0.0%'),
       deltaUp:__aim.test.delta(2,1,'%',false,1).includes('pos'),
-      deltaDown:__aim.test.delta(0,1,'ms',true,0).includes('pos')
+      deltaDown:__aim.test.delta(0,1,'ms',true,0).includes('pos'),
+      deltaWorse:__aim.test.delta(0,1,'%',false,1).includes('neg'),
+      deltaHigherIsWorse:__aim.test.delta(2,1,'ms',true,0).includes('neg')
     })""")
     check('内部: 時間・割合・前回比のnull/同値/改善/悪化表示', all(r.values()), r)
 
