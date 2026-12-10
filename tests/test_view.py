@@ -164,7 +164,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     res = p.evaluate("""() => {
       const t = __aim.test, L = t.lookLimits(), out = [];
       G.phase = 'running'; G.paused = false; C.mode = 'flick'; C.move = 'none';
-      let spawned = 0, reachable = 0, centered = 0, total = 0, badLane = 0;
+      let spawned = 0, reachable = 0, centered = 0, total = 0, badLane = 0, hits = 0;
       for (const yaw of [-40, -20, 0, 20, 40]) {
         G.view.x = yaw * t.pixelsPerDegree(); G.view.y = 0;
         for (let i = 0; i < 12; i++) {
@@ -174,10 +174,11 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
           if (Math.abs(targetYaw) <= 45.01) reachable++; else badLane++;
           const q = __aim.targets()[0]; __aim.lookAt(q.x, q.y); const q2 = __aim.targets()[0]; total++;
           if (Math.hypot(q2.x - W / 2, q2.y - H / 2) < 1.5) centered++;
+          t.fire(); hits += G.stats.hits;
         }
       }
       G.view.x = 0;
-      return { spawned, reachable, centered, total, badLane, lane: 45, cameraLimit: L.x / t.pixelsPerDegree() };
+      return { spawned, reachable, centered, total, hits, badLane, lane: 45, cameraLimit: L.x / t.pixelsPerDegree() };
     }""")
     check('ゲーム: 正面±45度の射撃レーン内に標的が出現する', res['spawned'] >= 40 and res['reachable'] == res['spawned'] and res['badLane'] == 0, res)
     check('ゲーム: 標的レーンは左右各45度、カメラは左右各90度で独立する', res['lane'] == 45 and abs(res['cameraLimit'] - 90) < 1e-6, res)
