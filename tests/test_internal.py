@@ -187,6 +187,23 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       return {numericTime,stringConfig,menuNoop,alreadyPaused,resumed,resumeNoop};
     }""")
     check('内部: 設定値の数値変換と一時停止・再開の早期return', r == {'numericTime': True, 'stringConfig': True, 'menuNoop': True, 'alreadyPaused': True, 'resumed': True, 'resumeNoop': True}, r)
+    r = p.evaluate("""() => {
+      G.phase='running'; G.paused=false; C.mode='reaction'; G.rs='wait'; G.cueTimer=.01;
+      __aim.test.update(.02); const waitCue=$('cue').textContent.includes('待機');
+      C.mode='flick'; G.cueTimer=.01; __aim.test.update(.02); const clearCue=$('cue').classList.contains('hidden');
+      G.phase='menu'; const oldT=G.t; __aim.test.update(.1); const menuReturn=G.t===oldT;
+      G.phase='running'; C.mode='tracking'; G.view.x=0; G.view.y=0; G.stats=__aim.test.newStats();
+      G.targets=[{id:81,nx:.5,ny:.5,rn:.075,st:'on',a:1,marks:[],kind:'sil',spd:1,phase:0,ang:0}];
+      __aim.test.update(.02); const trackingUpdate=G.stats.trackTotal>0 && G.stats.trackT>0;
+      const oldMax=DIFFP.normal.max; DIFFP.normal.max=1000; C.mode='flick'; C.move='none'; G.t=0; G.spawnT=0;
+      const f=__aim.field(); G.targets=[];
+      for(let x=f.x0+10;x<f.x1;x+=30) for(let y=f.y0+10;y<f.y1;y+=30)
+        G.targets.push({id:Math.random(),nx:x/W,ny:y/H,rn:.075,st:'on',a:1,marks:[],born:0,life:1000,vx:0,vy:0,kind:'sil'});
+      __aim.test.update(.02); const spawnRetry=Math.abs(G.spawnT-.1)<.001;
+      DIFFP.normal.max=oldMax; G.targets=[]; G.phase='menu';
+      return {waitCue,clearCue,menuReturn,trackingUpdate,spawnRetry};
+    }""")
+    check('内部: 合図タイマー・メニュー中更新停止・追従計測・出現再試行', r == {'waitCue': True, 'clearCue': True, 'menuReturn': True, 'trackingUpdate': True, 'spawnRetry': True}, r)
 
     # Rendering and result-table formatting/advice branches.
     r = p.evaluate("""() => {
