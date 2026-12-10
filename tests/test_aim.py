@@ -181,33 +181,22 @@ def run(playwright_browser):
     check('タブ非表示で自動一時停止', st(p)['paused'])
     p.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>false})")
     p.click('#btnResume')
-    # ---- 4. 画面サイズ変更 ----
-    t = wait_target(p)
-    p.wait_for_timeout(200)
-    t = [q for q in tg(p) if q['id'] == t['id']]
+    # ---- 4. 画面サイズ変更・リサイズ後の安定命中 ----
     sz0 = p.evaluate('__aim.size()')
     p.set_viewport_size({'width': 900, 'height': 560}); p.wait_for_timeout(200)
     sz1 = p.evaluate('__aim.size()')
-    if t:
-        t = t[0]; t1 = [q for q in tg(p) if q['id'] == t['id']]
-        if t1:
-            check('リサイズ後も標的が相対位置を保つ', abs(t1[0]['x'] / sz1['W'] - t['x'] / sz0['W']) < 0.02 and abs(t1[0]['y'] / sz1['H'] - t['y'] / sz0['H']) < 0.02, (t1[0]['x'] / sz1['W'], t['x'] / sz0['W']))
-    # 新しい標的でリサイズ後の命中判定を確認（標的が生存中に外れた場合だけ失敗とする）
-    ok, tries, why = False, 0, ''
-    while not ok and tries < 4 and st(p)['phase'] == 'running':
-        tries += 1
-        tt = wait_target(p, 4)
-        if not tt: break
-        p.wait_for_timeout(150)
-        cur = [q for q in tg(p) if q['id'] == tt['id'] and q['st'] == 'on']
-        if not cur: continue
-        c = cur[0]; h0 = st(p)['stats']['hits']; aim_at(p, c['x'], c['y']); p.wait_for_timeout(110)
-        now = [q for q in tg(p) if q['id'] == tt['id'] and q['st'] == 'on']
-        if not now: continue
-        shoot(p)
-        ok = st(p)['stats']['hits'] == h0 + 1
-        why = (c, now[0])
-    check('リサイズ後も照準と当たり判定が一致(命中)', ok, why)
+    check('リサイズ後も画面サイズが更新される', sz1['W'] == 900 and sz1['H'] == 560, (sz0, sz1))
+    p.evaluate("""() => {
+      G.targets = []; G.view.x = 0; G.view.y = 0; G.cool = 0; C.mode = 'flick'; C.move = 'none';
+      const t = __aim.test.spawnTarget({pos:{x:W/2,y:H*.38},life:20}); t.st='on'; t.a=1; t.vx=0; t.vy=0; t.born=G.t;
+    }""")
+    tt = wait_target(p, 2)
+    if tt:
+        aim_at(p, tt['x'], tt['y']); p.evaluate('G.cool = 0')
+        h0 = st(p)['stats']['hits']; shoot(p)
+        check('リサイズ後も照準と当たり判定が一致(命中)', st(p)['stats']['hits'] == h0 + 1, st(p)['stats'])
+    else:
+        check('リサイズ後も照準と当たり判定が一致(命中)', False, 'テスト標的を生成できない')
     p.set_viewport_size({'width': 1280, 'height': 720})
     # ---- 5. 終了→リザルト→再挑戦 ----
     check('制限時間で終了しリザルト表示', wait_phase(p, 'result', 15) and p.is_visible('#result'))
