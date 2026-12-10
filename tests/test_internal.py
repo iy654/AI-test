@@ -167,6 +167,87 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     }""")
     check('内部: Pointer Lock API未対応・同期例外時に安全にフォールバック', r == {'missing': True, 'thrown': True}, r)
     check('内部: 追加内部テスト中にブラウザ実行時エラーなし', not errs, errs)
+
+    r = p.evaluate("""async () => {
+      const oldReq=cv.requestPointerLock;
+      let calls=0;
+      S.lock=true;
+      cv.requestPointerLock=()=>{calls++; return Promise.reject(new Error('denied'));};
+      __aim.test.requestLock();
+      await new Promise(resolve=>setTimeout(resolve,0));
+      cv.requestPointerLock=oldReq;
+      const rejectedFallback=calls===2 && !G.lockWanted;
+
+      const own=Object.getOwnPropertyDescriptor(document,'pointerLockElement');
+      const oldExit=document.exitPointerLock;
+      let exited=false;
+      Object.defineProperty(document,'pointerLockElement',{configurable:true,get:()=>cv});
+      document.exitPointerLock=()=>{exited=true;};
+      __aim.test.releaseLock();
+      const releaseBranch=exited && !G.lockWanted;
+      if(own) Object.defineProperty(document,'pointerLockElement',own); else delete document.pointerLockElement;
+      document.exitPointerLock=oldExit;
+
+      const own2=Object.getOwnPropertyDescriptor(document,'pointerLockElement');
+      Object.defineProperty(document,'pointerLockElement',{configurable:true,get:()=>cv});
+      G.skipMoves=0; G.phase='running'; G.paused=false;
+      document.dispatchEvent(new Event('pointerlockchange'));
+      const lockChange=G.skipMoves===2;
+      const view0={...G.view};
+      const skipped= new MouseEvent('mousemove');
+      Object.defineProperties(skipped,{movementX:{value:20},movementY:{value:20}});
+      G.skipMoves=1; document.dispatchEvent(skipped);
+      const skipFirst=G.skipMoves===0 && G.view.x===view0.x && G.view.y===view0.y;
+      const spike=new MouseEvent('mousemove');
+      Object.defineProperties(spike,{movementX:{value:500},movementY:{value:0}});
+      document.dispatchEvent(spike);
+      const skipSpike=G.view.x===view0.x && G.view.y===view0.y;
+      const normal=new MouseEvent('mousemove');
+      Object.defineProperties(normal,{movementX:{value:5},movementY:{value:-5}});
+      document.dispatchEvent(normal);
+      const lockMove=G.view.x!==view0.x || G.view.y!==view0.y;
+      Object.defineProperty(document,'pointerLockElement',{configurable:true,get:()=>null});
+      const fallbackBefore={...G.view};
+      const fallback=new MouseEvent('mousemove');
+      Object.defineProperties(fallback,{movementX:{value:3},movementY:{value:4}});
+      document.dispatchEvent(fallback);
+      const noLockMove=G.view.x!==fallbackBefore.x || G.view.y!==fallbackBefore.y;
+      if(own2) Object.defineProperty(document,'pointerLockElement',own2); else delete document.pointerLockElement;
+      G.phase='menu'; G.paused=false; G.lockWanted=false; S.lock=false;
+      const cm=new MouseEvent('contextmenu',{bubbles:true,cancelable:true});
+      cv.dispatchEvent(cm);
+      const contextMenuPrevented=cm.defaultPrevented;
+      return {rejectedFallback,releaseBranch,lockChange,skipFirst,skipSpike,lockMove,noLockMove,contextMenuPrevented};
+    }""")
+    check('内部: Pointer Lock拒否・解除・ロック喪失・移動スパイク・フォールバック', r == {'rejectedFallback': True, 'releaseBranch': True, 'lockChange': True, 'skipFirst': True, 'skipSpike': True, 'lockMove': True, 'noLockMove': True, 'contextMenuPrevented': True}, r)
+
+    r = p.evaluate("""() => {
+      const oldAim=G.aim; G.aim=null; __aim.test.resize(); const nullAimResize=!!BG; G.aim=oldAim;
+      C.time=0; S.lock=false; __aim.startSession(); const timeFallback=G.limit===60; __aim.test.stopLoop(); G.phase='menu';
+      G.stats=__aim.test.newStats(); C.mode='flick'; G.t=0; G.limit=100; G.spawnT=100;
+      G.targets=[{id:999,nx:(W/2+G.view.x)/W,ny:(H/2+G.view.y)/H,rn:.05,st:'on',a:1,born:0,life:.001,vx:0,vy:0,marks:[],kind:'sil'}];
+      __aim.test.update(.02); const expired=G.stats.expired===1;
+      C.mode='precision'; G.targets=[]; G.spawnT=0; __aim.test.update(.02); const precisionSpawn=G.targets.length>0;
+      C.mode='flick'; G.stats=__aim.test.newStats(); G.cool=0;
+      G.targets=[{id:1,nx:.5,ny:.5,rn:.05,st:'out',a:1},{id:2,nx:.5,ny:.5,rn:.05,st:'in',a:.1}];
+      const skippedTargets=__aim.test.fire() && G.stats.shots===1 && G.stats.misses===1;
+      C.mode='tracking'; G.stats=__aim.test.newStats(); G.cool=0; G.view.x=0; G.view.y=0;
+      const live={id:3,nx:.5,ny:.5,rn:.075,st:'on',a:1,marks:[],kind:'sil'};
+      G.targets=[live]; const trackingHit=__aim.test.fire() && G.stats.hits===1 && live.st==='on';
+      const dead={st:'on',a:.2}; __aim.test.killTarget(dead); __aim.test.killTarget(dead);
+      const killIdempotent=dead.st==='out' && dead.a===1;
+      const f=__aim.field(), old=Math.random; Math.random=()=>.5;
+      C.mode='flick'; C.move='none'; G.targets=[{st:'on',nx:(f.x0+20)/W,ny:(f.y0+20)/H,rn:.01}]; G.lastSpawn=null;
+      const activeSpawn=!!__aim.test.pickPos(.03);
+      G.targets=[]; for(let x=f.x0+10;x<f.x1;x+=30) for(let y=f.y0+10;y<f.y1;y+=30) G.targets.push({st:'on',nx:x/W,ny:y/H,rn:.075});
+      const noSpawn=__aim.test.spawnTarget({})===null;
+      Math.random=old; G.targets=[]; __aim.test.setCue('',0,true);
+      const cueHidden=$('cue').classList.contains('hidden') && $('cue').classList.contains('sm');
+      __aim.quitToMenu();
+      return {nullAimResize,timeFallback,expired,precisionSpawn,skippedTargets,trackingHit,killIdempotent,activeSpawn,noSpawn,cueHidden,quit:G.phase==='menu'};
+    }""")
+    check('内部: リサイズ・時間既定値・時間切れ・精密スポーン・射撃スキップ・標的終了', r == {'nullAimResize': True, 'timeFallback': True, 'expired': True, 'precisionSpawn': True, 'skippedTargets': True, 'trackingHit': True, 'killIdempotent': True, 'activeSpawn': True, 'noSpawn': True, 'cueHidden': True, 'quit': True}, r)
+
     close_ctx(ctx)
 
     # User-facing settings controls and persistence.
