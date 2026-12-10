@@ -108,69 +108,25 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('視点: 数値以外の入力では視点が壊れない', v['x'] == 5 and v['y'] == 6, v)
     p.evaluate('G.view.x = 0; G.view.y = 0')
 
-    # ---- 背景の継ぎ目・隙間 ----
-    views = p.evaluate(LIMIT_VIEWS_JS)
-    r = p.evaluate(SCAN_JS, views)
-    check('背景: 視点の全限界(上下左右・角・範囲外の入力)で背景の端や隙間が露出しない', r['skipped'] >= len(views) and all(g == 0 for g in r['gaps']), r)
-
-    def resized_scan(w, h):
-        p.set_viewport_size({'width': w, 'height': h}); p.wait_for_timeout(250)
-        views2 = p.evaluate(LIMIT_VIEWS_JS)
-        return p.evaluate(SCAN_JS, views2)
-    for (w, h) in [(900, 560), (1600, 500), (480, 800)]:
-        r = resized_scan(w, h)
-        check('背景: %dx%d へリサイズ後も、全限界で隙間・継ぎ目がない' % (w, h), all(g == 0 for g in r['gaps']), r)
-    p.evaluate('G.view.x = __aim.test.lookLimits().x; G.view.y = __aim.test.lookLimits().down')
-    p.set_viewport_size({'width': 700, 'height': 500}); p.wait_for_timeout(250)
-    L2 = p.evaluate('__aim.test.lookLimits()'); v = st(p)['view']
-    check('視点: 画面を小さくしても視点が新しい可動範囲に収まる', abs(v['x']) <= L2['x'] + 1e-6 and v['y'] <= L2['down'] + 1e-6 and v['y'] >= -L2['up'] - 1e-6, (v, L2))
+    # ---- 3D環境・武器レンダラー ----
+    info = p.evaluate("Aim3D.info()")
+    check('3D: WebGLレンダラーが有効で、地形・山・森林・草・岩・雲の3Dメッシュが生成される',
+          info.get('supported') and info.get('vertices', 0) > 100000 and info.get('trees', 0) >= 60 and info.get('grass', 0) >= 5000 and info.get('rocks', 0) >= 500 and info.get('clouds', 0) >= 10 and info.get('mountains', 0) >= 3, info)
+    render_check = p.evaluate("""() => {
+      const c=document.getElementById('world3d'), gl=c.getContext('webgl'); if(!gl||!Aim3D.supported)return {ok:false,reason:'WebGL unavailable'};
+      const snap=(weapon,yaw)=>{Aim3D.render({weapon,yaw,pitch:0});const d=new Uint8Array(c.width*c.height*4);gl.readPixels(0,0,c.width,c.height,gl.RGBA,gl.UNSIGNED_BYTE,d);let nonzero=0,hash=0;for(let i=0;i<d.length;i+=97){if(d[i+3])nonzero++;hash=(hash*31+d[i])|0;}return {nonzero,hash};};
+      const a=snap('handgun',0),b=snap('shotgun',0),c2=snap('sniper',0),d=snap('assault',0),e=snap('smg',0),f=snap('assault',22);
+      return {a,b,c2,d,e,f,uniqueWeapons:new Set([a.hash,b.hash,c2.hash,d.hash,e.hash]).size,turnChanged:d.hash!==f.hash};
+    }""")
+    check('3D: 武器5種類で銃モデルの描画が変わり、視点旋回で背景も変化する',
+          render_check['a']['nonzero'] > 100 and render_check['uniqueWeapons'] == 5 and render_check['turnChanged'], render_check)
+    check('3D: 3D描画後もゲーム用2Dキャンバスと標的操作が維持される',
+          p.evaluate("document.getElementById('cv').getContext('2d') !== null && typeof __aim.test.fire === 'function'"))
+    p.set_viewport_size({'width': 900, 'height': 560}); p.wait_for_timeout(250)
+    check('3D: リサイズ後にWebGLキャンバスがビューポートへ追従する',
+          p.evaluate("document.getElementById('world3d').width > 0 && document.getElementById('world3d').height > 0"))
     p.set_viewport_size({'width': 1280, 'height': 720}); p.wait_for_timeout(250)
     L = p.evaluate('__aim.test.lookLimits()')
-
-    same = p.evaluate("""() => {
-      const t = __aim.test, strip = s => JSON.stringify(s);
-      const a = strip(t.buildScene()), b2 = strip(t.buildScene());
-      const cv = document.getElementById('cv'), c = cv.getContext('2d'); G.shake = 0; G.view.x = 120; G.view.y = -50;
-      const hash = () => { t.render(); const d = c.getImageData(0, 0, cv.width, cv.height).data; let h = 0; for (let i = 0; i < d.length; i += 7) h = (h * 31 + d[i]) | 0; return h; };
-      const h1 = hash(), h2 = hash();
-      return { scene: a === b2, frame: h1 === h2 };
-    }""")
-    check('背景: 景色は固定シードで毎回同じ形状（再生成してもちらつかない）', same['scene'], same)
-    check('背景: 同じ視点なら描画結果が毎フレーム同一（ちらつきがない）', same['frame'], same)
-
-    jump = p.evaluate("""() => {
-      const t = __aim.test, L = t.lookLimits(), cv = document.getElementById('cv'), c = cv.getContext('2d'); G.shake = 0; G.targets = []; G.view.y = 0;
-      let prev = null, worst = 0;
-      for (let x = -L.x; x <= L.x; x += 10) {
-        G.view.x = x; t.render(); const d = c.getImageData(0, 0, cv.width, cv.height).data;
-        if (prev) { let s = 0, n = 0; for (let i = 0; i < d.length; i += 40) { s += Math.abs(d[i] - prev[i]) + Math.abs(d[i + 1] - prev[i + 1]) + Math.abs(d[i + 2] - prev[i + 2]); n += 3; } worst = Math.max(worst, s / n); }
-        prev = d.slice();
-      }
-      return worst;
-    }""")
-    check('背景: 視点を横へ動かしても、フレーム間で瞬間移動・色の不連続が起きない', jump < 6, jump)
-
-    # ---- 空・地面・奥行き ----
-    px = p.evaluate("""() => {
-      const t = __aim.test, cv = document.getElementById('cv'), c = cv.getContext('2d'); G.shake = 0; G.targets = []; G.view.x = 0; G.view.y = 0; t.render();
-      const at = (x, y) => Array.from(c.getImageData(x, y, 1, 1).data);
-      const rows = vy => { G.view.y = vy; t.render(); const d = c.getImageData(30, 0, 1, cv.height).data; let sky = 0; for (let y = 0; y < cv.height; y++) { const r = d[y * 4], b = d[y * 4 + 2]; if (b > r + 8) sky++; } return sky; };
-      const L = t.lookLimits(); G.view.y = 0; t.render();
-      const hz = t.getScene().hz;
-      const out = { top: at(640, 8), ground: at(640, 700), hz, up: rows(-L.up), mid: rows(0), down: rows(L.down), hy: [hz + L.up, hz, hz - L.down] };
-      G.view.y = 0; return out;
-    }""")
-    check('空と地面: 上部は青みのある空、下部は緑〜茶の地面で一目で区別できる', px['top'][2] > px['top'][0] + 12 and px['ground'][0] >= px['ground'][2], px)
-    check('空と地面: 地平線が画面内に存在する', 0 < px['hz'] < 720, px['hz'])
-    check('空と地面: 上を向くほど空が多く、下を向くほど地面が多く見える', px['up'] > px['mid'] > px['down'], (px['up'], px['mid'], px['down']))
-    check('空と地面: 地平線の画面位置が視点の上下に一致して動く', px['hy'][0] > px['hy'][1] > px['hy'][2], px['hy'])
-
-    par = p.evaluate('__aim.test.PAR')
-    check('奥行き: 層ごとの移動比が 遠景<中景<近景<地面 の順（視差）', par['cloud'] < par['far'] < par['near'] < par['mid'] < par['ground'] == 1, par)
-    scene = p.evaluate("""() => { const s = __aim.test.getScene(); return { k: s.K, sw: s.sw, trees: s.trees.length, marks: s.marks.map(m => m.t), pillars: s.pillars.length, clouds: s.clouds.length }; }""")
-    check('奥行き: 左右の向きを見分ける目印（塔・旗・鉄塔・格納庫）と柱がある', set(scene['marks']) == {'tower', 'flag', 'mast', 'hangar'} and scene['pillars'] >= 3, scene)
-    dens = p.evaluate("""() => { const s = __aim.test.getScene(); const ys = z => s.hz + s.K / z; return [ys(10) - ys(20), ys(100) - ys(110)]; }""")
-    check('奥行き: 地面の横線は奥へ行くほど間隔が詰まる（遠近法）', dens[0] > dens[1] * 5, dens)
 
     # ---- ゲーム動作（標的の到達性・命中判定・照準） ----
     res = p.evaluate("""() => {
