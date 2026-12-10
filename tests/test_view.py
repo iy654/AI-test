@@ -62,7 +62,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       C.weapon=old.weapon;G.phase=old.phase;G.view=old.view;G.targets=old.targets;
       return {scene:!!t.getScene(),size:t.getScene()?.trees?.length||0,weapons:5,targetKinds:types.length};
     }""")
-    check('Coverage: 2D背景・3種標的・5種武器・クロスヘアの描画関数を直接実行', draw_sweep.scene and draw_sweep.size>0 and draw_sweep.weapons===5 and draw_sweep.targetKinds===3, draw_sweep)
+    check('Coverage: 2D背景・3種標的・5種武器・クロスヘアの描画関数を直接実行', draw_sweep['scene'] and draw_sweep['size']>0 and draw_sweep['weapons']==5 and draw_sweep['targetKinds']==3, draw_sweep)
     weapon_check = p.evaluate("""() => {
       const expected = ['handgun','shotgun','sniper','assault','smg'];
       const select = document.getElementById('selWeapon');
