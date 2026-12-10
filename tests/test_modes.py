@@ -78,12 +78,12 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     tp = p.evaluate('G.last.trackPct')
     check('標的を追い続けると追従率が高い(>=70%)', tp >= 70, round(tp, 1))
     check('トラッキングの結果画面に追従率行がある', '追従率' in p.inner_text('#rTable'))
-    ctx.close()
+    close_ctx(ctx)
     # 追わない場合は低い
     ctx, p, errs, reqs = new_page(b, cfg={'mode': 'tracking', 'time': 6, 'diff': 'hard', 'size': 'S', 'move': 'none', 'freq': 'mid'})
     start(p); aim_at(p, 20, 700)
     check('追わない場合は追従率が低い(<20%)', wait_phase(p, 'result', 10) and p.evaluate('G.last.trackPct') < 20, p.evaluate('G.last.trackPct'))
-    ctx.close()
+    close_ctx(ctx)
 
     # ---- 反応速度 ----
     ctx, p, errs, reqs = new_page(b, cfg={'mode': 'reaction', 'time': 12, 'diff': 'normal', 'size': 'M', 'move': 'none', 'freq': 'mid'})
@@ -102,7 +102,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         check('合図後の最初の射撃で反応時間が記録され命中する', len(s['rts']) == 1 and 0.3 < s['rts'][0] < 2.0 and s['hits'] == 1, (s['rts'], s['hits']))
     wait_phase(p, 'result', 15)
     check('反応モード結果にフライング行がある', 'フライング' in p.inner_text('#rTable'))
-    ctx.close()
+    close_ctx(ctx)
 
     # ---- 精密射撃 ----
     ctx, p, errs, reqs = new_page(b, cfg={'mode': 'precision', 'time': 10, 'diff': 'normal', 'size': 'M', 'move': 'none', 'freq': 'mid'})
@@ -121,7 +121,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     wait_phase(p, 'result', 12)
     g = p.evaluate('G.last.group')
     check('グルーピング(散布)が算出され結果に表示される', g is not None and 5 < g < 60 and 'グルーピング' in p.inner_text('#rTable'), g)
-    ctx.close()
+    close_ctx(ctx)
 
     # ---- 前回比・難易度別記録 ----
     ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 6, 'diff': 'easy', 'size': 'L', 'move': 'none', 'freq': 'low'})
@@ -146,7 +146,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     p.click('#btnReset'); p.click('#btnConfirmYes'); check('確認後に記録が削除される', len(p.evaluate('__aim.loadHist()')) == 0)
     check('外部通信なし(2)', all(u.startswith(('file:', 'data:', 'blob:')) for u in reqs), [u for u in reqs if not u.startswith('file:')])
     check('エラーなし(2)', not errs, errs)
-    ctx.close()
+    close_ctx(ctx)
 
     # ---- 設定: 反動OFF・照準・感度の保持 ----
     ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 6})
@@ -155,7 +155,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     start(p); aim_at(p, 640, 360)
     shoot(p); a = st(p)['aim']
     check('反動OFFで発射後も照準位置が動かない', p.evaluate('effAim().y') == a['y'] and p.evaluate('recPx()') == 0)
-    ctx.close()
+    close_ctx(ctx)
     ctx2, p2, errs2, reqs2 = new_page(b, settings={'sensX': 2, 'sensY': 1.5, 'crossColor': '#ff5a5a', 'recoil': False})
     check('設定が再読込後も保持される(感度/照準色/反動)', p2.evaluate('S.sensX') == 2 and p2.evaluate('S.crossColor') == '#ff5a5a' and p2.evaluate('S.recoil') == False and p2.evaluate('S.sensY') == 1.5)
     check('設定保存後にブラウザ再読込しても実行時エラーなし', not errs2, errs2)
@@ -172,11 +172,11 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     p.click('#btnResume'); p.wait_for_timeout(200)
     check('再開できる', not st(p)['paused'] and st(p)['phase'] in ('countdown', 'running'))
     check('ロック経路でエラーなし', not errs, errs)
-    ctx.close()
+    close_ctx(ctx)
 
     # ---- 狭い画面(スマホ幅)でメニューが崩れない ----
     ctx, p, errs, reqs = new_page(b, vp=(390, 740))
     bb = p.evaluate("(()=>{const c=document.querySelector('#menu .card').getBoundingClientRect();return [c.left,c.right,innerWidth]})()")
     check('スマホ幅でメニューが画面内に収まる', bb[0] >= 0 and bb[1] <= bb[2] + 1, bb)
     check('スマホ幅で訓練開始ボタンが見える', p.is_visible('#btnStart'))
-    ctx.close()
+    close_ctx(ctx)
