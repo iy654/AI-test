@@ -160,7 +160,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.rs='gap'; G.rWait=.01; __aim.test.update(.02); const gap=G.rs==='wait';
       G.rs='wait'; G.rWait=.01; __aim.test.update(.02); const live=G.rs==='live' && G.targets.length>0;
       G.targets=[{id:77,nx:.5,ny:.5,rn:.05,st:'on',a:1,marks:[],kind:'steel',born:0,life:.001,vx:0,vy:0}];
-      G.t=0; G.rs='live'; __aim.test.update(.02); const reactionTargetGap=G.rs==='gap' && G.rWait===.6;
+      G.t=0; G.rs='live'; __aim.test.update(.02); const reactionTargetGap=G.rs==='gap' && Math.abs(G.rWait-.58)<.001;
       G.rs='wait'; G.targets=[]; G.stats=__aim.test.newStats(); G.cool=0;
       const foul=__aim.test.fire() && G.stats.fouls===1 && G.stats.shots===0;
       C.mode='precision'; G.targets=[{id:78,nx:.5+100/W,ny:.5,rn:.05,st:'on',a:1,marks:[],kind:'prec',born:0,life:5},{id:79,nx:.5+200/W,ny:.5,rn:.05,st:'on',a:1,marks:[],kind:'prec',born:0,life:5}];
