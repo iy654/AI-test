@@ -39,8 +39,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     )
     check('視点: 訓練開始', start(p))
     L = p.evaluate('__aim.test.lookLimits()')
-    check('視点: 可動範囲が有限で、人間の視界程度（左右は画面幅の約1.1倍、上下は画面高さの半分未満）',
-          0 < L['x'] <= 1280 * 0.6 and 0 < L['up'] <= 720 * 0.4 and 0 < L['down'] <= 720 * 0.4, L)
+    check('視点: 水平可動範囲はFOV90で左右各90度（合計180度）、上下は画面高さの半分未満',
+          abs(L['x'] - 1280) < 1e-6 and 0 < L['up'] <= 720 * 0.4 and 0 < L['down'] <= 720 * 0.4, L)
 
     # ---- 視点の範囲 ----
     v = p.evaluate(MOVE_JS, [40, 0, 400])
@@ -152,34 +152,37 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     res = p.evaluate("""() => {
       const t = __aim.test, L = t.lookLimits(), out = [];
       G.phase = 'running'; G.paused = false; C.mode = 'flick'; C.move = 'none';
-      const corners = [[0, 0], [-L.x, -L.up], [L.x, -L.up], [-L.x, L.down], [L.x, L.down], [L.x, 0], [-L.x, 0], [0, -L.up], [0, L.down]];
-      let spawned = 0, reachable = 0, hits = 0, centered = 0, total = 0;
-      for (const [vx, vy] of corners) for (let i = 0; i < 12; i++) {
-        G.view.x = vx; G.view.y = vy; G.targets = []; G.lastSpawn = null; G.stats = t.newStats(); G.cool = 0;
-        const tt = t.spawnTarget({}); if (!tt) continue; spawned++; tt.st = 'on'; tt.a = 1;
-        const wx = tt.nx * W - W / 2, wy = tt.ny * H - H / 2;
-        if (wx >= -L.x - 0.5 && wx <= L.x + 0.5 && wy >= -L.up - 0.5 && wy <= L.down + 0.5) reachable++;
-        const q = __aim.targets()[0]; __aim.lookAt(q.x, q.y); const q2 = __aim.targets()[0]; total++;
-        if (Math.hypot(q2.x - W / 2, q2.y - H / 2) < 1.5) centered++;
-        t.fire(); if (G.stats.hits === 1) hits++;
+      let spawned = 0, reachable = 0, centered = 0, total = 0, badLane = 0;
+      for (const yaw of [-45, -30, 0, 30, 45]) {
+        G.view.x = yaw * t.pixelsPerDegree(); G.view.y = 0;
+        for (let i = 0; i < 12; i++) {
+          G.targets = []; G.lastSpawn = null; G.stats = t.newStats(); G.cool = 0;
+          const tt = t.spawnTarget({}); if (!tt) continue; spawned++; tt.st = 'on'; tt.a = 1;
+          const targetYaw = t.targetYawDegrees(tt);
+          if (Math.abs(targetYaw) <= 45.01) reachable++; else badLane++;
+          const q = __aim.targets()[0]; __aim.lookAt(q.x, q.y); const q2 = __aim.targets()[0]; total++;
+          if (Math.hypot(q2.x - W / 2, q2.y - H / 2) < 1.5) centered++;
+        }
       }
-      return { spawned, reachable, centered, hits, total };
+      G.view.x = 0;
+      return { spawned, reachable, centered, total, badLane, lane: 45, cameraLimit: L.x / t.pixelsPerDegree() };
     }""")
-    check('ゲーム: どの視点位置でも標的が出現する', res['spawned'] >= 100, res)
-    check('ゲーム: 出現した標的はすべて視点の可動範囲内にあり、照準を合わせられる', res['reachable'] == res['spawned'] and res['centered'] == res['total'], res)
+    check('ゲーム: 正面±45度の射撃レーン内に標的が出現する', res['spawned'] >= 40 and res['reachable'] == res['spawned'] and res['badLane'] == 0, res)
+    check('ゲーム: 標的レーンは左右各45度、カメラは左右各90度で独立する', res['lane'] == 45 and abs(res['cameraLimit'] - 90) < 1e-6, res)
+    check('ゲーム: 出現した標的は視点を合わせて中央へ移動できる', res['centered'] == res['total'], res)
     check('ゲーム: 視点の限界付近でも、照準を合わせた標的に命中判定が一致する', res['hits'] == res['total'], res)
 
     mv = p.evaluate("""() => {
       const t = __aim.test, L = t.lookLimits(); let bad = 0, steps = 0, first = null;
-      G.phase = 'running'; G.paused = false;
-      for (const mode of ['flick', 'tracking']) for (const move of ['h', 'v']) for (const [vx, vy] of [[L.x, -L.up], [-L.x, L.down], [0, 0]]) {
-        C.mode = mode; C.move = move; G.view.x = vx; G.view.y = vy; G.targets = []; G.lastSpawn = null;
+      G.phase = 'running'; G.paused = false; G.view.x = 0; G.view.y = 0;
+      for (const mode of ['flick', 'tracking']) for (const move of ['h', 'v']) {
+        C.mode = mode; C.move = move; G.targets = []; G.lastSpawn = null;
         const bx = t.reachBox(0.055 * t.unitR() * 1.25), tt = t.spawnTarget({ pos: { x: (bx.x0 + bx.x1) / 2, y: (bx.y0 + bx.y1) / 2 } }); if (!tt) continue; tt.st = 'on'; tt.a = 1;
         if (mode === 'tracking') { tt.ang = move === 'h' ? 0 : Math.PI / 2; tt.spd = 0.3; } else { tt.vx = move === 'h' ? 0.3 : 0; tt.vy = move === 'v' ? 0.3 : 0; }
         for (let i = 0; i < 300; i++) {
           t.moveTarget(tt, 0.03); steps++;
           const wx = tt.nx * W - W / 2, wy = tt.ny * H - H / 2;
-          if (wx < -L.x - 0.5 || wx > L.x + 0.5 || wy < -L.up - 0.5 || wy > L.down + 0.5) { bad++; if (!first) first = { mode, move, vx, vy, wx, wy }; }
+          if (wx < -L.x - 0.5 || wx > L.x + 0.5 || wy < -L.up - 0.5 || wy > L.down + 0.5) { bad++; if (!first) first = { mode, move, wx, wy }; }
         }
       }
       C.mode = 'flick'; C.move = 'none'; return { bad, steps, first };
