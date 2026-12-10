@@ -42,7 +42,16 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('トラッキング開始時に標的が出現', first is not None)
     if first:
         aim_at(p, first['x'], first['y'])
-        p.wait_for_timeout(80)
+        aligned = [q for q in tg(p) if q['id'] == first['id']]
+        if aligned:
+            q = aligned[0]
+            dist = math.hypot(q['x'] - 640, q['y'] - 360)
+            check('トラッキング照準を標的中心へ合わせられる', dist <= 2, (dist, q, st(p)['view']))
+        else:
+            check('トラッキング照準を標的中心へ合わせられる', False, '標的が消失')
+        p.wait_for_timeout(100)
+        warm = st(p)['stats']
+        check('トラッキング追従計測が開始される', warm['trackTotal'] > 0 and warm['trackT'] > 0, (warm['trackT'], warm['trackTotal'], st(p)['view'], tg(p)[:1]))
     t0 = time.time(); maxj = 0
     while st(p)['phase'] == 'running' and time.time() - t0 < 12:
         ts = [t for t in tg(p) if t['st'] != 'out']
