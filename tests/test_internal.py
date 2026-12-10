@@ -157,12 +157,12 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const reactionWait=G.rs==='wait' && G.rWait>0;
       C.mode='flick'; G.targets=[]; __aim.test.beginRun(); const flickBegin=G.spawnT===0;
       C.mode='reaction'; G.phase='running'; G.paused=false; G.t=0; G.limit=999; G.targets=[];
-      G.rs='gap'; G.rWait=.01; __aim.test.update(.02); const gap=G.rs==='wait';
-      G.rs='wait'; G.rWait=.01; __aim.test.update(.02); const live=G.rs==='live' && G.targets.length>0;
+      G.rs='gap'; G.rWait=.01; __aim.test.update(.02); const gap=G.rs==='wait'; const gapState={phase:G.phase,paused:G.paused,rs:G.rs,rWait:G.rWait,mode:C.mode,targets:G.targets.length};
+      G.rs='wait'; G.rWait=.01; G.targets=[]; __aim.test.update(.02); const live=G.rs==='live' && G.targets.length>0; const liveState={phase:G.phase,paused:G.paused,rs:G.rs,rWait:G.rWait,mode:C.mode,targets:G.targets.length};
       G.targets=[{id:77,nx:.5,ny:.5,rn:.05,st:'on',a:1,marks:[],kind:'steel',born:0,life:.001,vx:0,vy:0}];
       G.t=0; G.rs='live'; __aim.test.update(.02); const reactionTargetGap=G.rs==='gap' && Math.abs(G.rWait-.58)<.001;
-      G.rs='wait'; G.targets=[]; G.stats=__aim.test.newStats(); G.cool=0;
-      const foul=__aim.test.fire() && G.stats.fouls===1 && G.stats.shots===0;
+      G.rs='wait'; G.targets=[]; G.stats=__aim.test.newStats(); G.cool=0; G.phase='running'; G.paused=false; C.mode='reaction';
+      const foul=__aim.test.fire() && G.stats.fouls===1 && G.stats.shots===0; const foulState={phase:G.phase,paused:G.paused,rs:G.rs,mode:C.mode,cool:G.cool,fouls:G.stats.fouls,shots:G.stats.shots};
       C.mode='precision'; G.targets=[{id:78,nx:.5+100/W,ny:.5,rn:.05,st:'on',a:1,marks:[],kind:'prec',born:0,life:5},{id:79,nx:.5+200/W,ny:.5,rn:.05,st:'on',a:1,marks:[],kind:'prec',born:0,life:5}];
       G.stats=__aim.test.newStats(); G.cool=0; G.view.x=0; G.view.y=0; __aim.test.fire();
       const precisionBest=G.stats.impacts.length===1 && G.stats.impacts[0].dx<0;
@@ -173,7 +173,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const animation=G.targets.length===1 && G.targets[0].st==='on';
       G.targets=[];
       __aim.pauseGame(); __aim.resumeGame();
-      return {trackingSpawn,reactionWait,flickBegin,gap,live,reactionTargetGap,foul,precisionBest,blocked,paused,animation};
+      return {trackingSpawn,reactionWait,flickBegin,gap,live,reactionTargetGap,foul,precisionBest,blocked,paused,animation,debug:{gapState,liveState,foulState}};
     }""")
     check('内部: モード開始・反応待機/合図・射撃拒否・標的アニメーション', r == {'trackingSpawn': True, 'reactionWait': True, 'flickBegin': True, 'gap': True, 'live': True, 'reactionTargetGap': True, 'foul': True, 'precisionBest': True, 'blocked': True, 'paused': True, 'animation': True}, r)
     r = p.evaluate("""() => {
