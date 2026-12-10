@@ -8,7 +8,7 @@ const F="precision mediump float;varying vec3 N;varying vec3 C;varying float F;u
 function sh(t,s){let x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x));return x;}
 let pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,V));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,F));gl.linkProgram(pr);gl.useProgram(pr);
 const L={p:gl.getAttribLocation(pr,'p'),n:gl.getAttribLocation(pr,'n'),c:gl.getAttribLocation(pr,'c'),m:gl.getUniformLocation(pr,'mvp'),fog:gl.getUniformLocation(pr,'fog')};
-let a=[],meta={trees:0,grass:0,rocks:0,clouds:0,mountains:0,weaponParts:0};
+let a=[],meta={trees:0,broadleaf:0,grass:0,rocks:0,clouds:0,mountains:0,weaponParts:0};
 const P=(x,y,z)=>[x,y,z], sub=(a,b)=>a.map((v,i)=>v-b[i]),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>{let l=Math.hypot(...a)||1;return a.map(x=>x/l)};
 function tri(A,B,C,col){let N=norm(cross(sub(B,A),sub(C,A)));for(let q of [A,B,C])a.push(...q,...N,...col);}
 function quad(A,B,C,D,col){tri(A,B,C,col);tri(A,C,D,col);}
@@ -18,9 +18,10 @@ function ball(x,y,z,r,c){for(let j=0;j<5;j++)for(let i=0;i<8;i++){let pt=(v,t)=>
 function cyl(x,y,z,r,h,c){for(let i=0;i<10;i++){let t=i*Math.PI/5,u=(i+1)*Math.PI/5;quad(P(x+Math.cos(t)*r,y-h/2,z+Math.sin(t)*r),P(x+Math.cos(u)*r,y-h/2,z+Math.sin(u)*r),P(x+Math.cos(u)*r,y+h/2,z+Math.sin(u)*r),P(x+Math.cos(t)*r,y+h/2,z+Math.sin(t)*r),c);}}
 function cylZ(x,y,z,r,len,c){for(let i=0;i<12;i++){let t=i*Math.PI/6,u=(i+1)*Math.PI/6;quad(P(x+Math.cos(t)*r,y+Math.sin(t)*r,z),P(x+Math.cos(u)*r,y+Math.sin(u)*r,z),P(x+Math.cos(u)*r,y+Math.sin(u)*r,z-len),P(x+Math.cos(t)*r,y+Math.sin(t)*r,z-len),c);}}
 function build(){
- for(let iz=0;iz<100;iz++)for(let ix=0;ix<80;ix++){let x=(ix-40)*3,z=-iz*2.8,h=(x,z)=>-.12+.1*Math.sin(x*.12+z*.04)+.05*Math.cos(x*.24-z*.07),c=[.20,.25,.13];quad(P(x,h(x,z),z),P(x+3,h(x+3,z),z),P(x+3,h(x+3,z-2.8),z-2.8),P(x,h(x,z-2.8),z-2.8),c);}
+ for(let iz=0;iz<100;iz++)for(let ix=0;ix<80;ix++){let x=(ix-40)*3,z=-iz*2.8,h=(x,z)=>-.12+.1*Math.sin(x*.12+z*.04)+.05*Math.cos(x*.24-z*.07),path=Math.abs(x+1.2*Math.sin(iz*.07)),c=path<Math.max(.6,5*(1-iz/125))?[.34,.29,.20]:[.18+((ix*13+iz*7)%9)*.004,.23+((ix*7+iz*11)%8)*.004,.12+((ix*5+iz*3)%6)*.003];quad(P(x,h(x,z),z),P(x+3,h(x+3,z),z),P(x+3,h(x+3,z-2.8),z-2.8),P(x,h(x,z-2.8),z-2.8),c);}
  for(let k=0;k<3;k++){let z=-75-k*34,old=P(-170,k*.35,z);for(let i=1;i<=75;i++){let x=-170+i*4.5,y=k*.35+Math.sin(i*.2+k)*3+Math.sin(i*.08+k)*5,n=P(x,y,z);tri(P(old[0],-1,z),old,n,[.29+k*.04,.36+k*.04,.30+k*.04]);old=n;}meta.mountains++;}
  for(let i=0;i<74;i++){let x=(i%2?1:-1)*(9+Math.random()*60),z=-8-Math.random()*90,h=4+Math.random()*9,r=.9+Math.random()*1.3;cyl(x,h*.32,z,.17,h*.64,[.25,.18,.11]);for(let j=0;j<3;j++)cone(x+(Math.random()-.5)*.3,h*.4+j*h*.17,z,r*(1-j*.23),h*.58,[.10+Math.random()*.05,.21+Math.random()*.08,.12+Math.random()*.04]);meta.trees++;}
+ for(let i=0;i<30;i++){let x=(i%2?1:-1)*(12+Math.random()*52),z=-12-Math.random()*78,h=3.8+Math.random()*4.8;cyl(x,h*.34,z,.22,h*.68,[.28,.20,.12]);let y=h*.78;ball(x,y,z,1.65,[.25+Math.random()*.06,.32+Math.random()*.08,.17]);ball(x-.9,y-.2,z+.2,1.15,[.19,.29,.15]);ball(x+.85,y-.1,z-.2,1.2,[.28,.35,.18]);meta.broadleaf++;meta.trees++;}
  for(let i=0;i<5200;i++){let x=(Math.random()-.5)*116,z=-2-Math.random()*110,y=-.1+Math.sin(x*.12+z*.04)*.1,h=.12+Math.random()*.4;tri(P(x,y,z),P(x-.07,y,z-.02),P(x+(Math.random()-.5)*.15,y+h,z),[.23,.31,.14]);meta.grass++;}
  for(let i=0;i<620;i++){let x=(Math.random()-.5)*108,z=-2-Math.random()*120;ball(x,-.02,z,.04+Math.random()*.13,[.34,.30,.23]);meta.rocks++;}
  for(let i=0;i<13;i++){let x=(Math.random()-.5)*130,y=18+Math.random()*13,z=-55-Math.random()*100;for(let j=0;j<4;j++)ball(x+(j-1.5)*2.4,y,z,2.6,[.80,.86,.9]);meta.clouds++;}
