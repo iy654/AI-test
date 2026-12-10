@@ -580,3 +580,49 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('内部: 不正な保存モードは起動時にフリックへ戻る', p.evaluate("C.mode==='flick'"), p.evaluate("C.mode"))
     check('内部: 不正な設定からの起動で実行時エラーなし', not errs, errs)
     close_ctx(ctx)
+
+    # Additional lifecycle and UI event paths that are otherwise difficult to hit manually.
+    ctx, p, errs, reqs = new_page(b, settings={'lock': False, 'volume': 0})
+    r = p.evaluate("""() => {
+      const out={};
+      // Countdown tick with an intermediate number, followed by a non-expiring running update.
+      G.phase='countdown'; G.paused=false; G.cd=2.2; G.lastCount=4;
+      __aim.test.update(.1); out.countdownTick=G.lastCount===3 && $('cue').textContent==='3';
+      G.phase='running'; G.paused=false; G.t=0; G.limit=100; G.cool=0; G.queued=false;
+      C.mode='flick'; C.diff='normal'; C.move='none'; G.targets=[]; G.spawnT=10;
+      __aim.test.update(.01); out.flickNoSpawn=G.targets.length===0 && G.spawnT>0;
+      // Target expiration and reaction wait when another live target prevents transition.
+      G.targets=[{id:501,nx:.5,ny:.5,rn:.04,st:'on',a:1,marks:[],kind:'steel',born:0,life:999,vx:0,vy:0}];
+      C.mode='reaction'; G.rs='gap'; G.rWait=.5;
+      __aim.test.update(.01); out.reactionWaitBlocked=G.rs==='gap' && G.rWait===.5;
+      // Precision waits for existing targets, then spawns when clear.
+      C.mode='precision'; G.targets=[{id:502,nx:.5,ny:.5,rn:.04,st:'on',a:1,marks:[],kind:'prec',born:0,life:999,vx:0,vy:0}];
+      G.spawnT=0; __aim.test.update(.01); out.precisionBlocked=G.targets.length===1;
+      G.targets=[]; G.spawnT=0; __aim.test.update(.01); out.precisionSpawn=G.targets.length===1 && G.spawnT===.25;
+      // End timer path is exercised with a minimal state.
+      G.targets=[]; G.phase='running'; G.paused=false; G.t=99.99; G.limit=100; C.mode='flick'; G.spawnT=10;
+      __aim.test.update(.02); out.timerEnd=G.phase==='result';
+      // All remaining menu and settings controls.
+      $('btnSettings').click(); out.settingsOpen=!$('settings').classList.contains('hidden');
+      $('btnSettingsClose').click(); out.settingsClose=$('settings').classList.contains('hidden');
+      $('btnReset').click(); $('btnConfirmNo').click(); out.resetCancel=$('confirm').classList.contains('hidden');
+      $('btnCsv').click(); out.csv=!!document.querySelector('a[download="aim-records.csv"]')===false;
+      const fireEvent=(id,type='click')=>$(id).dispatchEvent(new Event(type,{bubbles:true}));
+      $('sSensY').value='1.5'; fireEvent('sSensY','input'); out.sensY=S.sensY===1.5;
+      $('sRecoilAmt').value='1.4'; fireEvent('sRecoilAmt','input'); out.recoilAmt=S.recoilAmt===1.4;
+      $('sVol').value='.3'; fireEvent('sVol','input'); out.volume=S.volume===.3;
+      $('sCrossSize').value='14'; fireEvent('sCrossSize','input'); out.crossSize=S.crossSize===14;
+      $('sLock').checked=false; fireEvent('sLock','change'); out.lock=S.lock===false;
+      $('sRecoil').checked=false; fireEvent('sRecoil','change'); out.recoil=S.recoil===false;
+      $('sShake').checked=false; fireEvent('sShake','change'); out.shake=S.shake===false;
+      $('sFlash').checked=false; fireEvent('sFlash','change'); out.flash=S.flash===false;
+      $('selDiff').value='easy'; fireEvent('selDiff','change'); out.diff=C.diff==='easy' && C.size==='L';
+      $('selSize').value='S'; fireEvent('selSize','change'); out.size=C.size==='S';
+      $('selMove').value='v'; fireEvent('selMove','change'); out.move=C.move==='v';
+      $('selFreq').value='high'; fireEvent('selFreq','change'); out.freq=C.freq==='high';
+      $('btnSettings').click(); $('btnSettingsClose').click();
+      return out;
+    }""")
+    check('内部: 更新ループの残余分岐とメニュー・設定UIの全イベント', Object.values(r).every(Boolean), r)
+    check('内部: 追加UIイベントでブラウザ実行時エラーなし', not errs, errs)
+    close_ctx(ctx)
