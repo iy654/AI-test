@@ -44,20 +44,24 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const floored = __aim.test.vol() === 0;
       __aim.test.tone(440, .05, 'sine', .1);
       __aim.test.noise(.03, .1, 300);
+      AC = {
+        state:'suspended', currentTime:0, sampleRate:8000, destination:{},
+        resume(){ this.state='running'; return Promise.resolve(); },
+        createOscillator(){ return {type:'',frequency:{value:0},connect(node){return node;},start(){},stop(){}}; },
+        createGain(){ return {gain:{value:0,setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(node){return node;}}; },
+        createBuffer(ch,n){ return {getChannelData(){return new Float32Array(n);}}; },
+        createBufferSource(){ return {buffer:null,connect(node){return node;},start(){}}; },
+        createBiquadFilter(){ return {type:'',frequency:{value:0},connect(node){return node;}}; }
+      };
       S.volume = .5;
       __aim.test.audioInit();
       __aim.test.tone(440, .05, 'sine', .1);
       __aim.test.noise(.03, .1, 300);
-      return {caught, muted, capped, floored, created: !!AC};
+      const resumed = AC.state === 'running';
+      AC.state = 'suspended'; __aim.test.audioInit();
+      return {caught, muted, capped, floored, created: !!AC, resumed: resumed && AC.state === 'running'};
     }""")
-    check('内部: WebAudio生成失敗・ミュート・音量上下限・音声生成を処理', r == {'caught': True, 'muted': True, 'capped': True, 'floored': True, 'created': True}, r)
-    r = p.evaluate("""async () => {
-      if (!AC) return false;
-      try { await AC.suspend(); __aim.test.audioInit(); await AC.resume(); return AC.state === 'running'; }
-      catch (e) { return false; }
-    }""")
-    check('内部: suspend状態のAudioContextを再開できる', r, r)
-
+    check('内部: WebAudio生成失敗・ミュート・音量上下限・音声生成を処理', r == {'caught': True, 'muted': True, 'capped': True, 'floored': True, 'created': True, 'resumed': True}, r)
     # Fallbacks and deterministic spawn-selection rejection branches.
     r = p.evaluate("""() => {
       const old = Math.random; Math.random = () => .5;
