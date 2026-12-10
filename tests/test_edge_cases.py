@@ -22,7 +22,7 @@ def run(b, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, 
 
     p.evaluate('G.view.x = 0; G.view.y = 0; __aim.lookAt(1000000, 1000000)')
     s = st(p)
-    check('追加: 視点移動に安全上限があり極端な入力でも数値が破綻しない', abs(s['view']['x']) <= 1280 * 1000 and abs(s['view']['y']) <= 720 * 1000, s['view'])
+    check('追加: 視点移動は人間の視界程度の可動範囲に制限され、極端な入力でも数値が破綻しない', abs(s['view']['x']) <= 1280 * 0.55 + 1e-6 and -720 * 0.35 - 1e-6 <= s['view']['y'] <= 720 * 0.30 + 1e-6, s['view'])
     check('追加: 大きく視点を動かしても背景描画用キャンバスが維持される', p.evaluate('BG && BG.width > 0 && BG.height > 0'))
 
     # Align a live target with the fixed center crosshair, then click away from it.

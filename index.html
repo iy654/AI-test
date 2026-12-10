@@ -210,44 +210,90 @@ const cv = $('cv'), ctx = cv.getContext('2d');
 let W = 800, H = 600, DPR = 1, BG = null;
 function field() { return { x0: W * 0.08, x1: W * 0.92, y0: H * 0.19, y1: H * 0.58 }; }  // 照準中央より少し下まで動けるようにし、トラッキングを成立させる
 function unitR() { return H * 0.62 * Math.pow(90 / clamp(S.fov, 60, 120), 0.9); } // FOVで標的の見かけの大きさが変わる
+/* ============ 視点の可動範囲（人間が首・眼球を動かして見回す範囲を参考に、画面サイズ比で定義） ============ */
+// 左右は±0.55W（FOV90°で約±50°）、上方向は0.35H、下方向は0.30H。端の手前20%で自然に減速する
+const LOOK = { x: 0.55, up: 0.35, down: 0.30, soft: 0.2 };
+function lookLimits() { return { x: W * LOOK.x, up: H * LOOK.up, down: H * LOOK.down }; }
+
+/* ============ 背景：世界座標のベクター描画（画像のタイル繰り返しを使わないので継ぎ目が生じない） ============ */
+// 層ごとの横方向の移動比（1=地面・標的と同じ）。遠い層ほど小さく動き、視差で奥行きを出す。縦方向は全層1で水平線を一致させる
+const PAR = { cloud: 0.15, far: 0.55, near: 0.72, mid: 0.86, ground: 1 };
+let SC = null; // 背景シーンの形状データ（解像度ごとに1回だけ生成。乱数は固定シードなので毎回同じ絵になる）
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function buildScene() {
+  const rnd = mulberry32(20261210), L = lookLimits(), hz = H * 0.60; // hz: 水平線（地面と空の境界）
+  const span = k => [-L.x * k - 90, W + L.x * k + 90];               // 視点を端まで動かしても露出しないよう、その層が見え得る範囲＋余白を生成する
+  const ridge = (k, amp, step, f1, f2) => { const [a, b] = span(k), p1 = rnd() * 6, p2 = rnd() * 6, pts = []; for (let x = a; x <= b + step; x += step) pts.push([x, -amp * (0.55 + 0.3 * Math.sin(x * f1 + p1) + 0.15 * Math.sin(x * f2 + p2) + 0.04 * (rnd() - 0.5))]); return pts; };
+  const sc = { hz, K: (H * 0.93 - hz) * 8, sw: 0.8 * W / H };      // K: 地面の遠近の強さ（射撃ラインが奥行き z=8）、sw: レーン線の開き
+  sc.x = {}; Object.keys(PAR).forEach(n => { sc.x[n] = span(PAR[n]); });
+  sc.clouds = []; { const [a, b] = sc.x.cloud; for (let x = a; x < b; x += 160 + rnd() * 200) sc.clouds.push({ x, y: -L.up * 0.9 + rnd() * (hz - H * 0.14 + L.up * 0.9), w: 70 + rnd() * 120, h: 10 + rnd() * 16 }); }
+  sc.far = ridge(PAR.far, H * 0.13, 16, 0.0042, 0.013);
+  sc.near = ridge(PAR.near, H * 0.075, 12, 0.007, 0.021);
+  sc.trees = []; { const [a, b] = sc.x.mid; for (let x = a; x < b; x += 7 + rnd() * 6) sc.trees.push([x, H * (0.016 + rnd() * 0.03), 4 + rnd() * 5]); }
+  sc.marks = [{ t: 'tower', x: -0.30 * W }, { t: 'flag', x: 0.30 * W }, { t: 'mast', x: 0.96 * W }, { t: 'hangar', x: 1.30 * W }]; // 左右の向きを見分ける目印
+  { const [a, b] = sc.x.ground, q1 = rnd() * 6, q2 = rnd() * 6; sc.berm = []; for (let x = a; x <= b + 20; x += 20) sc.berm.push([x, -(H * 0.045 + H * 0.018 * Math.sin(x * 0.0025 + q1) + H * 0.008 * Math.sin(x * 0.009 + q2))]);
+    sc.bermDots = []; for (let i = 0; i < Math.ceil((b - a) / 5); i++) sc.bermDots.push([a + rnd() * (b - a), -rnd() * H * 0.075, 1 + rnd() * 3, 1 + rnd() * 2, rnd() < 0.5]);
+    sc.pillars = []; const cols = ['#c9b458', '#d7d9cf', '#b5482f', '#d7d9cf', '#c9b458']; for (let i = -4; i <= 4; i++) { const x = W * 0.25 + i * W * 0.5; if (x > a && x < b) sc.pillars.push({ x, col: cols[Math.abs(i) % cols.length] }); }
+    sc.hangers = []; for (let x = Math.floor(a / (W * 0.12)) * W * 0.12; x < b; x += W * 0.12) sc.hangers.push(x); }
+  const tile = document.createElement('canvas'); tile.width = tile.height = 160; const tg = tile.getContext('2d'); // 地面の粒子（端が周期的につながる縁取り描画で、繰り返しの継ぎ目が出ない）
+  for (let i = 0; i < 420; i++) { const x = rnd() * 160, y = rnd() * 160, s = 1 + rnd() * 1.5; tg.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.10)'; for (const ox of [-160, 0, 160]) for (const oy of [-160, 0, 160]) tg.fillRect(x + ox, y + oy, s, s); }
+  try { sc.grain = ctx.createPattern(tile, 'repeat'); } catch (e) { sc.grain = null; }
+  return sc;
+}
 function buildBG() {
+  // BGは画面固定の周辺減光だけを持つ。景色そのものは drawScene() が毎フレーム世界座標で描くため、画像の端や繰り返しは存在しない
   BG = document.createElement('canvas'); BG.width = Math.ceil(W * DPR); BG.height = Math.ceil(H * DPR);
   const g = BG.getContext('2d'); g.scale(DPR, DPR);
-  const hz = H * 0.60; // 水平線（奥の壁の下端）
-  // 天井
-  let gr = g.createLinearGradient(0, 0, 0, H * 0.16); gr.addColorStop(0, '#0c0d0a'); gr.addColorStop(1, '#1d2019'); g.fillStyle = gr; g.fillRect(0, 0, W, H * 0.16);
-  // 奥のコンクリート壁
-  gr = g.createLinearGradient(0, H * 0.14, 0, hz); gr.addColorStop(0, '#41443b'); gr.addColorStop(1, '#5a5d52'); g.fillStyle = gr; g.fillRect(0, H * 0.14, W, hz - H * 0.14);
-  // コンクリートの汚れ・パネル目地
-  g.strokeStyle = 'rgba(20,22,16,.35)'; g.lineWidth = 1;
-  for (let x = 0; x <= W; x += W / 8) { g.beginPath(); g.moveTo(x, H * 0.14); g.lineTo(x, hz); g.stroke(); }
-  g.beginPath(); g.moveTo(0, H * 0.37); g.lineTo(W, H * 0.37); g.stroke();
-  for (let i = 0; i < 700; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,.035)' : 'rgba(0,0,0,.06)'; const s = rand(1, 3); g.fillRect(rand(0, W), rand(H * 0.14, hz), s, s); }
-  for (let i = 0; i < 6; i++) { const x = rand(0, W), gr2 = g.createLinearGradient(x, H * 0.14, x, hz); gr2.addColorStop(0, 'rgba(0,0,0,.18)'); gr2.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr2; g.fillRect(x, H * 0.14, rand(6, 22), hz - H * 0.14); }
-  // 土嚢式バックストップ（下部の土手）
-  gr = g.createLinearGradient(0, hz - H * 0.07, 0, hz); gr.addColorStop(0, '#5b4a35'); gr.addColorStop(1, '#3d3223'); g.fillStyle = gr;
-  g.beginPath(); g.moveTo(0, hz); g.lineTo(0, hz - H * 0.04); g.quadraticCurveTo(W * 0.5, hz - H * 0.09, W, hz - H * 0.04); g.lineTo(W, hz); g.fill();
-  for (let i = 0; i < 400; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(0,0,0,.12)' : 'rgba(255,230,180,.05)'; g.fillRect(rand(0, W), rand(hz - H * 0.08, hz), rand(1, 3), rand(1, 2)); }
-  // 床（遠近感のあるコンクリート）
-  gr = g.createLinearGradient(0, hz, 0, H); gr.addColorStop(0, '#34362e'); gr.addColorStop(1, '#1b1c17'); g.fillStyle = gr; g.fillRect(0, hz, W, H - hz);
-  g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1;
-  for (let i = -8; i <= 8; i++) { g.beginPath(); g.moveTo(W / 2 + i * W * 0.035, hz); g.lineTo(W / 2 + i * W * 0.32, H); g.stroke(); } // 奥へ収束するレーン線
-  for (let k = 1; k <= 7; k++) { const y = hz + (H - hz) * Math.pow(k / 7, 1.9); g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
-  for (let i = 0; i < 500; i++) { g.fillStyle = 'rgba(255,255,255,.025)'; const y = rand(hz, H); g.fillRect(rand(0, W), y, rand(2, 14) * (y - hz) / (H - hz) + 1, 1); } // 床面の摩耗
-  // 射撃ライン（手前の黄色線）
-  g.fillStyle = 'rgba(190,170,70,.55)'; g.fillRect(0, H * 0.93, W, 3);
-  // 標的レール（上部の金属フレーム）と吊り金具
-  gr = g.createLinearGradient(0, H * 0.115, 0, H * 0.15); gr.addColorStop(0, '#6f7378'); gr.addColorStop(0.5, '#a0a4a8'); gr.addColorStop(1, '#4b4e52'); g.fillStyle = gr; g.fillRect(0, H * 0.115, W, H * 0.032);
-  g.fillStyle = '#2b2d2f'; for (let x = W * 0.06; x < W; x += W * 0.12) g.fillRect(x, H * 0.147, 6, H * 0.02);
-  // 天井灯と、壁面への光だまり
-  for (let i = 0; i < 4; i++) {
-    const x = W * (0.14 + i * 0.24);
-    g.fillStyle = '#dfe4d0'; g.fillRect(x - W * 0.05, H * 0.045, W * 0.1, 5);
-    const lg = g.createRadialGradient(x, H * 0.3, 10, x, H * 0.3, W * 0.2); lg.addColorStop(0, 'rgba(255,250,225,.12)'); lg.addColorStop(1, 'rgba(255,250,225,0)'); g.fillStyle = lg; g.fillRect(x - W * 0.2, H * 0.1, W * 0.4, H * 0.5);
-  }
-  // 左右の側壁と周辺減光（ビネットは控えめ）
-  const sg = g.createLinearGradient(0, 0, W * 0.09, 0); sg.addColorStop(0, 'rgba(0,0,0,.6)'); sg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sg; g.fillRect(0, 0, W * 0.09, H);
-  const sg2 = g.createLinearGradient(W, 0, W * 0.91, 0); sg2.addColorStop(0, 'rgba(0,0,0,.6)'); sg2.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sg2; g.fillRect(W * 0.91, 0, W * 0.09, H);
+  const rg = g.createRadialGradient(W / 2, H * 0.5, Math.min(W, H) * 0.35, W / 2, H * 0.5, Math.hypot(W, H) * 0.58);
+  rg.addColorStop(0, 'rgba(0,0,0,0)'); rg.addColorStop(1, 'rgba(0,0,0,.42)'); g.fillStyle = rg; g.fillRect(0, 0, W, H);
+  SC = buildScene();
+}
+function railY() { const L = lookLimits(); return H * 0.147 - clamp(G.view.y, -L.up, L.down); } // 標的を吊るレールの画面y（視点の上下に追従）
+function drawScene() {
+  const L = lookLimits(), vx = clamp(G.view.x, -L.x, L.x), vy = clamp(G.view.y, -L.up, L.down), hz = SC.hz, K = SC.K, hy = hz - vy;
+  const layer = (k, fn) => { ctx.save(); ctx.translate(-vx * k, -vy); fn(); ctx.restore(); };
+  const poly = (pts, base, fill) => { ctx.beginPath(); ctx.moveTo(pts[0][0], hz + pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], hz + pts[i][1]); ctx.lineTo(pts[pts.length - 1][0], hz + base); ctx.lineTo(pts[0][0], hz + base); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); };
+  // 空（上へ行くほど濃く、水平線に近いほど霞んで明るい）
+  let g = ctx.createLinearGradient(0, hy - H * 1.25, 0, hy); g.addColorStop(0, '#27384a'); g.addColorStop(0.55, '#4e6b80'); g.addColorStop(1, '#a9b9b2');
+  ctx.fillStyle = g; ctx.fillRect(-12, -12, W + 24, Math.max(0, hy) + 16);
+  layer(PAR.cloud, () => { ctx.fillStyle = 'rgba(235,240,235,.16)'; for (const c of SC.clouds) { ctx.beginPath(); ctx.ellipse(c.x, c.y, c.w, c.h, 0, 0, 7); ctx.ellipse(c.x + c.w * 0.5, c.y - c.h * 0.4, c.w * 0.6, c.h * 0.8, 0, 0, 7); ctx.fill(); } });
+  layer(PAR.far, () => poly(SC.far, 40, '#7f918c'));     // 遠景の山（薄く霞む）
+  layer(PAR.near, () => poly(SC.near, 40, '#5b6f63'));   // 中景の丘
+  layer(PAR.mid, () => {
+    ctx.fillStyle = '#34452f'; ctx.beginPath(); for (const t of SC.trees) { ctx.moveTo(t[0] - t[2], hz + 6); ctx.lineTo(t[0], hz + 6 - t[1]); ctx.lineTo(t[0] + t[2], hz + 6); } ctx.fill(); // 林
+    for (const m of SC.marks) {
+      if (m.t === 'tower') { ctx.fillStyle = '#3a3d36'; ctx.fillRect(m.x - 5, hz - H * 0.16, 10, H * 0.16); ctx.fillStyle = '#454a40'; ctx.fillRect(m.x - 18, hz - H * 0.19, 36, H * 0.04); ctx.fillStyle = 'rgba(220,214,140,.55)'; ctx.fillRect(m.x - 14, hz - H * 0.18, 28, H * 0.012); }
+      else if (m.t === 'flag') { ctx.fillStyle = '#2c2e29'; ctx.fillRect(m.x - 1.5, hz - H * 0.11, 3, H * 0.11); ctx.fillStyle = '#b5482f'; ctx.fillRect(m.x + 1.5, hz - H * 0.11, H * 0.035, H * 0.022); }
+      else if (m.t === 'mast') { ctx.strokeStyle = '#34372f'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(m.x, hz); ctx.lineTo(m.x, hz - H * 0.22); for (let i = 1; i <= 3; i++) { const y = hz - H * (0.05 * i + 0.03); ctx.moveTo(m.x - 10, y); ctx.lineTo(m.x + 10, y); } ctx.stroke(); ctx.fillStyle = '#d9483b'; ctx.beginPath(); ctx.arc(m.x, hz - H * 0.22, 2.5, 0, 7); ctx.fill(); }
+      else { const w = W * 0.07; ctx.fillStyle = '#4b5148'; ctx.beginPath(); ctx.moveTo(m.x - w, hz); ctx.lineTo(m.x - w, hz - H * 0.075); ctx.quadraticCurveTo(m.x, hz - H * 0.125, m.x + w, hz - H * 0.075); ctx.lineTo(m.x + w, hz); ctx.fill(); ctx.fillStyle = '#25271f'; ctx.fillRect(m.x - w * 0.35, hz - H * 0.05, w * 0.7, H * 0.05); }
+    }
+  });
+  layer(PAR.ground, () => {
+    const [x0, x1] = SC.x.ground, bottom = H + L.down + 40;
+    // 土手（標的の背後の盛り土）
+    g = ctx.createLinearGradient(0, hz - H * 0.09, 0, hz); g.addColorStop(0, '#5b4a35'); g.addColorStop(1, '#3d3223'); poly(SC.berm, 6, g);
+    ctx.fillStyle = 'rgba(0,0,0,.13)'; ctx.beginPath(); for (const d of SC.bermDots) if (d[4]) ctx.rect(d[0], hz + d[1], d[2], d[3]); ctx.fill();
+    ctx.fillStyle = 'rgba(255,230,180,.06)'; ctx.beginPath(); for (const d of SC.bermDots) if (!d[4]) ctx.rect(d[0], hz + d[1], d[2], d[3]); ctx.fill();
+    // 地面（水平線で霞み、手前ほど濃い）
+    g = ctx.createLinearGradient(0, hz, 0, hz + H * 0.45); g.addColorStop(0, '#7d8570'); g.addColorStop(0.35, '#444a38'); g.addColorStop(1, '#2b2e23');
+    ctx.fillStyle = g; ctx.fillRect(x0, hz, x1 - x0, bottom - hz);
+    if (SC.grain) { ctx.fillStyle = SC.grain; ctx.fillRect(x0, hz, x1 - x0, bottom - hz); }
+    const zmin = Math.max(1.5, K / (bottom - hz));
+    for (let z = Math.ceil(zmin / 4) * 4; z <= 240; z += 4) { const y = hz + K / z; ctx.strokeStyle = 'rgba(10,12,6,' + (0.1 + 0.3 * Math.max(0, 1 - z / 150)).toFixed(3) + ')'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); } // 奥ほど密で薄い横線
+    ctx.strokeStyle = 'rgba(10,12,6,.3)'; ctx.lineWidth = 1; ctx.beginPath(); for (let i = -28; i <= 28; i++) { ctx.moveTo(W / 2, hz); ctx.lineTo(W / 2 + i * SC.sw * 0.5 * (bottom - hz), bottom); } ctx.stroke(); // 奥へ収束するレーン線
+    ctx.fillStyle = 'rgba(214,196,96,.55)'; // 中央の破線（遠近で幅・間隔が変わる）
+    for (let z = Math.ceil(zmin / 8) * 8; z <= 320; z += 8) { const ya = hz + K / z, yb = hz + K / (z + 3.5), wa = (ya - hz) * 0.012, wb = (yb - hz) * 0.012; ctx.beginPath(); ctx.moveTo(W / 2 - wa / 2, ya); ctx.lineTo(W / 2 + wa / 2, ya); ctx.lineTo(W / 2 + wb / 2, yb); ctx.lineTo(W / 2 - wb / 2, yb); ctx.fill(); }
+    ctx.fillStyle = 'rgba(190,170,70,.6)'; ctx.fillRect(x0, hz + K / 8 - 1.5, x1 - x0, 3); // 射撃ライン
+    for (const z of [10, 14, 20, 30, 45, 70, 110, 170]) for (const s of [-1, 1]) { // 距離標識の杭（遠いほど小さい）
+      const d = K / z, px = W / 2 + s * 2.1 * SC.sw * d, h = d * 0.22, w = h * 0.16;
+      ctx.fillStyle = '#6b6f60'; ctx.fillRect(px - w / 2, hz + d - h, w, h); ctx.fillStyle = '#d9d2a0'; ctx.fillRect(px - w / 2, hz + d - h, w, h * 0.18);
+    }
+    g = ctx.createLinearGradient(0, hz - 2, 0, hz + H * 0.2); g.addColorStop(0, 'rgba(170,184,172,.8)'); g.addColorStop(1, 'rgba(170,184,172,0)'); ctx.fillStyle = g; ctx.fillRect(x0, hz - 2, x1 - x0, H * 0.2 + 2); // 大気の霞
+    // 標的ガントリー：柱（左右の目印）とレール
+    for (const p of SC.pillars) { ctx.fillStyle = '#4a4e50'; ctx.fillRect(p.x - W * 0.007, H * 0.147, W * 0.014, hz - H * 0.02 - H * 0.147); ctx.fillStyle = '#7a7f82'; ctx.fillRect(p.x - W * 0.007, H * 0.147, W * 0.005, hz - H * 0.02 - H * 0.147); ctx.fillStyle = p.col; ctx.fillRect(p.x - W * 0.007, H * 0.2, W * 0.014, H * 0.028); }
+    g = ctx.createLinearGradient(0, H * 0.115, 0, H * 0.147); g.addColorStop(0, '#6f7378'); g.addColorStop(0.5, '#a0a4a8'); g.addColorStop(1, '#4b4e52'); ctx.fillStyle = g; ctx.fillRect(x0, H * 0.115, x1 - x0, H * 0.032);
+    ctx.fillStyle = '#2b2d2f'; for (const x of SC.hangers) ctx.fillRect(x, H * 0.147, 6, H * 0.02);
+  });
 }
 const G = { phase: 'menu', paused: false, aim: { x: 400, y: 300 }, view: { x: 0, y: 0 }, targets: [], marks: [], pops: [] };
 function resize() {
@@ -257,6 +303,7 @@ function resize() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   // 画面サイズが変わっても、照準と標的の相対位置が変わらないよう比率で再配置する
   if (G.aim && ow && oh) { G.aim.x = W / 2; G.aim.y = H / 2; G.view.x = (G.view.x || 0) / ow * W; G.view.y = (G.view.y || 0) / oh * H; }
+  clampView();
   buildBG();
   if (typeof render === 'function' && G.phase !== 'running' && G.phase !== 'countdown') render();
 }
@@ -280,15 +327,34 @@ function curR(t) { return rpx(t) * (0.35 + 0.65 * tScale(t)); }  // 現在の見
 function tx(t) { return t.nx * W - G.view.x; }
 function ty(t) { return t.ny * H - G.view.y; }
 function effAim() { return { x: W / 2, y: H / 2 }; }
-function lookBy(dx, dy) { G.view.x = clamp(G.view.x + dx, -W * 1000, W * 1000); G.view.y = clamp(G.view.y + dy, -H * 1000, H * 1000); G.aim.x = W / 2; G.aim.y = H / 2; }
-function lookAtScreen(x, y) { lookBy(x - W / 2, y - H / 2); }
+function clampView() { if (!G.view) return; const L = lookLimits(); G.view.x = clamp(Number(G.view.x) || 0, -L.x, L.x); G.view.y = clamp(Number(G.view.y) || 0, -L.up, L.down); }
+// 可動範囲の端に近づくほど移動量を減らし（最小20%）、急に止まる印象を避ける。範囲の外へは出ない
+function softStep(v, d, lo, hi) {
+  const zone = (hi - lo) * LOOK.soft; let k = 1;
+  if (d > 0 && v > hi - zone) k = clamp((hi - v) / zone, 0.2, 1); else if (d < 0 && v < lo + zone) k = clamp((v - lo) / zone, 0.2, 1);
+  return clamp(v + d * k, lo, hi);
+}
+function lookBy(dx, dy, hard) {
+  if (!isFinite(dx)) dx = 0; if (!isFinite(dy)) dy = 0;
+  const L = lookLimits();
+  if (hard) { G.view.x += dx; G.view.y += dy; } else { G.view.x = softStep(G.view.x, dx, -L.x, L.x); G.view.y = softStep(G.view.y, dy, -L.up, L.down); }
+  clampView(); G.aim.x = W / 2; G.aim.y = H / 2;
+}
+function lookAtScreen(x, y) { lookBy(x - W / 2, y - H / 2, true); } // 指定位置を中央へ（プログラム操作。減速なしで可動範囲内に収める）
+// 標的の中心を照準（画面中央）に合わせられる画面座標の範囲。視点の可動範囲の外にある位置へは標的を出さない
+function reachBox(m) {
+  const f = field(), L = lookLimits(), vx = G.view.x, vy = G.view.y;
+  const x0 = Math.max(f.x0 + m, W / 2 - vx - L.x), x1 = Math.min(f.x1 - m, W / 2 - vx + L.x);
+  const y0 = Math.max(f.y0 + m, H / 2 - vy - L.up), y1 = Math.min(f.y1 - m, H / 2 - vy + L.down);
+  return { x0, x1: Math.max(x0, x1), y0, y1: Math.max(y0, y1) };
+}
 function activeTargets() { return G.targets.filter(t => t.st !== 'out'); }
 
 function pickPos(rn) {
-  const f = field(), r = rn * unitR(), m = r * 1.25, mv = C.mode !== 'tracking' ? C.move : 'none';
+  const r = rn * unitR(), m = r * 1.25, mv = C.mode !== 'tracking' ? C.move : 'none', f = reachBox(m);
   const act = activeTargets();
   for (let i = 0; i < 40; i++) {
-    const x = rand(f.x0 + m, f.x1 - m), y = rand(f.y0 + m, f.y1 - m);
+    const x = rand(f.x0, f.x1), y = rand(f.y0, f.y1);
     let ok = true;
     for (const t of act) {
       const need = (rpx(t) + r) * 1.25;
@@ -301,7 +367,7 @@ function pickPos(rn) {
     if (ok) { G.lastSpawn = { x, y }; return { x, y }; }
   }
   if (act.length) return null; // 重ならない位置が無ければ今回は出現させない
-  const x = rand(f.x0 + m, f.x1 - m), y = rand(f.y0 + m, f.y1 - m); G.lastSpawn = { x, y }; return { x, y };
+  const x = rand(f.x0, f.x1), y = rand(f.y0, f.y1); G.lastSpawn = { x, y }; return { x, y };
 }
 function spawnTarget(opts) {
   const p = params(), pos = opts && opts.pos || pickPos(p.rn);
@@ -314,7 +380,7 @@ function spawnTarget(opts) {
 function killTarget(t) { if (t.st !== 'out') { t.st = 'out'; t.a = 1; } }
 
 function moveTarget(t, dt) {
-  const f = field(), r = rpx(t);
+  const r = rpx(t), f = reachBox(r);
   if (C.mode === 'tracking') {
     // 向きをゆっくり変化させ、速度も滑らかに増減させる（瞬間移動・急停止なし）
     t.phase += dt * 0.9; t.ang += Math.sin(t.phase * 1.3) * dt * 1.4;
@@ -323,12 +389,12 @@ function moveTarget(t, dt) {
     if (C.move === 'h') vy = 0; else if (C.move === 'v') vx = 0;
     t.vxp = vx; t.vyp = vy;
     let x = tx(t) + vx * dt, y = ty(t) + vy * dt;
-    if (x < f.x0 + r) { x = f.x0 + r; t.ang = Math.PI - t.ang; } else if (x > f.x1 - r) { x = f.x1 - r; t.ang = Math.PI - t.ang; }
-    if (y < f.y0 + r) { y = f.y0 + r; t.ang = -t.ang; } else if (y > f.y1 - r) { y = f.y1 - r; t.ang = -t.ang; }
+    if (x < f.x0) { x = f.x0; t.ang = Math.PI - t.ang; } else if (x > f.x1) { x = f.x1; t.ang = Math.PI - t.ang; }
+    if (y < f.y0) { y = f.y0; t.ang = -t.ang; } else if (y > f.y1) { y = f.y1; t.ang = -t.ang; }
     t.nx = (x + G.view.x) / W; t.ny = (y + G.view.y) / H; return;
   }
-  if (t.vx) { let x = tx(t) + t.vx * W * dt; if (x < f.x0 + r) { x = f.x0 + r; t.vx = Math.abs(t.vx); } else if (x > f.x1 - r) { x = f.x1 - r; t.vx = -Math.abs(t.vx); } t.nx = (x + G.view.x) / W; }
-  if (t.vy) { let y = ty(t) + t.vy * H * dt; if (y < f.y0 + r) { y = f.y0 + r; t.vy = Math.abs(t.vy); } else if (y > f.y1 - r) { y = f.y1 - r; t.vy = -Math.abs(t.vy); } t.ny = (y + G.view.y) / H; }
+  if (t.vx) { let x = tx(t) + t.vx * W * dt; if (x < f.x0) { x = f.x0; t.vx = Math.abs(t.vx); } else if (x > f.x1) { x = f.x1; t.vx = -Math.abs(t.vx); } t.nx = (x + G.view.x) / W; }
+  if (t.vy) { let y = ty(t) + t.vy * H * dt; if (y < f.y0) { y = f.y0; t.vy = Math.abs(t.vy); } else if (y > f.y1) { y = f.y1; t.vy = -Math.abs(t.vy); } t.ny = (y + G.view.y) / H; }
 }
 
 /* ---- セッション管理 ---- */
@@ -483,10 +549,10 @@ function resumeGame() {
 
 /* ============ 描画 ============ */
 function drawTarget(t) {
-  const r = curR(t), cx = tx(t), cy = ty(t), k = t.kind, f = field();
+  const r = curR(t), cx = tx(t), cy = ty(t), k = t.kind, ry = railY();
   ctx.save();
   if (k === 'sil') { // 吊り下げワイヤーと紙の人型シルエット（得点リングは胸部）
-    ctx.strokeStyle = 'rgba(30,30,28,.8)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx, H * 0.147); ctx.lineTo(cx, cy - r * 1.7); ctx.stroke();
+    ctx.strokeStyle = 'rgba(30,30,28,.8)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx, ry); ctx.lineTo(cx, cy - r * 1.7); ctx.stroke();
     ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 8; ctx.shadowOffsetX = 4; ctx.shadowOffsetY = 5;
     ctx.fillStyle = '#b3aa88'; ctx.strokeStyle = '#6b6549'; ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.arc(cx, cy - r * 1.28, r * 0.5, 0, 7); ctx.fill(); ctx.stroke();
@@ -494,7 +560,7 @@ function drawTarget(t) {
     ctx.lineTo(cx + r * 0.45, cy - r * 0.95); ctx.quadraticCurveTo(cx + r * 1.2, cy - r * 0.95, cx + r * 1.3, cy - r * 0.55); ctx.lineTo(cx + r * 1.25, cy + r * 1.85); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.shadowColor = 'transparent';
   } else if (k === 'steel') {
-    ctx.strokeStyle = 'rgba(30,30,28,.8)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(cx - r * 0.7, H * 0.147); ctx.lineTo(cx - r * 0.5, cy - r * 0.9); ctx.moveTo(cx + r * 0.7, H * 0.147); ctx.lineTo(cx + r * 0.5, cy - r * 0.9); ctx.stroke();
+    ctx.strokeStyle = 'rgba(30,30,28,.8)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(cx - r * 0.7, ry); ctx.lineTo(cx - r * 0.5, cy - r * 0.9); ctx.moveTo(cx + r * 0.7, ry); ctx.lineTo(cx + r * 0.5, cy - r * 0.9); ctx.stroke();
     ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 8; ctx.shadowOffsetX = 4; ctx.shadowOffsetY = 5;
     ctx.fillStyle = '#51555a'; ctx.beginPath(); ctx.arc(cx, cy, r * 1.08, 0, 7); ctx.fill(); ctx.shadowColor = 'transparent';
   } else if (k === 'prec') {
@@ -550,8 +616,8 @@ function render() {
   ctx.save();
   if (S.shake && G.shake > 0 && G.phase === 'running' && !G.paused) ctx.translate((Math.random() - 0.5) * 5 * G.shake, (Math.random() - 0.5) * 5 * G.shake);
   ctx.fillStyle = '#24271f'; ctx.fillRect(0, 0, W, H);
-  const bgx = -((G.view.x % W + W) % W), bgy = -((G.view.y % H + H) % H);
-  for (const ox of [bgx, bgx + W]) for (const oy of [bgy, bgy + H]) ctx.drawImage(BG, ox, oy, W, H);
+  if (SC) drawScene();
+  ctx.drawImage(BG, -6, -6, W + 12, H + 12); // 画面固定の周辺減光（揺れても端が欠けないよう少し大きく描く）
   for (const m of G.marks) { ctx.globalAlpha = Math.min(1, m.life); ctx.fillStyle = 'rgba(15,15,12,.9)'; ctx.beginPath(); ctx.arc(m.x, m.y, 2.6, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(220,210,180,.7)'; ctx.stroke(); ctx.globalAlpha = 1; }
   for (const t of G.targets) drawTarget(t);
   drawWeapon();
@@ -698,6 +764,7 @@ window.__aim = {
     addPop, render, drawTarget, drawWeapon, drawCross, updateHUD, requestLock,
     releaseLock, refreshMenu, setCfg, fmtMs, delta, showResult, startLoop,
     stopLoop, loop, condKey, activeTargets, unitR, rpx, curR, tx, ty, pct, newStats, quitToMenu, setCue,
+    lookLimits, clampView, reachBox, lookBy, softStep, railY, buildScene, drawScene, LOOK, PAR, getScene: () => SC,
     getAudio: () => AC, setAudio: value => { AC = value; }, getBackground: () => BG, setBackground: value => { BG = value; }
   }
 };

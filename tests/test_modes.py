@@ -41,11 +41,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     first = wait_target(p, 4)
     check('トラッキング開始時に標的が出現', first is not None)
     if first:
-        aim_at(p, first['x'], first['y'])
-        p.evaluate('G.targets[0].ang = Math.PI / 2')
-        aligned = [q for q in tg(p) if q['id'] == first['id']]
-        if aligned:
-            q = aligned[0]
+        # 標的は動き続けるため、位置取得→視点合わせ→再取得を1回の評価内で行う（フレーム更新の割り込みを避ける）
+        q = p.evaluate("""(id) => {
+          const t0 = __aim.targets().find(q => q.id === id); if (!t0) return null;
+          __aim.lookAt(t0.x, t0.y); G.targets[0].ang = Math.PI / 2;
+          return __aim.targets().find(q => q.id === id) || null;
+        }""", first['id'])
+        if q:
             dist = math.hypot(q['x'] - 640, q['y'] - 360)
             check('トラッキング照準を標的中心へ合わせられる', dist <= 2, (dist, q, st(p)['view']))
         else:

@@ -5,4 +5,7 @@
 - 起動: `index.html` をブラウザで開く
 - モード: フリック / トラッキング / 反応速度 / 精密射撃
 - 記録はブラウザ内(localStorage)のみに保存。外部送信なし。CSV出力可
-- テスト: `pip install playwright && python tests/test_aim.py all`（71項目）
+- 視点: 人間の視界を参考に上下左右の可動範囲を制限（端の手前で減速）。照準は常に画面中央に固定
+- 背景: 空・地平線・遠景の山/林・目印（塔・旗・鉄塔・格納庫・柱）・遠近のある地面を世界座標で描画。画像の繰り返しを使わないため継ぎ目が出ない
+- テスト: `pip install playwright && python tests/test_aim.py all`（149項目。視点・背景のみは `python tests/test_aim.py view`）
+- 要件: [docs/viewpoint_and_environment_improvements.md](docs/viewpoint_and_environment_improvements.md)
