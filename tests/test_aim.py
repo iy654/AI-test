@@ -38,7 +38,8 @@ def wait_target(page, timeout=6):
         page.wait_for_timeout(30)
     return None
 def aim_at(page, x, y):
-    page.mouse.move(x, y); page.wait_for_timeout(16)
+    # カーソル座標ではなく、視点を動かして指定した画面座標を中央へ移す
+    page.evaluate('([x,y]) => __aim.lookAt(x,y)', [x,y]); page.wait_for_timeout(16)
 
 def start(page):
     page.click('#btnStart')
@@ -67,8 +68,9 @@ def run(playwright_browser):
     fld = p.evaluate('__aim.field()')
     aim_at(p, t['x'], t['y'])
     a = st(p)['aim']
-    check('マウス位置と照準位置が一致', abs(a['x'] - t['x']) <= 1.01 and abs(a['y'] - t['y']) <= 1.01, a)
+    check('視点移動後もクロスヘアは画面中央に固定', abs(a['x'] - 640) <= 0.01 and abs(a['y'] - 360) <= 0.01, a)
     t2 = [q for q in tg(p) if q['id'] == t['id']][0]
+    check('視点移動で標的がクロスヘア中央へ移動する', abs(t2['x'] - 640) <= 2 and abs(t2['y'] - 360) <= 2, t2)
     aim_at(p, t2['x'], t2['y'])
     sc0 = st(p)['stats']['score']
     p.mouse.click(t2['x'], t2['y'])
