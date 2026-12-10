@@ -443,7 +443,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.targets=[]; G.lastSpawn={x:(f.x0+f.x1)/2,y:(f.y0+f.y1)/2};
       C.mode='flick'; C.move='none';
       const noTargetFallback=!!__aim.test.pickPos(.055);
-      G.targets=[{st:'on',nx:(f.x0+20)/W,ny:(f.y0+20)/H,rn:.01}];
+      G.targets=[{st:'on',nx:(f.x0+20)/W,ny:(f.y0+20)/H,rn:.01}]; G.lastSpawn=null;
       C.mode='tracking'; C.move='h';
       const trackingPlacement=!!__aim.test.pickPos(.02);
       G.targets=[]; G.lastSpawn=null;
@@ -476,6 +476,63 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       return {objectLoad,objectCatch,historyCatch,webkit,audioPaths,dprDefault,fallbackOk,noTargetFallback,trackingPlacement,stationaryMove,sessionFallback,countdownBegin,spawnSuccess,zone100,zone50,queuedShot,groupFallback};
     }""")
     check('内部: 未実行だった保存・音声・配置・射撃・集計分岐', r == {'objectLoad': True, 'objectCatch': True, 'historyCatch': True, 'webkit': True, 'audioPaths': True, 'dprDefault': True, 'fallbackOk': True, 'noTargetFallback': True, 'trackingPlacement': True, 'stationaryMove': True, 'sessionFallback': True, 'countdownBegin': True, 'spawnSuccess': True, 'zone100': True, 'zone50': True, 'queuedShot': True, 'groupFallback': True}, r)
+
+    r = p.evaluate("""async () => {
+      const ownGet=Object.getOwnPropertyDescriptor(localStorage,'getItem');
+      localStorage.setItem('__coverage_null','null');
+      const nullFallback=__aim.test.loadObj('__coverage_null',{x:4}).x===4;
+      let readBlocked=false;
+      Object.defineProperty(localStorage,'getItem',{configurable:true,value:(k)=>{readBlocked=true;throw new Error('blocked');}});
+      const caughtObj=__aim.test.loadObj('__coverage_catch',{x:5}).x===5 && readBlocked;
+      readBlocked=false; const caughtHist=__aim.loadHist().length===0 && readBlocked;
+      if(ownGet) Object.defineProperty(localStorage,'getItem',ownGet); else delete localStorage.getItem;
+
+      const oldAC=Object.getOwnPropertyDescriptor(window,'AudioContext');
+      const oldWK=Object.getOwnPropertyDescriptor(window,'webkitAudioContext');
+      Object.defineProperty(window,'AudioContext',{configurable:true,value:undefined});
+      Object.defineProperty(window,'webkitAudioContext',{configurable:true,value:undefined});
+      AC=null; __aim.test.audioInit(); const audioCtorCatch=AC===null;
+      if(oldAC) Object.defineProperty(window,'AudioContext',oldAC); else delete window.AudioContext;
+      if(oldWK) Object.defineProperty(window,'webkitAudioContext',oldWK); else delete window.webkitAudioContext;
+      const keepAC=AC; AC=null; S.mute=false; S.volume=.5;
+      __aim.test.tone(440,.05); __aim.test.noise(.02,.1);
+      const audioEarlyReturn=AC===null; AC=keepAC;
+
+      const oldDpr=Object.getOwnPropertyDescriptor(window,'devicePixelRatio');
+      Object.defineProperty(window,'devicePixelRatio',{configurable:true,value:undefined});
+      __aim.test.resize(); const missingDpr=DPR===1;
+      if(oldDpr) Object.defineProperty(window,'devicePixelRatio',oldDpr); else delete window.devicePixelRatio;
+
+      C.mode='flick'; C.move='h'; C.diff='normal';
+      const moving={nx:.5,ny:.5,rn:.03,vx:.1,vy:.1,st:'on',a:1};
+      const before={x:moving.nx,y:moving.ny}; __aim.test.moveTarget(moving,.1);
+      const linearMove=moving.nx!==before.x && moving.ny!==before.y;
+
+      G.phase='result'; const previous=G.last; __aim.endSession(); const endEarly=G.last===previous;
+      const bg=BG; BG=null; __aim.test.render(); const renderEarly=BG===null; BG=bg;
+
+      const oldReq=cv.requestPointerLock; S.lock=true; cv.requestPointerLock=null; __aim.test.requestLock();
+      const requestMissing=G.lockWanted===false; cv.requestPointerLock=oldReq; S.lock=false;
+
+      G.phase='menu'; G.paused=false; const view={...G.view};
+      const menuMove=new MouseEvent('mousemove'); Object.defineProperties(menuMove,{movementX:{value:5},movementY:{value:5}}); document.dispatchEvent(menuMove);
+      const menuBlocked=G.view.x===view.x && G.view.y===view.y;
+      G.phase='running'; G.paused=true; const pauseView={...G.view};
+      const pauseMove=new MouseEvent('mousemove'); Object.defineProperties(pauseMove,{movementX:{value:5},movementY:{value:5}}); document.dispatchEvent(pauseMove);
+      const pauseBlocked=G.view.x===pauseView.x && G.view.y===pauseView.y;
+      G.paused=false; G.phase='menu';
+
+      const ownHidden=Object.getOwnPropertyDescriptor(document,'hidden');
+      Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});
+      G.phase='running'; G.paused=false; document.dispatchEvent(new Event('visibilitychange'));
+      const visibilityPause=G.paused===true;
+      if(ownHidden) Object.defineProperty(document,'hidden',ownHidden); else delete document.hidden;
+      G.phase='menu'; G.paused=false;
+
+      const result={nullFallback,caughtObj,caughtHist,audioCtorCatch,audioEarlyReturn,missingDpr,linearMove,endEarly,renderEarly,requestMissing,menuBlocked,pauseBlocked,visibilityPause};
+      return result;
+    }""")
+    check('内部: 例外・未対応API・非表示タブ・移動入力の残余分岐', r == {'nullFallback': True, 'caughtObj': True, 'caughtHist': True, 'audioCtorCatch': True, 'audioEarlyReturn': True, 'missingDpr': True, 'linearMove': True, 'endEarly': True, 'renderEarly': True, 'requestMissing': True, 'menuBlocked': True, 'pauseBlocked': True, 'visibilityPause': True}, r)
 
     close_ctx(ctx)
 
