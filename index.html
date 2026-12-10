@@ -647,6 +647,7 @@ function drawCross() {
   if (G.hitFlash > 0) { const q = 6 + (0.15 - G.hitFlash) * 40; ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(e.x - q, e.y - q); ctx.lineTo(e.x - q / 2, e.y - q / 2); ctx.moveTo(e.x + q, e.y - q); ctx.lineTo(e.x + q / 2, e.y - q / 2); ctx.moveTo(e.x - q, e.y + q); ctx.lineTo(e.x - q / 2, e.y + q / 2); ctx.moveTo(e.x + q, e.y + q); ctx.lineTo(e.x + q / 2, e.y + q / 2); ctx.stroke(); ctx.restore(); }
 }
 function render() {
+  if (!BG) return;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
   const yaw = viewYawDegrees(), pitch = (G.view.y / Math.max(1, H)) * 55;
   if (window.Aim3D && Aim3D.supported) Aim3D.render({ weapon: C.weapon || 'assault', kick: S.recoil ? G.rec * S.recoilAmt : 0, yaw, pitch });
