@@ -290,6 +290,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.lockWanted=true; G.phase='running'; G.paused=false;
       document.dispatchEvent(new Event('pointerlockchange'));
       const lockLost=G.paused===true;
+      G.paused=false; G.phase='countdown'; G.lockWanted=true;
+      Object.defineProperty(document,'pointerLockElement',{configurable:true,get:()=>null});
+      document.dispatchEvent(new Event('pointerlockchange'));
+      const countdownLost=G.paused===true;
       G.paused=false; G.phase='running'; G.lockWanted=false;
       Object.defineProperty(document,'pointerLockElement',{configurable:true,get:()=>cv});
       const view0={...G.view};
@@ -301,6 +305,16 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       Object.defineProperties(spike,{movementX:{value:500},movementY:{value:0}});
       document.dispatchEvent(spike);
       const skipSpike=G.view.x===view0.x && G.view.y===view0.y;
+      const verticalSpike=new MouseEvent('mousemove');
+      Object.defineProperties(verticalSpike,{movementX:{value:0},movementY:{value:500}});
+      document.dispatchEvent(verticalSpike);
+      const skipVerticalSpike=G.view.x===view0.x && G.view.y===view0.y;
+      G.paused=true;
+      const pausedMove=new MouseEvent('mousemove');
+      Object.defineProperties(pausedMove,{movementX:{value:10},movementY:{value:10}});
+      document.dispatchEvent(pausedMove);
+      const pauseBlocksMove=G.view.x===view0.x && G.view.y===view0.y;
+      G.paused=false;
       const normal=new MouseEvent('mousemove');
       Object.defineProperties(normal,{movementX:{value:5},movementY:{value:-5}});
       document.dispatchEvent(normal);
@@ -311,14 +325,24 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       Object.defineProperties(fallback,{movementX:{value:3},movementY:{value:4}});
       document.dispatchEvent(fallback);
       const noLockMove=G.view.x!==fallbackBefore.x || G.view.y!==fallbackBefore.y;
+      G.phase='countdown'; G.paused=false; G.pausedAt=-1000;
+      document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+      const escapeCountdown=G.paused===true;
+      G.phase='running'; G.paused=true; G.pausedAt=-1000;
+      $('settings').classList.remove('hidden');
+      document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+      const settingsBlocksResume=G.paused===true;
+      $('settings').classList.add('hidden');
+      document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+      const escapeResume=G.paused===false;
       if(own2) Object.defineProperty(document,'pointerLockElement',own2); else delete document.pointerLockElement;
       G.phase='menu'; G.paused=false; G.lockWanted=false; S.lock=false;
       const cm=new MouseEvent('contextmenu',{bubbles:true,cancelable:true});
       cv.dispatchEvent(cm);
       const contextMenuPrevented=cm.defaultPrevented;
-      return {rejectedFallback,releaseBranch,releaseCatch,lockChange,lockLost,skipFirst,skipSpike,lockMove,noLockMove,contextMenuPrevented};
+      return {rejectedFallback,releaseBranch,releaseCatch,lockChange,lockLost,countdownLost,skipFirst,skipSpike,skipVerticalSpike,pauseBlocksMove,lockMove,noLockMove,escapeCountdown,settingsBlocksResume,escapeResume,contextMenuPrevented};
     }""")
-    check('内部: Pointer Lock拒否・解除・ロック喪失・移動スパイク・フォールバック', r == {'rejectedFallback': True, 'releaseBranch': True, 'releaseCatch': True, 'lockChange': True, 'lockLost': True, 'skipFirst': True, 'skipSpike': True, 'lockMove': True, 'noLockMove': True, 'contextMenuPrevented': True}, r)
+    check('内部: Pointer Lock拒否・解除・ロック喪失・移動スパイク・フォールバック', r == {'rejectedFallback': True, 'releaseBranch': True, 'releaseCatch': True, 'lockChange': True, 'lockLost': True, 'countdownLost': True, 'skipFirst': True, 'skipSpike': True, 'skipVerticalSpike': True, 'pauseBlocksMove': True, 'lockMove': True, 'noLockMove': True, 'escapeCountdown': True, 'settingsBlocksResume': True, 'escapeResume': True, 'contextMenuPrevented': True}, r)
 
     r = p.evaluate("""() => {
       const oldAim=G.aim; G.aim=null; __aim.test.resize(); const nullAimResize=!!BG; G.aim=oldAim;
