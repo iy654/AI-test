@@ -199,7 +199,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const f=__aim.field(); G.targets=[];
       for(let x=f.x0+10;x<f.x1;x+=30) for(let y=f.y0+10;y<f.y1;y+=30)
         G.targets.push({id:Math.random(),nx:x/W,ny:y/H,rn:.075,st:'on',a:1,marks:[],born:0,life:1000,vx:0,vy:0,kind:'sil'});
-      __aim.test.update(.02); const spawnRetry=Math.abs(G.spawnT-.1)<.001;
+      G.spawnQueued=1;
+      const fullCount=G.targets.length;
+      __aim.test.update(.02);
+      const spawnRetry=G.spawnQueued===1 && G.targets.length===fullCount;
       DIFFP.normal.max=oldMax; G.targets=[]; G.phase='menu'; C.diff='hard';
       return {waitCue,clearCue,menuReturn,trackingUpdate,spawnRetry};
     }""")
@@ -458,9 +461,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
 
       G.phase='countdown'; G.paused=false; G.cd=.01; G.lastCount=1; C.mode='flick';
       __aim.test.update(.02); const countdownBegin=G.phase==='running';
-      G.phase='running'; G.paused=false; G.t=0; G.limit=999; G.cool=0; G.queued=false; G.targets=[]; G.spawnT=0; C.diff='normal'; C.mode='flick';
+      G.phase='running'; G.paused=false; G.t=0; G.limit=999; G.cool=0; G.queued=false; G.targets=[]; G.spawnT=0; G.spawnQueued=1; C.diff='normal'; C.mode='flick';
       const oldSpawnRandom=Math.random; Math.random=()=>.5;
-      __aim.test.update(.02); const spawnSuccess=G.targets.length===1 && G.spawnT>0;
+      __aim.test.update(.02); const spawnSuccess=G.targets.length===1 && G.spawnQueued===0;
       Math.random=oldSpawnRandom;
 
       const hitZone=(ratio,points)=>{G.phase='running';G.paused=false;G.cool=0;G.view.x=0;G.view.y=0;G.stats=__aim.test.newStats();const rad=__aim.test.rpx({rn:.075});G.targets=[{id:1,nx:(W/2+rad*ratio)/W,ny:.5,rn:.075,st:'on',a:1,born:0,life:5,marks:[],kind:'sil'}];__aim.test.fire();return G.stats.score===points;};
@@ -620,7 +623,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       $('selDiff').value='easy'; fireEvent('selDiff','change'); out.diff=C.diff==='easy' && C.size==='L';
       $('selSize').value='S'; fireEvent('selSize','change'); out.size=C.size==='S';
       $('selMove').value='v'; fireEvent('selMove','change'); out.move=C.move==='v';
-      $('selFreq').value='high'; fireEvent('selFreq','change'); out.freq=C.freq==='high';
+      $('selFreq').value='3'; fireEvent('selFreq','change'); out.freq=C.freq==='3';
       $('btnSettings').click(); $('btnSettingsClose').click();
       return out;
     }""")
