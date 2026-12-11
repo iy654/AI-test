@@ -1174,8 +1174,6 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       } else out.lookAtWorldTarget=true;
       G.targets=[];
 
-      const oldBG=BG;
-      __aim.test.setBackground(null);render();out.renderWithoutBackground=true;__aim.test.setBackground(oldBG);
       const oldPhase=G.phase,oldPaused=G.paused,oldShake=S.shake,oldFlash=S.flash,oldWeapon=C.weapon;
       G.phase='running';G.paused=false;S.shake=true;S.flash=true;G.shake=.8;G.flash=.8;G.rec=.5;
       G.pops=[{x:W/2,y:H/2,text:'matrix',life:.3}];G.marks=[{x:W/2,y:H/2,life:.4}];
