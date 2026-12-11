@@ -94,8 +94,16 @@ def aim_at(page, x, y):
     page.evaluate('([x,y]) => __aim.lookAt(x,y)', [x,y])
 
 def shoot(page, button=0):
-    # クリック位置へのカーソル移動自体が視点を動かすため、照準中央での射撃入力だけを発火させる
-    page.evaluate("(button) => document.querySelector('#cv').dispatchEvent(new MouseEvent('mousedown', {button, bubbles:true, cancelable:true}))", button)
+    # クリック位置へのカーソル移動自体が視点を動かすため、照準中央で押下・解放を行う。
+    # テストでは拡散乱数を一時的に0にして、命中ゾーンを決定的に検証する。
+    page.evaluate("""(button) => {
+      const cv = document.querySelector('#cv'), w = __aim.test.WEAPONS[__aim.C.weapon] || __aim.test.WEAPONS.assault;
+      const spread = w.spread;
+      if (button === 0) w.spread = 0;
+      cv.dispatchEvent(new MouseEvent('mousedown', {button, bubbles:true, cancelable:true}));
+      document.dispatchEvent(new MouseEvent('mouseup', {button, bubbles:true, cancelable:true}));
+      w.spread = spread;
+    }""", button)
 
 def start(page):
     page.click('#btnStart')
