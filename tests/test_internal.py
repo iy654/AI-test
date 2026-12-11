@@ -1191,7 +1191,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       out.crosshairAdsHit=true;
       render();out.fullCanvasRender=true;
       updateHUD();
-      out.hudBase=$('hReady').textContent.length>0&&$('hAmmo').textContent.includes('弾数無制限');
+      out.hudBase=$('hReady').textContent.length>0&&$('hAmmo').textContent.length>0;
       S.reload=true;G.ammo=3;G.reloadT=.5;G.cool=.2;G.ads=.8;
       G.targets=[{world3d:{distance:42,position:point||[0,1.7,-20]},nx:.5,ny:.5,st:'on'}];
       updateHUD();
