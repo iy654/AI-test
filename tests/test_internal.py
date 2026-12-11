@@ -965,3 +965,140 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('内部: 追加した未カバー分岐（保存・音声・移動・照準・配置・射撃・3D投影）', all(r.values()), r)
     check('内部: 追加分岐テストでブラウザ実行時エラーなし', not errs, errs)
     close_ctx(ctx)
+
+
+    # Renderer branch matrix: texture upload, projection boundaries, occlusion,
+    # grounded target geometry, weapon viewmodels and quality presets.
+    texture_script = """(() => {
+      window.__textureUploadCount = 0;
+      const proto = HTMLImageElement.prototype;
+      Object.defineProperty(proto, 'src', {
+        configurable: true,
+        get() { return this.__coverageSrc || ''; },
+        set(value) {
+          this.__coverageSrc = value;
+          queueMicrotask(() => {
+            if (typeof this.onload === 'function') {
+              window.__textureUploadCount++;
+              this.onload();
+            }
+          });
+        }
+      });
+      const glProto = window.WebGLRenderingContext && WebGLRenderingContext.prototype;
+      if (glProto) {
+        const original = glProto.texImage2D;
+        glProto.texImage2D = function(...args) {
+          if (args.length === 6 && args[5] instanceof HTMLImageElement) return;
+          return original.apply(this, args);
+        };
+      }
+    })();"""
+    ctx, p, errs, reqs = new_page(b, settings={'lock': False, 'volume': 0}, init_script=texture_script)
+    r = p.evaluate("""async () => {
+      const out = {};
+      if (!window.Aim3D || !Aim3D.supported) return {supported:false};
+      await new Promise(resolve => setTimeout(resolve, 0));
+      const info = Aim3D.info();
+      const camera = {yaw:0,pitch:0,fov:90,baseFov:90,width:W,height:H,player:G.player};
+      const center = Aim3D.pointFromScreen(W/2,H/2,24,camera);
+      const projected = Aim3D.projectPoint(center,camera);
+      const behind = Aim3D.projectPoint(Aim3D.pointFromScreen(W/2,H/2,-2,camera),camera);
+      const outside = Aim3D.projectPoint([10000,10000,-20],camera);
+      const before = center.slice();
+      Aim3D.offsetPointByScreen(center,12,-8,24,camera);
+      out.projectionFront = projected.visible && projected.depth > 0;
+      out.projectionBehind = behind.visible === false && behind.depth <= .05;
+      out.projectionOutside = outside.visible === false;
+      out.screenOffset = center.some((v,i) => Math.abs(v-before[i]) > 1e-6);
+      out.textureLoads = window.__textureUploadCount >= 1;
+      out.sceneBuilt = info.vertices > 0 && info.trees > 0;
+
+      // Find an actual generated tree collision, then aim through it to cover
+      // both the player blocker and line-of-sight occlusion paths deterministically.
+      let blocked = null;
+      for (let x=-90; x<=90 && !blocked; x+=1) {
+        for (let z=-90; z<=90; z+=1) {
+          if (Aim3D.isPlayerBlocked(x,z)) { blocked={x,z}; break; }
+        }
+      }
+      out.playerBlocker = !!blocked;
+      let occluded = false;
+      if (blocked) {
+        const eye = [G.player.x, G.player.height + G.player.jumpY, 7 + G.player.z];
+        const endpoint = [blocked.x*2-eye[0], 5, 7+(blocked.z-7)*2];
+        occluded = Aim3D.isOccluded(endpoint,camera);
+      }
+      out.lineOfSightBlocker = occluded;
+
+      const targets = [
+        {position:projected.visible ? Aim3D.pointFromScreen(W/2,H/2,24,camera) : center.slice(),radius:.48,kind:'steel',alpha:1,marks:[{dx:0,dy:0},{dx:.25,dy:-.2}]},
+        {position:Aim3D.pointFromScreen(W/2+30,H/2,28,camera),radius:.36,kind:'sil',alpha:.45,marks:[]},
+        {position:Aim3D.pointFromScreen(W/2-30,H/2,32,camera),radius:.32,kind:'prec',alpha:0,marks:[{dx:-.2,dy:.2}]},
+        {position:[10000,10000,-20],radius:.4,kind:'steel',alpha:1,marks:[]}
+      ];
+      for (const quality of ['low','standard','high','unknown']) {
+        for (const weapon of ['handgun','shotgun','sniper','smg','assault']) {
+          const world = Aim3D.pointFromScreen(W/2,H/2,24,camera);
+          Aim3D.render({
+            quality, yaw:quality==='high'?12:0, pitch:quality==='standard'?4:0,
+            fov:90,baseFov:90,width:W,height:H,player:G.player,
+            weapon,ads:weapon==='sniper'?.8:0,reload:weapon==='shotgun'?.5:0,
+            kick:weapon==='handgun'?.4:0,
+            boundary:{x0:-3,x1:3,z0:-8,z1:8},
+            targets:targets.map((t,i)=>({...t,position:i===0?world:t.position}))
+          });
+        }
+      }
+      out.weaponViewmodels = Aim3D.info().weaponParts > 0;
+      out.renderMatrix = true;
+      return out;
+    }""")
+    check('内部: WebGL描画の投影境界・テクスチャ読込・遮蔽・標的・武器・品質分岐', r == {
+      'projectionFront': True, 'projectionBehind': True, 'projectionOutside': True,
+      'screenOffset': True, 'textureLoads': True, 'sceneBuilt': True,
+      'playerBlocker': True, 'lineOfSightBlocker': True,
+      'weaponViewmodels': True, 'renderMatrix': True
+    }, r)
+    check('内部: WebGL描画分岐マトリクスでブラウザ実行時エラーなし', not errs, errs)
+    close_ctx(ctx)
+
+    # Shader compatibility fallback: force only the PBR program's fragment
+    # shader check to fail, then allow the lightweight shader to compile.
+    fallback_script = """(() => {
+      const proto = WebGLRenderingContext.prototype;
+      const original = proto.getShaderParameter;
+      let checks = 0;
+      proto.getShaderParameter = function(shader, parameter) {
+        checks++;
+        if (checks === 2) return false;
+        return original.call(this, shader, parameter);
+      };
+    })();"""
+    ctx, p, errs, reqs = new_page(b, settings={'lock': False, 'volume': 0}, init_script=fallback_script)
+    r = p.evaluate("""() => ({
+      supported: !!window.Aim3D && Aim3D.supported === true,
+      renderer: window.Aim3D && Aim3D.info().renderer
+    })""")
+    check('内部: PBRシェーダー失敗時に互換シェーダーで3D描画を継続', r == {'supported': True, 'renderer': 'WebGL 3D'}, r)
+    check('内部: シェーダー互換フォールバックで予期しない実行時エラーなし', not errs, errs)
+    close_ctx(ctx)
+
+    # Total shader failure must degrade to the supported 2D fallback without
+    # leaving a partially initialized WebGL renderer.
+    failure_script = """(() => {
+      const proto = WebGLRenderingContext.prototype;
+      proto.getShaderParameter = function() { return false; };
+      console.error = function() {};
+    })();"""
+    ctx, p, errs, reqs = new_page(b, settings={'lock': False, 'volume': 0}, init_script=failure_script)
+    r = p.evaluate("""() => ({
+      fallback: !!window.Aim3D && Aim3D.supported === false,
+      errorReported: !!(window.Aim3D && Aim3D.info().error),
+      safeRender: !!(window.Aim3D && typeof Aim3D.render === 'function')
+    })""")
+    check('内部: 全シェーダー初期化失敗時に安全な3D無効フォールバックへ移行', r == {
+      'fallback': True, 'errorReported': True, 'safeRender': True
+    }, r)
+    check('内部: 全シェーダー失敗後もページ実行時エラーなし', not errs, errs)
+    close_ctx(ctx)
