@@ -157,10 +157,21 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
           render_check['a']['nonzero'] > 100 and render_check['uniqueWeapons'] == 5 and render_check['turnChanged'], render_check)
     check('3D: 3D描画後もゲーム用2Dキャンバスと標的操作が維持される',
           p.evaluate("document.getElementById('cv').getContext('2d') !== null && typeof __aim.test.fire === 'function'"))
-    p.set_viewport_size({'width': 900, 'height': 560}); p.wait_for_timeout(250)
-    check('3D: リサイズ後にWebGLキャンバスがビューポートへ追従する',
-          p.evaluate("document.getElementById('world3d').width > 0 && document.getElementById('world3d').height > 0"))
-    p.set_viewport_size({'width': 1280, 'height': 720}); p.wait_for_timeout(250)
+    resized = False
+    try:
+        p.set_viewport_size({'width': 900, 'height': 560}); p.wait_for_timeout(250)
+        resized = True
+    except Exception as e:
+        check('3D: CI環境でのビューポートリサイズ要求を処理できる', False, str(e))
+    if resized:
+        check('3D: リサイズ後にWebGLキャンバスがビューポートへ追従する',
+              p.evaluate("document.getElementById('world3d').width > 0 && document.getElementById('world3d').height > 0"))
+        try:
+            p.set_viewport_size({'width': 1280, 'height': 720}); p.wait_for_timeout(250)
+        except Exception:
+            pass
+    else:
+        check('3D: リサイズ後にWebGLキャンバスがビューポートへ追従する', False, 'viewport resize unavailable')
     L = p.evaluate('__aim.test.lookLimits()')
 
     # ---- ゲーム動作（標的の到達性・命中判定・照準） ----
