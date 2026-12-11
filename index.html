@@ -73,13 +73,14 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
   <h2>訓練条件</h2>
   <div class="grid">
    <label class="f">武器<select id="selWeapon"><option value="handgun">ハンドガン</option><option value="shotgun">ショットガン</option><option value="sniper">スナイパーライフル</option><option value="assault">アサルトライフル</option><option value="smg">SMG（サブマシンガン）</option></select></label>
+   <label class="f">移動範囲<select id="selArea"><option value="narrow">狭い（幅10 × 奥行8 m）</option><option value="standard">標準（幅16 × 奥行12 m）</option><option value="wide">広い（幅24 × 奥行16 m）</option></select></label>
    <label class="f">制限時間<select id="selTime"><option value="30">30 秒</option><option value="60">60 秒</option><option value="90">90 秒</option></select></label>
    <label class="f">難易度<select id="selDiff"><option value="easy">初級</option><option value="normal">標準</option><option value="hard">上級</option></select></label>
    <label class="f">標的サイズ<select id="selSize"><option value="L">大</option><option value="M">中</option><option value="S">小</option></select></label>
    <label class="f">標的移動<select id="selMove"><option value="none">固定</option><option value="h">横移動</option><option value="v">縦移動</option></select></label>
    <label class="f">標的の上限数<select id="selFreq"><option value="1">1体</option><option value="2">2体</option><option value="3">3体</option><option value="4">4体</option><option value="5">5体</option></select></label>
   </div>
-  <div class="note" id="lockNote">マウス移動で視点が動き、照準（クロスヘア）は常に画面中央に固定されます。訓練開始時にポインターロックを使用します。<b>Esc</b>キーで一時停止できます。</div>
+  <div class="note" id="lockNote">マウスで視点、WASDで移動、Shiftで低速移動、Spaceでジャンプ、Ctrl/Cでしゃがみます。床のシアン線が移動範囲です。訓練開始時にポインターロックと全画面化を試みます。<b>Esc</b>キーで一時停止できます。</div>
   <div class="row">
    <button class="primary" id="btnStart">訓練開始</button>
    <button id="btnSettings">設定</button>
@@ -108,6 +109,8 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
   <h2>音</h2>
   <div class="slider"><span>音量</span><input type="range" id="sVol" min="0" max="1" step="0.05"><output id="oVol"></output></div>
   <div class="chk"><input type="checkbox" id="sMute"><label for="sMute">ミュート</label></div>
+  <h2>グラフィック</h2>
+  <label class="f" style="max-width:220px">描画品質<select id="sQuality"><option value="low">軽量</option><option value="standard">標準</option><option value="high">高品質</option></select></label>
   <h2>照準</h2>
   <div class="slider"><span>照準サイズ</span><input type="range" id="sCrossSize" min="4" max="24" step="1"><output id="oCrossSize"></output></div>
   <label class="f" style="max-width:200px">照準色<select id="sCrossColor"><option value="#e8f06a">黄緑</option><option value="#ffffff">白</option><option value="#ff9a3c">橙</option><option value="#5ee0ff">水色</option><option value="#ff5a5a">赤</option></select></label>
@@ -150,8 +153,9 @@ const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rand = (a, b) => a + Math.random() * (b - a);
 const KEY_S = 'aimtrainer.settings.v1', KEY_C = 'aimtrainer.config.v1', KEY_H = 'aimtrainer.history.v1';
-const DEF_SET = { sensX: 1, sensY: 1, fov: 90, recoil: true, recoilAmt: 1, shake: true, flash: true, reload: true, volume: 0.6, mute: false, crossColor: '#e8f06a', crossSize: 10, lock: true };
-const DEF_CFG = { mode: 'flick', time: 60, diff: 'normal', size: 'M', move: 'none', freq: '2', weapon: 'assault' };
+const DEF_SET = { sensX: 1, sensY: 1, fov: 90, recoil: true, recoilAmt: 1, shake: true, flash: true, reload: true, volume: 0.6, mute: false, crossColor: '#e8f06a', crossSize: 10, lock: true, quality: 'standard' };
+const DEF_CFG = { mode: 'flick', time: 60, diff: 'normal', size: 'M', move: 'none', freq: '2', weapon: 'assault', area: 'standard' };
+const MOVE_AREA = { narrow: { width: 10, depth: 8 }, standard: { width: 16, depth: 12 }, wide: { width: 24, depth: 16 } };
 const WEAPONS = { handgun:{name:'ハンドガン',cooldown:.28,recoil:.72,automatic:false,mag:12,reload:1.25,spread:0.42,adsFov:.68,range:[5,20],targetSize:.82}, shotgun:{name:'ショットガン',cooldown:.82,recoil:1.9,automatic:false,mag:6,reload:2.1,spread:1.6,pellets:8,adsFov:.76,range:[5,15],targetSize:1.25}, sniper:{name:'スナイパーライフル',cooldown:1.05,recoil:2.2,automatic:false,mag:5,reload:2.25,spread:0.12,adsFov:.34,range:[20,30],targetSize:.7}, assault:{name:'アサルトライフル',cooldown:.105,recoil:1,automatic:true,mag:30,reload:1.8,spread:0.30,adsFov:.62,range:[10,30],targetSize:.9}, smg:{name:'SMG',cooldown:.065,recoil:1.35,automatic:true,mag:30,reload:1.55,spread:0.58,adsFov:.72,range:[5,20],targetSize:1.05} };
 function weaponInfo(){ return WEAPONS[C.weapon] || WEAPONS.assault; }
 function weaponCooldown(){ return weaponInfo().cooldown; }
@@ -219,9 +223,9 @@ let W = 800, H = 600, DPR = 1, BG = null;
 function field() { return { x0: W * 0.08, x1: W * 0.92, y0: H * 0.19, y1: H * 0.58 }; }  // 出現位置は中央寄りを維持
 function movementBox(m) { const f = field(); return { x0: m, x1: W - m, y0: f.y0 + m, y1: f.y1 - m }; } // 移動標的は半径分の余白を残して画面左右端まで移動
 function unitR() { return H * 0.62 * Math.pow(90 / clamp(S.fov, 60, 120), 0.9); } // FOVで標的の見かけの大きさが変わる
-/* ============ カメラ視点：全周360度を連続して見回す ============ */
+/* ============ カメラ視点：水平180度（左右各90度） ============ */
 /* view.x はパノラマ座標(px)。角度換算はFOVを基準にし、標的レーンは正面±45度のまま保つ。 */
-const LOOK = { yaw: 180, up: 0.35, down: 0.30, soft: 0.2, targetYaw: 45 };
+const LOOK = { yaw: 90, up: 0.35, down: 0.30, soft: 0.2, targetYaw: 45 };
 function pixelsPerDegree() { return W / clamp(S.fov, 60, 120); }
 function viewYawDegrees() { return G.view.x / pixelsPerDegree(); }
 function targetYawDegrees(t) { return ((t.nx * W - W / 2) / pixelsPerDegree()); }
@@ -266,7 +270,7 @@ function buildBG() {
 }
 function railY() { const L = lookLimits(); return H * 0.147 - clamp(G.view.y, -L.up, L.down); } // 標的を吊るレールの画面y（視点の上下に追従）
 function drawScene() {
-  const L = lookLimits(), vx = clamp(G.view.x, -L.x, L.x), vy = clamp(G.view.y, -L.up, L.down), hz = SC.hz, K = SC.K, hy = hz - vy;
+  const L = lookLimits(), player=G.player||{}, vx = clamp(G.view.x + (player.x||0)*42 + (player.z||0)*12, -L.x, L.x), vy = clamp(G.view.y, -L.up, L.down), hz = SC.hz, K = SC.K, hy = hz - vy;
   const layer = (k, fn) => { ctx.save(); ctx.translate(-vx * k, -vy); fn(); ctx.restore(); };
   const poly = (pts, base, fill) => { ctx.beginPath(); ctx.moveTo(pts[0][0], hz + pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], hz + pts[i][1]); ctx.lineTo(pts[pts.length - 1][0], hz + base); ctx.lineTo(pts[0][0], hz + base); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); };
   // 晴天の空：上空の青から地平線の霞へ連続する大気グラデーション
@@ -330,7 +334,7 @@ function drawScene() {
     ctx.fillStyle = '#2b2d2f'; for (const x of SC.hangers) ctx.fillRect(x, H * 0.147, 6, H * 0.02);
   });
 }
-const G = { phase: 'menu', paused: false, aim: { x: 400, y: 300 }, view: { x: 0, y: 0 }, targets: [], marks: [], pops: [], triggerHeld: false, fireMode: 'auto', ads: 0, ammo: 30, reloadT: 0 };
+const G = { phase: 'menu', paused: false, aim: { x: 400, y: 300 }, view: { x: 0, y: 0 }, player: { x: 0, z: 0, height: 1.7, jumpY: 0, vy: 0, grounded: true, originX: 0, originZ: 0 }, keys: Object.create(null), targets: [], marks: [], pops: [], triggerHeld: false, fireMode: 'auto', ads: 0, ammo: 30, reloadT: 0 };
 function resize() {
   const ow = W, oh = H;
   DPR = Math.min(window.devicePixelRatio || 1, 2); W = Math.max(320, window.innerWidth); H = Math.max(240, window.innerHeight);
@@ -360,7 +364,24 @@ function params() {
 function rpx(t) { return t.rn * unitR() * 1.0; }                  // 標的の基準半径(px)
 function tScale(t) { return t.st === 'in' ? t.a : t.st === 'out' ? t.a : 1; }
 function curR(t) { if(t.world3d&&window.Aim3D&&Aim3D.projectPoint){const p=Aim3D.projectPoint(t.world3d.position,cameraOpts());if(p&&p.visible)return t.world3d.radius*W/(2*Math.tan(cameraOpts().fov*Math.PI/360)*p.depth)*(0.35+0.65*tScale(t));} return rpx(t) * (0.35 + 0.65 * tScale(t)); }
-function cameraOpts() { const fov=S.fov*(1-(G.ads||0)*(1-weaponInfo().adsFov)); return {yaw:viewYawDegrees(),pitch:-(G.view.y/Math.max(1,H))*55,fov,width:W,height:H}; }
+function cameraOpts() { const fov=S.fov*(1-(G.ads||0)*(1-weaponInfo().adsFov)); return {yaw:viewYawDegrees(),pitch:-(G.view.y/Math.max(1,H))*55,fov,baseFov:S.fov,width:W,height:H,player:G.player}; }
+function areaBounds() { const a=MOVE_AREA[C.area]||MOVE_AREA.standard; return {x0:G.player.originX-a.width/2,x1:G.player.originX+a.width/2,z0:G.player.originZ-a.depth/2,z1:G.player.originZ+a.depth/2}; }
+function keepTargetOutsideMoveArea(point, cam) {
+  const b=areaBounds(), margin=1.2, eyeX=cam.player.x, eyeZ=7+cam.player.z;
+  let dx=point[0]-eyeX,dz=point[2]-eyeZ,len=Math.hypot(dx,dz);
+  if(len<0.001){dx=Math.sin(cam.yaw*Math.PI/180);dz=-Math.cos(cam.yaw*Math.PI/180);len=1;}
+  dx/=len;dz/=len;
+  const inside=()=>point[0]>b.x0-margin&&point[0]<b.x1+margin&&point[2]>7+b.z0-margin&&point[2]<7+b.z1+margin;
+  for(let step=0;inside()&&step<80;step++){point[0]+=dx*.5;point[2]+=dz*.5;}
+  return {x:point[0],z:point[2]};
+}
+function updatePlayer(dt) {
+  const keys=G.keys, forward=(keys.w?1:0)-(keys.s?1:0), strafe=(keys.d?1:0)-(keys.a?1:0), len=Math.hypot(forward,strafe)||1, yaw=viewYawDegrees()*Math.PI/180, speed=(keys.shift?3.0:5.2)*(keys.control||keys.c?0.48:1);
+  if(forward||strafe){const f=forward/len,r=strafe/len,b=areaBounds(),xStep=(Math.sin(yaw)*f+Math.cos(yaw)*r)*speed*dt,zStep=(-Math.cos(yaw)*f+Math.sin(yaw)*r)*speed*dt,nx=clamp(G.player.x+xStep,b.x0,b.x1),nz=clamp(G.player.z+zStep,b.z0,b.z1),blocked=(x,z)=>window.Aim3D&&Aim3D.isPlayerBlocked&&Aim3D.isPlayerBlocked(x,7+z);if(!blocked(nx,nz)){G.player.x=nx;G.player.z=nz;}else{const canX=!blocked(nx,G.player.z),canZ=!blocked(G.player.x,nz);if(canX&&canZ){if(Math.abs(xStep)>=Math.abs(zStep))G.player.x=nx;else G.player.z=nz;}else if(canX)G.player.x=nx;else if(canZ)G.player.z=nz;}}
+  if(keys.space&&G.player.grounded){G.player.vy=5.5;G.player.grounded=false;keys.space=false;}
+  if(!G.player.grounded){G.player.vy-=15*dt;G.player.jumpY+=G.player.vy*dt;if(G.player.jumpY<=0){G.player.jumpY=0;G.player.vy=0;G.player.grounded=true;}}
+  const targetHeight=(keys.control||keys.c)?1.1:1.7; G.player.height+=(targetHeight-G.player.height)*Math.min(1,dt*12);
+}
 function tx(t) { if(t.world3d&&window.Aim3D&&Aim3D.projectPoint){const p=Aim3D.projectPoint(t.world3d.position,cameraOpts());return p&&p.visible?p.x:NaN;} return t.nx * W - G.view.x; }
 function ty(t) { if(t.world3d&&window.Aim3D&&Aim3D.projectPoint){const p=Aim3D.projectPoint(t.world3d.position,cameraOpts());return p&&p.visible?p.y:NaN;} return t.ny * H - G.view.y; }
 function effAim() { return { x: W / 2, y: H / 2 }; }
@@ -415,11 +436,13 @@ function spawnTarget(opts) {
   const t = { id: ++TID, nx: (pos.x + G.view.x) / W, ny: (pos.y + G.view.y) / H, rn: p.rn, kind: (opts && opts.kind) || ({ reaction: 'steel', precision: 'prec' }[C.mode] || 'sil'), st: 'in', a: 0, born: G.t, life: (opts && opts.life) || p.life, vx: 0, vy: 0, marks: [], ang: rand(0, Math.PI * 2), phase: rand(0, 6), spd: p.speed };
   const w=weaponInfo(), cam=cameraOpts(); let distance,point;
   if(window.Aim3D&&Aim3D.pointFromScreen){
+    let clearLane=false;
     for(let attempt=0;attempt<80;attempt++){
-      distance=rand(w.range[0],w.range[1]);point=Aim3D.pointFromScreen(pos.x,H*.52,distance,cam);point[1]=1.38+rand(-.12,.12);
-      if(!Aim3D.isOccluded||!Aim3D.isOccluded(point))break;
-      if(!opts?.pos){const candidate=pickPos(p.rn);if(candidate)pos=candidate;}
+      distance=rand(w.range[0],w.range[1]);point=Aim3D.pointFromScreen(pos.x,H*.52,distance,cam);point[1]=1.38+rand(-.12,.12);keepTargetOutsideMoveArea(point,cam);distance=Math.hypot(point[0]-cam.player.x,point[2]-(7+cam.player.z));
+      if(!Aim3D.isOccluded||!Aim3D.isOccluded(point,cam)){clearLane=true;break;}
+      const candidate=pickPos(p.rn);if(candidate)pos=candidate;
     }
+    if(!clearLane)return null;
     t.world3d={position:point,distance,radius:.38*w.targetSize*clamp(p.rn/.075,.65,1.4)};
     if(C.move==='h'||C.move==='v'){const a=cam.yaw*Math.PI/180,vertical=C.move==='v',speedTier=Math.floor(Math.random()*3),widthTier=Math.floor(Math.random()*3);t.worldMove={origin:point.slice(),axis:vertical?[0,1,0]:[Math.cos(a),0,Math.sin(a)],offset:0,direction:Math.random()<.5?-1:1,range:vertical?Math.min(1,distance*.1):distance*.1*[4,5,6][widthTier],widthTier,speed:[1.4,1.6,1.8][speedTier],speedTier};}
     const projected=Aim3D.projectPoint(point,cam);if(projected&&projected.visible){t.nx=(projected.x+G.view.x)/W;t.ny=(projected.y+G.view.y)/H;}
@@ -432,10 +455,12 @@ function killTarget(t) { if (t.st !== 'out') { t.st = 'out'; t.a = 1; if(C.mode=
 
 function moveTarget(t, dt) {
   if(t.worldMove&&t.world3d&&window.Aim3D&&Aim3D.projectPoint){
-    const m=t.worldMove,limit=m.range/2;m.offset+=m.direction*m.speed*dt;
+    const m=t.worldMove,limit=m.range/2,oldOffset=m.offset;m.offset+=m.direction*m.speed*dt;
     if(m.offset>limit){m.offset=limit-(m.offset-limit);m.direction=-1;}else if(m.offset< -limit){m.offset=-limit+(-limit-m.offset);m.direction=1;}
     m.offset=clamp(m.offset,-limit,limit);
     for(let i=0;i<3;i++)t.world3d.position[i]=m.origin[i]+m.axis[i]*m.offset;
+    const cam=cameraOpts();if(Aim3D.isOccluded&&Aim3D.isOccluded(t.world3d.position,cam)){m.offset=oldOffset;m.direction*=-1;for(let i=0;i<3;i++)t.world3d.position[i]=m.origin[i]+m.axis[i]*m.offset;}
+    const beforeX=t.world3d.position[0],beforeZ=t.world3d.position[2],outside=keepTargetOutsideMoveArea(t.world3d.position,cam);m.origin[0]+=outside.x-beforeX;m.origin[2]+=outside.z-beforeZ;t.world3d.distance=Math.hypot(t.world3d.position[0]-cam.player.x,t.world3d.position[2]-(7+cam.player.z));
     const projected=Aim3D.projectPoint(t.world3d.position,cameraOpts());if(projected){t.nx=(projected.x+G.view.x)/W;t.ny=(projected.y+G.view.y)/H;}
     return;
   }
@@ -456,9 +481,11 @@ function moveTarget(t, dt) {
 }
 
 /* ---- セッション管理 ---- */
-function condKey(c) { return [c.mode, c.diff, c.size, c.move, c.freq, c.time].join('|'); }
+function condKey(c) { return [c.mode, c.diff, c.size, c.move, c.freq, c.time, c.area || 'standard'].join('|'); }
 function startSession() {
   audioInit();
+  G.keys=Object.create(null); G.player.x=G.player.originX=0; G.player.z=G.player.originZ=0; G.player.height=1.7; G.player.jumpY=0; G.player.vy=0; G.player.grounded=true;
+  if(document.fullscreenEnabled&&!document.fullscreenElement&&document.documentElement.requestFullscreen){const fs=document.documentElement.requestFullscreen();if(fs&&fs.catch)fs.catch(()=>{});}
   G.stats = newStats(); G.targets = []; G.marks = []; G.pops = []; G.t = 0; G.cd = 3; G.cool = 0; G.queued = false; G.triggerHeld = false; G.ads = 0; G.adsWanted = false; G.reloadT = 0; G.ammo = weaponInfo().mag; G.rec = 0; G.shake = 0; G.flash = 0; G.spawnT = 0; G.spawnQueued=0; G.lastSpawn = null;
   G.limit = Number(C.time) || 60; G.paused = false; G.phase = 'countdown'; G.rs = 'wait'; G.rWait = 0; G.cueTimer = 0; G.lastCount = 4;
   G.aim.x = W / 2; G.aim.y = H / 2; G.view.x = 0; G.view.y = 0;
@@ -470,12 +497,13 @@ function startSession() {
 function beginRun() {
   G.phase = 'running'; G.t = 0; SFX.start(); setCue('開始', 0.7);
   if (C.mode === 'flick') { G.spawnT = 0; const p=params(); for(let i=0;i<p.max;i++)if(!spawnTarget({}))break; }
-  if (C.mode === 'tracking') { const t = spawnTarget({ pos: { x: W / 2, y: (field().y0 + field().y1) / 2 }, life: 1e9 }); t.kind = 'sil'; }
+  if (C.mode === 'tracking') { const t = spawnTarget({ pos: { x: W / 2, y: (field().y0 + field().y1) / 2 }, life: 1e9 }); if(t)t.kind = 'sil'; }
   if (C.mode === 'reaction') { G.rs = 'wait'; G.rWait = rand(1.0, 2.6); }
 }
 function setCue(text, secs, small) { const c = $('cue'); c.textContent = text; c.classList.toggle('sm', !!small); c.classList.toggle('hidden', !text); G.cueTimer = secs || 0; }
 
 function update(dt) {
+  if(G.phase==='running') updatePlayer(dt);
   G.ads=clamp(G.ads+(G.adsWanted?1:-1)*dt/0.12,0,1);
   if(G.reloadT>0){if(!S.reload){G.reloadT=0;G.ammo=weaponInfo().mag;}else{G.reloadT=Math.max(0,G.reloadT-dt);if(G.reloadT===0)G.ammo=weaponInfo().mag;}}
   G.rec = Math.max(0, G.rec - dt / 0.16 * 1);               // 反動は一定時間で元に戻る（フレームレート非依存）
@@ -513,7 +541,7 @@ function update(dt) {
       if (activeTargets().length === 0) {
         G.rWait -= dt;
         if (G.rs === 'gap' && G.rWait <= 0) { G.rs = 'wait'; G.rWait = rand(1.0, 2.6); setCue('待機…', 0, true); }
-        else if (G.rs === 'wait' && G.rWait <= 0) { G.rs = 'live'; G.cueT = G.t; G.rFirst = false; spawnTarget({ life: Math.max(1.4, p.life) }); SFX.start(); setCue('撃て！', 0.5); }
+        else if (G.rs === 'wait' && G.rWait <= 0) { const t=spawnTarget({ life: Math.max(1.4, p.life) }); if(t){G.rs = 'live'; G.cueT = G.t; G.rFirst = false; SFX.start(); setCue('撃て！', 0.5);}else G.rWait=.25; }
       }
     }
   } else if (C.mode === 'precision') {
@@ -574,7 +602,7 @@ function summarize() {
   if (s.impacts.length >= 2) { const cx = avg(s.impacts.map(i => i.dx)), cy = avg(s.impacts.map(i => i.dy)); group = avg(s.impacts.map(i => Math.hypot(i.dx - cx, i.dy - cy))) * 100; }
   const score = s.score + (C.mode === 'tracking' ? Math.round(s.trackT * 50) : 0);
   return {
-    ts: new Date().toISOString(), key: condKey(C), mode: C.mode, diff: C.diff, time: Number(C.time), size: C.size, move: C.move, freq: C.freq,
+    ts: new Date().toISOString(), key: condKey(C), mode: C.mode, diff: C.diff, time: Number(C.time), size: C.size, move: C.move, freq: C.freq, area: C.area || 'standard',
     shots: s.shots, hits: s.hits, misses: s.misses, acc: s.shots ? s.hits / s.shots * 100 : 0,
     avgRt: avg(s.rts), bestRt: s.rts.length ? Math.min(...s.rts) : null, avgErrPct: avg(s.errPct), avgErrPx: avg(s.errPx),
     score, fouls: s.fouls, expired: s.expired, trackPct: s.trackTotal ? s.trackT / s.trackTotal * 100 : null, group
@@ -590,8 +618,9 @@ function endSession() {
   $('hud').classList.add('hidden'); showResult(r, prev);
 }
 function quitToMenu() {
-  G.phase = 'menu'; G.paused = false; stopLoop(); setCue('', 0);
+  G.phase = 'menu'; G.paused = false; clearInput(); stopLoop(); setCue('', 0);
   if (typeof releaseLock === 'function') releaseLock();
+  if(document.fullscreenElement&&document.exitFullscreen){const fs=document.exitFullscreen();if(fs&&fs.catch)fs.catch(()=>{});}
   ['hud', 'pause', 'result', 'settings'].forEach(id => $(id).classList.add('hidden')); $('cue').classList.add('hidden');
   $('menu').classList.remove('hidden'); G.targets = []; G.marks = []; G.pops = []; refreshMenu(); render();
 }
@@ -602,7 +631,7 @@ function startLoop() { if (!raf) { lastTs = performance.now(); raf = requestAnim
 function stopLoop() { if (raf) cancelAnimationFrame(raf); raf = 0; }
 function pauseGame() {
   if (G.paused || (G.phase !== 'running' && G.phase !== 'countdown')) return;
-  G.paused = true; G.triggerHeld = false; G.queued = false; G.adsWanted=false; G.ads=0; G.pausedAt = performance.now(); stopLoop(); if (typeof releaseLock === 'function') releaseLock();
+  G.paused = true; G.keys=Object.create(null); G.triggerHeld = false; G.queued = false; G.adsWanted=false; G.ads=0; G.pausedAt = performance.now(); stopLoop(); if (typeof releaseLock === 'function') releaseLock();
   $('pause').classList.remove('hidden'); render();
 }
 function resumeGame() {
@@ -669,7 +698,7 @@ function render() {
   if (!BG) return;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
   const cam=cameraOpts();
-  if (window.Aim3D && Aim3D.supported) Aim3D.render({ ...cam, weapon: C.weapon || 'assault', kick: S.recoil ? G.rec * S.recoilAmt : 0, ads:G.ads, reload:G.reloadT>0?1-G.reloadT/G.reloadDuration:0, targets:G.targets.filter(t=>t.world3d).map(t=>({position:t.world3d.position,radius:t.world3d.radius,kind:t.kind,alpha:tScale(t),marks:t.marks})) });
+  if (window.Aim3D && Aim3D.supported) Aim3D.render({ ...cam, quality:S.quality||'standard', boundary: areaBounds(), weapon: C.weapon || 'assault', kick: S.recoil ? G.rec * S.recoilAmt : 0, ads:G.ads, reload:G.reloadT>0?1-G.reloadT/G.reloadDuration:0, targets:G.targets.filter(t=>t.world3d).map(t=>({position:t.world3d.position,radius:t.world3d.radius,kind:t.kind,alpha:tScale(t),marks:t.marks})) });
   ctx.save();
   if (S.shake && G.shake > 0 && G.phase === 'running' && !G.paused) ctx.translate((Math.random() - 0.5) * 5 * G.shake, (Math.random() - 0.5) * 5 * G.shake);
   for (const m of G.marks) { ctx.globalAlpha = Math.min(1, m.life); ctx.fillStyle = 'rgba(15,15,12,.9)'; ctx.beginPath(); ctx.arc(m.x, m.y, 2.6, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(220,210,180,.7)'; ctx.stroke(); ctx.globalAlpha = 1; }
@@ -692,7 +721,7 @@ function updateHUD() {
   $('hReady').textContent = G.reloadT>0 ? 'リロード '+G.reloadT.toFixed(1)+'s' : G.cool > 0 ? '射撃間隔' : (weaponInfo().automatic ? (G.fireMode === 'auto' ? 'AUTO' : 'SEMI') : 'SEMI');
   const rangeTarget=G.targets.find(t=>t.world3d&&Number.isFinite(tx(t)));$('hAmmo').textContent=(S.reload?'／ '+G.ammo+' / '+weaponInfo().mag:'／ 弾数無制限')+(rangeTarget?' ／ '+rangeTarget.world3d.distance.toFixed(0)+'m':'')+(G.ads>0.5?' ／ ADS':'');
   $('hControls').textContent='／ 左長押し・右クリックADS・'+(S.reload?'Rリロード':'リロード無効')+'・V切替';
-  $('hCfg').textContent = MODE_NAME[C.mode] + '／' + DIFF_NAME[C.diff] + '／標的' + SIZE_NAME[C.size] + '／' + MOVE_NAME[C.move] + '／上限' + FREQ_NAME[C.freq] + '／' + C.time + '秒' + (C.mode === 'tracking' ? '／追従 ' + (s.trackTotal ? (s.trackT / s.trackTotal * 100).toFixed(0) + '%' : '-') : '') + (C.mode === 'reaction' ? '／フライング ' + s.fouls : '') + '／武器 ' + weaponInfo().name;
+  $('hCfg').textContent = MODE_NAME[C.mode] + '／' + DIFF_NAME[C.diff] + '／標的' + SIZE_NAME[C.size] + '／' + MOVE_NAME[C.move] + '／範囲 ' + ({narrow:'狭',standard:'標準',wide:'広'}[C.area]||'標準') + '／位置 X ' + (G.player.x-G.player.originX).toFixed(1) + 'm Z ' + (G.player.z-G.player.originZ).toFixed(1) + 'm／上限' + FREQ_NAME[C.freq] + '／' + C.time + '秒' + (C.mode === 'tracking' ? '／追従 ' + (s.trackTotal ? (s.trackT / s.trackTotal * 100).toFixed(0) + '%' : '-') : '') + (C.mode === 'reaction' ? '／フライング ' + s.fouls : '') + '／武器 ' + weaponInfo().name;
 }
 
 /* ============ 入力（ポインターロック／画面内照準） ============ */
@@ -723,29 +752,33 @@ document.addEventListener('mousemove', e => {
 });
 cv.addEventListener('mousedown', e => { if(e.button===2){e.preventDefault();G.adsWanted=true;return;} if (e.button !== 0) return; e.preventDefault(); audioInit(); if (G.phase === 'running' && !G.paused) { G.triggerHeld = true; fire(); } });
 document.addEventListener('mouseup', e => { if (e.button === 0) { G.triggerHeld = false; G.queued = false; } if(e.button===2)G.adsWanted=false; });
-window.addEventListener('blur', () => { G.triggerHeld = false; G.queued = false; G.adsWanted=false; });
+function clearInput() { G.keys=Object.create(null); G.triggerHeld=false; G.queued=false; G.adsWanted=false; }
+window.addEventListener('blur', clearInput);
 cv.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('keydown', e => {
+  const key=e.key.toLowerCase();
+  if(['w','a','s','d','shift','control','c',' '].includes(key) && (G.phase==='running'||G.phase==='countdown') && !G.paused){G.keys[key===' '?'space':key]=true;if(key===' ')e.preventDefault();}
   if (e.key.toLowerCase() === 'v' && weaponInfo().automatic && !e.repeat) { G.fireMode = G.fireMode === 'auto' ? 'semi' : 'auto'; G.queued = false; updateHUD(); }
   if (e.key.toLowerCase()==='r'&&!e.repeat&&G.phase==='running'&&!G.paused)startReload();
   if (e.key === 'Escape') {
     if (G.phase === 'running' || G.phase === 'countdown') { if (!G.paused) pauseGame(); else if ($('settings').classList.contains('hidden') && performance.now() - (G.pausedAt || 0) > 400) resumeGame(); }
   }
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
+document.addEventListener('keyup', e => {const key=e.key.toLowerCase();G.keys[key===' '?'space':key]=false;});
+document.addEventListener('visibilitychange', () => { if (document.hidden) { clearInput(); pauseGame(); } });
 window.addEventListener('resize', resize);
 
 /* ============ メニュー・設定・結果 ============ */
 function refreshMenu() {
   document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('sel', b.dataset.mode === C.mode));
-  $('selTime').value = C.time; $('selWeapon').value = C.weapon || 'assault'; $('selDiff').value = C.diff; $('selSize').value = C.size; $('selMove').value = C.move; $('selFreq').value = C.freq;
+  $('selTime').value = C.time; $('selWeapon').value = C.weapon || 'assault'; $('selArea').value = C.area || 'standard'; $('selDiff').value = C.diff; $('selSize').value = C.size; $('selMove').value = C.move; $('selFreq').value = C.freq;
   $('modeDesc').textContent = MODE_DESC[C.mode];
   const h = loadHist().filter(x => x.key === condKey(C));
   $('histInfo').innerHTML = h.length ? '記録 ' + h.length + ' 回 ／ 最高スコア <b>' + Math.max(...h.map(x => x.score)) + '</b> ／ 直近スコア <b>' + h[h.length - 1].score + '</b>（命中率 ' + h[h.length - 1].acc.toFixed(1) + '%）' : 'この条件の記録はまだありません。';
 }
 function setCfg(k, v) { C[k] = k === 'time' ? Number(v) : v; saveObj(KEY_C, C); refreshMenu(); }
 document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', () => setCfg('mode', b.dataset.mode)));
-['Time:time', 'Size:size', 'Move:move', 'Freq:freq', 'Weapon:weapon'].forEach(s => { const [id, k] = s.split(':'); $('sel' + id).addEventListener('change', e => { setCfg(k, e.target.value); render(); updateHUD(); }); });
+['Time:time', 'Size:size', 'Move:move', 'Freq:freq', 'Weapon:weapon', 'Area:area'].forEach(s => { const [id, k] = s.split(':'); $('sel' + id).addEventListener('change', e => { setCfg(k, e.target.value); render(); updateHUD(); }); });
 $('selDiff').addEventListener('change', e => { const p = PRESET[e.target.value]; C.diff = e.target.value; Object.assign(C, p); saveObj(KEY_C, C); refreshMenu(); });
 $('btnStart').addEventListener('click', startSession);
 $('btnSettings').addEventListener('click', () => { $('settings').classList.remove('hidden'); });
@@ -760,7 +793,7 @@ $('btnReset').addEventListener('click', () => $('confirm').classList.remove('hid
 $('btnConfirmNo').addEventListener('click', () => $('confirm').classList.add('hidden'));
 $('btnConfirmYes').addEventListener('click', () => { try { localStorage.removeItem(KEY_H); } catch (e) { } $('confirm').classList.add('hidden'); refreshMenu(); });
 $('btnCsv').addEventListener('click', () => {
-  const h = loadHist(), cols = ['ts', 'mode', 'diff', 'time', 'size', 'move', 'freq', 'shots', 'hits', 'misses', 'acc', 'avgRt', 'bestRt', 'avgErrPct', 'avgErrPx', 'score', 'fouls', 'expired', 'trackPct', 'group'];
+  const h = loadHist(), cols = ['ts', 'mode', 'diff', 'time', 'size', 'move', 'freq', 'area', 'shots', 'hits', 'misses', 'acc', 'avgRt', 'bestRt', 'avgErrPct', 'avgErrPx', 'score', 'fouls', 'expired', 'trackPct', 'group'];
   const csv = '﻿' + cols.join(',') + '\n' + h.map(r => cols.map(c => r[c] == null ? '' : r[c]).join(',')).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'aim-records.csv'; document.body.appendChild(a); a.click(); a.remove(); // ローカル保存のみ（外部送信なし）
 });
@@ -769,6 +802,7 @@ const SBIND = [['sSensX', 'sensX', 'oSensX', v => v.toFixed(2)], ['sSensY', 'sen
 SBIND.forEach(([id, key, out, fmt]) => { const el = $(id); el.value = S[key]; $(out).textContent = fmt(Number(S[key])); el.addEventListener('input', () => { const prev = S[key]; S[key] = Number(el.value); if (key === 'fov' && prev > 0) { G.view.x = G.view.x / (W / prev) * (W / S.fov); clampView(); } $(out).textContent = fmt(S[key]); saveObj(KEY_S, S); if (key === 'fov') render(); }); });
 [['sLock', 'lock'], ['sReload', 'reload'], ['sRecoil', 'recoil'], ['sShake', 'shake'], ['sFlash', 'flash'], ['sMute', 'mute']].forEach(([id, key]) => { const el = $(id); el.checked = !!S[key]; el.addEventListener('change', () => { S[key] = el.checked; if(key==='reload'&&!S.reload){G.reloadT=0;G.ammo=weaponInfo().mag;} saveObj(KEY_S, S); updateHUD(); }); });
 $('sCrossColor').value = S.crossColor; $('sCrossColor').addEventListener('change', e => { S.crossColor = e.target.value; saveObj(KEY_S, S); });
+$('sQuality').value = ['low','standard','high'].includes(S.quality) ? S.quality : 'standard'; $('sQuality').addEventListener('change', e => { S.quality=e.target.value; saveObj(KEY_S,S); render(); });
 
 function fmtMs(v) { return v == null ? '-' : Math.round(v * 1000) + ' ms'; }
 function delta(cur, prev, unit, lowerBetter, digits) {
@@ -778,7 +812,7 @@ function delta(cur, prev, unit, lowerBetter, digits) {
   return '<td class="n ' + (d === 0 ? '' : good ? 'pos' : 'neg') + '">' + arrow + val + (d === 0 ? '' : good ? '（改善）' : '') + '</td>';
 }
 function showResult(r, prev) {
-  $('rCfg').textContent = '条件: ' + MODE_NAME[r.mode] + '／' + DIFF_NAME[r.diff] + '／標的' + SIZE_NAME[r.size] + '／' + MOVE_NAME[r.move] + '／上限' + (FREQ_NAME[r.freq] || FREQ_NAME[{low:1,mid:2,high:3}[r.freq]]) + '／' + r.time + '秒';
+  $('rCfg').textContent = '条件: ' + MODE_NAME[r.mode] + '／' + DIFF_NAME[r.diff] + '／標的' + SIZE_NAME[r.size] + '／' + MOVE_NAME[r.move] + '／範囲 ' + ({narrow:'狭',standard:'標準',wide:'広'}[r.area]||'標準') + '／上限' + (FREQ_NAME[r.freq] || FREQ_NAME[{low:1,mid:2,high:3}[r.freq]]) + '／' + r.time + '秒';
   const rows = [
     ['合計スコア', r.score, prev && prev.score, '', false, 0, String(r.score)],
     ['命中数', r.hits, prev && prev.hits, '', false, 0, String(r.hits)],
@@ -831,6 +865,7 @@ window.__aim = {
 /* ============ 起動 ============ */
 (function init() {
   if (!['flick', 'tracking', 'reaction', 'precision'].includes(C.mode)) C.mode = DEF_CFG.mode;
+  if (!MOVE_AREA[C.area]) C.area = DEF_CFG.area;
   if ({low:'1',mid:'2',high:'3'}[C.freq]) C.freq = {low:'1',mid:'2',high:'3'}[C.freq];
   if (!['1','2','3','4','5'].includes(String(C.freq))) C.freq = DEF_CFG.freq;
   resize(); refreshMenu(); render();

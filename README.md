@@ -5,9 +5,13 @@
 - 起動: `index.html` をブラウザで開く
 - モード: フリック / トラッキング / 反応速度 / 精密射撃
 - 記録はブラウザ内(localStorage)のみに保存。外部送信なし。CSV出力可
-- 視点: 水平360度を見回せる。標的出現レーンは正面左右各45度。照準は常に画面中央に固定
+- 視点: 水平180度（正面から左右各90度）を見回せる。標的出現レーンは正面左右各45度。照準は常に画面中央に固定
+- 移動: WASD、Spaceでジャンプ、Ctrl/Cでしゃがみ、Shiftで低速移動。移動範囲は狭い/標準/広いから選択でき、床面のシアン線が境界を示す
 - 武器操作: アサルト/SMGは左クリック長押しで連射、Vでセミ/フル切替。右クリックADS、Rでリロード。標的は武器ごとの距離レンジで3D配置
-- 背景: 空・地平線・遠景の山/林・目印（塔・旗・鉄塔・格納庫・柱）・遠近のある地面を世界座標で描画。画像の繰り返しを使わないため継ぎ目が出ない
+- 描画: 独自WebGLで連続した3D地面・山並み・枝メッシュ付き針葉樹/広葉樹・草・岩・雲・訓練設備・立体標的・武器を描画。Poly HavenのCC0 Forest Ground 01 / Bark Brown 02の1Kアルベド・法線・粗さマップ（地面はAOも）を空間投影で適用。太陽光/環境光、接地影、距離フォグを使用。素材一覧: [ASSET_SOURCES.md](assets/polyhaven/ASSET_SOURCES.md)
+- 品質: 設定から軽量/標準/高品質を選択（描画解像度を調整）
+- 写実品質の現状と、目標画質に届かない理由・必要な移行作業: [グラフィック品質ギャップ](docs/graphics_realism_gap.md)
 - テスト: `pip install playwright && python tests/test_aim.py all`（149項目。視点・背景のみは `python tests/test_aim.py view`）
-- 最新要件: [viewpoint_and_environment_improvements_v2.md](viewpoint_and_environment_improvements_v2.md)
+- 統合要件: [Box上のAI-test Aim Lab操作性・リアルFPSグラフィック統合要件 v2.0](https://account.box.com/file/2646666231676)
+- 旧環境改善要件: [viewpoint_and_environment_improvements_v2.md](viewpoint_and_environment_improvements_v2.md)
 - 旧要件: [docs/viewpoint_and_environment_improvements.md](docs/viewpoint_and_environment_improvements.md)
