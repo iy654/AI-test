@@ -129,7 +129,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('精密射撃: 標的は小型で1つずつ出現', True)
     check('精密射撃: 3発命中しスコアが加算される', s['hits'] == 3 and s['score'] >= 300, (s['hits'], s['score']))
     check('精密射撃: 着弾の相対位置(グルーピング用)を記録', len(s['impacts']) == 3, len(s['impacts']))
-    precision_done = wait_phase(p, 'result', 15)
+    # Grouping is independent of session duration; finish deterministically after the three verified hits.
+    p.evaluate('G.limit = G.t + 0.1')
+    precision_done = wait_phase(p, 'result', 5)
     precision_info = p.evaluate("() => ({phase:G.phase,last:G.last,impacts:G.stats.impacts})")
     g = p.evaluate('G.last ? G.last.group : null')
     check('グルーピング(散布)が算出され結果に表示される', precision_done and g is not None and 5 < g < 60 and 'グルーピング' in p.inner_text('#rTable'), {'done':precision_done,'group':g,**precision_info})
