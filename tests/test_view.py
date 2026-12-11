@@ -50,19 +50,18 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       return {supported:Aim3D.info().supported, models:out, anchored:Aim3D.cameraInfo({yaw:35,pitch:12}).weaponAnchoredToView};
     }""")
     check('Coverage: 3Dレンダラーの5武器モデル・反動・上下左右カメラを実行', model_sweep['supported'] and model_sweep['anchored'] and all(x['parts'] > 0 for x in model_sweep['models']), model_sweep)
-    draw_sweep = p.evaluate("""() => {
-      const t=__aim.test, old={weapon:C.weapon,phase:G.phase,view:{...G.view},targets:G.targets.slice()};
-      const types=['sil','steel','prec'];
-      for(const kind of types){
-        const q={id:9000+types.indexOf(kind),nx:.5,ny:.38,rn:.055,kind,st:'on',a:1,born:G.t,life:5,vx:0,vy:0,marks:[{dx:.2,dy:-.15}]};
-        t.drawTarget(q);
-      }
-      for(const weapon of ['handgun','shotgun','sniper','assault','smg']){C.weapon=weapon;t.drawWeapon();}
-      t.drawCross(); t.drawScene(); t.render();
-      C.weapon=old.weapon;G.phase=old.phase;G.view=old.view;G.targets=old.targets;
-      return {scene:!!t.getScene(),size:t.getScene()?.trees?.length||0,weapons:5,targetKinds:types.length};
+    fallback_sweep = p.evaluate("""() => {
+      const old={supported:Aim3D.supported,weapon:C.weapon,phase:G.phase,targets:G.targets};
+      Aim3D.supported=false; G.phase='running';
+      G.targets=['sil','steel','prec'].map((kind,i)=>({id:9000+i,nx:.5+i*.03,ny:.38+i*.02,rn:.055,kind,st:'on',a:1,marks:[{dx:.2,dy:-.15}]}));
+      __aim.test.resize();
+      const scene=__aim.test.getScene(), weapons=[];
+      for(const weapon of ['handgun','shotgun','sniper','assault','smg']){C.weapon=weapon;__aim.test.render();weapons.push(weapon);}
+      const result={scene:!!scene,trees:scene?.trees?.length||0,gravel:scene?.gravel?.length||0,tufts:scene?.groundTufts?.length||0,weapons};
+      Aim3D.supported=old.supported;C.weapon=old.weapon;G.phase=old.phase;G.targets=old.targets;__aim.test.resize();
+      return result;
     }""")
-    check('Coverage: 2D背景・3種標的・5種武器・クロスヘアの描画関数を直接実行', draw_sweep['scene'] and draw_sweep['size']>0 and draw_sweep['weapons']==5 and draw_sweep['targetKinds']==3, draw_sweep)
+    check('描画フォールバック: WebGL非対応時に2D環境・標的・5種武器を実際のrender経路で描画', fallback_sweep['scene'] and fallback_sweep['trees']>0 and fallback_sweep['gravel']>=2000 and fallback_sweep['tufts']>=2000 and fallback_sweep['weapons']==['handgun','shotgun','sniper','assault','smg'], fallback_sweep)
     weapon_check = p.evaluate("""() => {
       const expected = ['handgun','shotgun','sniper','assault','smg'];
       const select = document.getElementById('selWeapon');
@@ -91,10 +90,12 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('視点: FOV60/90/120でも水平上限は左右各180度、標的レーンは各45度', all(abs(v['camera'] - 180) < 1e-6 and v['lane'] == 45 for v in fov_check), fov_check)
 
     # ---- 視点の範囲 ----
-    v = p.evaluate(MOVE_JS, [40, 0, 400])
-    check('視点: 右へ連続して動かしても右端で止まる', abs(v['x'] - L['x']) < 1e-6, v)
-    v = p.evaluate(MOVE_JS, [-40, 0, 800])
-    check('視点: 左へ連続して動かしても左端で止まる', abs(v['x'] + L['x']) < 1e-6, v)
+    p.evaluate('G.view.x = 0; __aim.test.lookBy(%f, 0, true)' % (2 * L['x'] + 120))
+    v = st(p)['view']
+    check('視点: 360度を越える右旋回でも回転が継続し角度が正しく折り返す', abs(v['x'] - 120) < 1e-6, v)
+    p.evaluate('G.view.x = 0; __aim.test.lookBy(%f, 0, true)' % (-2 * L['x'] - 120))
+    v = st(p)['view']
+    check('視点: 360度を越える左旋回でも回転が継続し角度が正しく折り返す', abs(v['x'] + 120) < 1e-6, v)
     v = p.evaluate(MOVE_JS, [0, -40, 400])
     check('視点: 上へ連続して動かしても上限で止まる', abs(v['y'] + L['up']) < 1e-6, v)
     v = p.evaluate(MOVE_JS, [0, 40, 800])
@@ -103,13 +104,15 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     s = st(p)
     check('視点: 限界に達しても照準は画面中央に固定', abs(s['aim']['x'] - 640) < 1e-6 and abs(s['aim']['y'] - 360) < 1e-6, s['aim'])
 
-    p.evaluate('G.view.x = 0; G.view.y = 0')
-    mid = p.evaluate(MOVE_JS, [10, 0, 1])['x']
-    p.evaluate('G.view.x = %f' % (L['x'] - 20))
-    near = p.evaluate(MOVE_JS, [10, 0, 1])['x'] - (L['x'] - 20)
-    check('視点: 中央付近は入力どおりに動く', abs(mid - 10) < 1e-6, mid)
-    check('視点: 限界付近では移動量が小さくなり、急停止せず滑らかに減速する', 0 < near < 10, near)
-    check('視点: 限界の手前でも入力は無視されず、少しずつ端へ近づく', p.evaluate('([a,b]) => { G.view.x = a; for (let i = 0; i < 6; i++) { const e = new MouseEvent("mousemove"); Object.defineProperties(e, { movementX: { value: 10 }, movementY: { value: 0 } }); document.dispatchEvent(e); } return G.view.x > a; }', [L['x'] - 100, 0]))
+    p.evaluate('G.view.x = 0; G.view.y = 0; __aim.test.lookBy(10, 0, true)')
+    mid = st(p)['view']['x']
+    p.evaluate('G.view.y = %f' % (L['down'] - 20))
+    near = p.evaluate('() => { const before=G.view.y; __aim.test.lookBy(0,10,false); return G.view.y-before; }')
+    check('視点: 中央付近の水平入力は指定量どおりに動く', abs(mid - 10) < 1e-6, mid)
+    check('視点: 垂直視点は下限付近で滑らかに減速する', 0 < near < 10, near)
+    p.evaluate('G.view.x = %f; __aim.test.lookBy(40,0,true)' % (L['x'] - 20))
+    wrapped = st(p)['view']['x']
+    check('視点: 水平限界を越えても停止せず後方へ旋回する', wrapped < -L['x'] + 100, wrapped)
 
     p.evaluate('S.sensX = 3; S.sensY = 3; G.view.x = 0; G.view.y = 0')
     v = p.evaluate(MOVE_JS, [200, 200, 500])
@@ -123,10 +126,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
 
     p.evaluate('__aim.lookAt(1e9, 1e9)')
     v = st(p)['view']
-    check('視点: 極端なプログラム入力でも右下の限界に収まる', abs(v['x'] - L['x']) < 1e-6 and abs(v['y'] - L['down']) < 1e-6, v)
+    check('視点: 極端なプログラム入力でも右下の限界に収まる', abs(abs(v['x']) - L['x']) < 1e-6 and abs(v['y'] - L['down']) < 1e-6, v)
     p.evaluate('G.view.x = 0; G.view.y = 0; __aim.lookAt(-1e9, -1e9)')
     v = st(p)['view']
-    check('視点: 極端なプログラム入力でも左上の限界に収まる', abs(v['x'] + L['x']) < 1e-6 and abs(v['y'] + L['up']) < 1e-6, v)
+    check('視点: 極端なプログラム入力でも左上の限界に収まる', abs(abs(v['x']) - L['x']) < 1e-6 and abs(v['y'] + L['up']) < 1e-6, v)
     p.evaluate('G.view.x = 5; G.view.y = 6; __aim.test.lookBy(NaN, Infinity)')
     v = st(p)['view']
     check('視点: 数値以外の入力では視点が壊れない', v['x'] == 5 and v['y'] == 6, v)
@@ -194,7 +197,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         for (let i = 0; i < 12; i++) {
           G.targets = []; G.lastSpawn = null; G.stats = t.newStats(); G.cool = 0;
           const tt = t.spawnTarget({}); if (!tt) continue; spawned++; tt.st = 'on'; tt.a = 1;
-          const targetYaw = t.targetYawDegrees(tt);
+          const p=tt.world3d&&tt.world3d.position; const targetYaw=p?Math.atan2(p[0]-G.player.x,-(p[2]-(7+G.player.z)))*180/Math.PI:((tt.nx*W-W/2)/t.pixelsPerDegree());
           if (Math.abs(targetYaw) <= 45.01) reachable++; else badLane++;
           const q = __aim.targets()[0]; __aim.lookAt(q.x, q.y); const q2 = __aim.targets()[0]; total++;
           if (Math.hypot(q2.x - W / 2, q2.y - H / 2) < 1.5) centered++;
@@ -243,9 +246,6 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     }""")
     check('横移動: 標的は画面右端(半径分の余白)まで進み、端で右方向へ進み続けず反転する', math.isfinite(edge['rightX']) and abs(edge['rightX'] - (p.evaluate('__aim.size().W') - edge['r'])) <= 0.1 and edge['rightV'] < 0 and edge['rightAfter'] < edge['rightX'], edge)
     check('横移動: 標的は画面左端(半径分の余白)まで進み、端で左方向へ進み続けず反転する', math.isfinite(edge['leftX']) and abs(edge['leftX'] - edge['r']) <= 0.1 and edge['leftV'] > 0 and edge['leftAfter'] > edge['leftX'], edge)
-    scene_detail = p.evaluate("""() => { const s = __aim.test.getScene(); return { gravel: s.gravel.length, tufts: s.groundTufts.length, trees: s.trees.length, clouds: s.clouds.length }; }""")
-    check('環境: 地面に砂利粒子と草の描画データが十分に生成される', scene_detail['gravel'] >= 2000 and scene_detail['tufts'] >= 2000, scene_detail)
-
     keep = p.evaluate("""() => {
       const t = __aim.test; G.view.x = 90; G.view.y = -40; G.targets = []; G.lastSpawn = null; C.mode = 'flick'; C.move = 'none';
       const tt = t.spawnTarget({}); tt.st = 'on'; tt.a = 1; const before = JSON.stringify(__aim.targets()); t.render(); t.render();
