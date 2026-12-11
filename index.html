@@ -399,10 +399,11 @@ function lookBy(dx, dy, hard) {
   clampView(); G.aim.x = W / 2; G.aim.y = H / 2;
 }
 function lookAtScreen(x, y) {
-  // Convert rectilinear screen offsets into angular movement before applying the panorama-based mouse offset.
+  // Convert rectilinear screen offsets to camera angles, then to the existing mouse/panorama units.
   const focal = W / (2 * Math.tan(clamp(S.fov, 60, 120) * Math.PI / 360));
-  const yawPx = Math.atan((x - W / 2) / focal) * 180 / Math.PI * pixelsPerDegree();
-  const pitchPx = Math.atan((y - H / 2) / focal) * 180 / Math.PI * pixelsPerDegree();
+  const dx = x - W / 2, dy = y - H / 2, L = lookLimits();
+  const yawPx = Math.abs(dx) > focal * 1e6 ? Math.sign(dx) * L.x : Math.atan(dx / focal) * 180 / Math.PI * pixelsPerDegree();
+  const pitchPx = Math.abs(dy) > focal * 1e6 ? Math.sign(dy) * (dy > 0 ? L.down : L.up) : Math.atan(dy / focal) * 180 / Math.PI * H / 55;
   lookBy(yawPx, pitchPx, true);
 } // 指定位置を中央へ（透視投影に合わせて角度換算）
 // 標的の中心を照準（画面中央）に合わせられる画面座標の範囲。視点の可動範囲の外にある位置へは標的を出さない
@@ -532,6 +533,13 @@ function update(dt) {
   const p = params();
   for (const t of G.targets) {
     if (t.st === 'out') continue;
+    if (G.t - t.born >= t.life) {
+      G.stats.expired++;
+      t.st = 'out'; t.a = 1;
+      if (C.mode === 'flick') G.spawnQueued++;
+      if (C.mode === 'reaction') { G.rs = 'gap'; G.rWait = 0.6; }
+      continue;
+    }
     const oldNx=t.nx,oldNy=t.ny;
     moveTarget(t, dt);
     if(t.world3d&&!t.worldMove&&window.Aim3D&&Aim3D.offsetPointByScreen)Aim3D.offsetPointByScreen(t.world3d.position,(t.nx-oldNx)*W,(t.ny-oldNy)*H,t.world3d.distance,cameraOpts());
