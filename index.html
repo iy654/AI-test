@@ -612,14 +612,16 @@ function update(dt) {
       if (C.mode === 'reaction') { G.rs = 'gap'; G.rWait = 0.6; }
       continue;
     }
-    const oldNx=t.nx,oldNy=t.ny;
+    const screenBefore=t.world3d&&!t.worldMove&&window.Aim3D&&Aim3D.projectPoint?Aim3D.projectPoint(t.world3d.position,cameraOpts()):null;
     moveTarget(t, dt);
-    if(t.world3d&&!t.worldMove&&window.Aim3D&&Aim3D.offsetPointByScreen){
+    if(t.world3d&&!t.worldMove&&window.Aim3D&&Aim3D.offsetPointByScreen&&(C.mode==='tracking'||t.vx||t.vy)){
+      const desiredX=t.nx*W-G.view.x,desiredY=t.ny*H-G.view.y;
+      const depth=screenBefore&&screenBefore.visible?screenBefore.depth:t.world3d.distance;
+      const dx=desiredX-(screenBefore&&screenBefore.visible?screenBefore.x:desiredX);
+      const dy=desiredY-(screenBefore&&screenBefore.visible?screenBefore.y:desiredY);
+      Aim3D.offsetPointByScreen(t.world3d.position,dx,dy,depth,cameraOpts());
       const projected=Aim3D.projectPoint(t.world3d.position,cameraOpts());
-      const depth=projected&&projected.visible?projected.depth:t.world3d.distance;
-      Aim3D.offsetPointByScreen(t.world3d.position,(t.nx-oldNx)*W,(t.ny-oldNy)*H,depth,cameraOpts());
-      const next=Aim3D.projectPoint(t.world3d.position,cameraOpts());
-      if(next&&next.visible)t.world3d.distance=next.depth;
+      if(projected&&projected.visible)t.world3d.distance=projected.depth;
     }
   }
   if (C.mode === 'flick') {
