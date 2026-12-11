@@ -898,20 +898,20 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       out.rayLook=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
       lookAtScreen(1e12,H/2);out.horizontalExtremeLook=Number.isFinite(G.view.x);
 
-      const oldRandom=Math.random;Math.random=()=>.5;G.lastSpawn=null;
+      const oldRandom=Math.random;Math.random=()=>.5;G.view.x=0;G.view.y=0;G.lastSpawn=null;
       G.targets=[{id:902,nx:.5,ny:.52,rn:.1,st:'on',a:1,marks:[]}];
       out.fullPlacementFallback=pickPos(.03)===null;
-      G.targets=[{id:903,nx:NaN,ny:NaN,rn:.03,st:'on',a:1,marks:[]}];
+      G.targets=[{id:903,nx:NaN,ny:NaN,rn:.03,st:'on',a:1,marks:[]}];G.lastSpawn=null;
       out.invalidTargetPlacementSkip=!!pickPos(.03);
       Math.random=oldRandom;G.targets=[];G.lastSpawn=null;
 
       const oldOccluded=Aim3D.isOccluded;
       Aim3D.isOccluded=()=>true;C.mode='flick';
       out.spawnOcclusionGuard=spawnTarget({pos:{x:W/2,y:H*.52}})===null;
-      Aim3D.isOccluded=()=>false;C.mode='tracking';C.move='v';
+      Aim3D.isOccluded=()=>false;G.view.x=0;G.view.y=0;C.mode='tracking';C.move='v';
       const verticalSpawn=spawnTarget({pos:{x:W/2,y:H*.52},life:10});
       out.verticalWorldMovement=!!verticalSpawn&&verticalSpawn.worldMove&&verticalSpawn.worldMove.axis[1]===1;
-      G.targets=[];C.move='h';C.mode='flick';
+      G.targets=[];G.view.x=0;G.view.y=0;C.move='h';C.mode='flick';
       const horizontalSpawn=spawnTarget({pos:{x:W/2,y:H*.52},life:10});
       out.horizontalWorldMovement=!!horizontalSpawn&&horizontalSpawn.worldMove&&Math.abs(horizontalSpawn.worldMove.axis[0])>.5;
       G.targets=[];
@@ -952,7 +952,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       S.lock=false;if(oldRequest)cv.requestPointerLock=oldRequest;else delete cv.requestPointerLock;
 
       const result=summarize();result.freq='mid';result.mode='flick';result.area='standard';showResult(result,null);
-      out.resultFrequencyFallback=$('rCfg').textContent.includes('中');
+      out.resultFrequencyFallback=$('rCfg').textContent.includes('2体');
       const defaults=Aim3D.pointFromScreen(W/2,H/2,20,{});
       const projected=Aim3D.projectPoint(defaults,{});
       Aim3D.offsetPointByScreen(defaults,2,3,20,{});
