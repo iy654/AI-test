@@ -764,8 +764,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.targets = []; G.lastSpawn = null; C.move = 'none';
       const position = pickPos(.03); Math.random = oldRandom;
       out.pickPosition = !!position && Number.isFinite(position.x) && Number.isFinite(position.y);
-      const moving = {nx:.5,ny:.5,rn:.03,vx:.1,vy:.1,st:'on',a:1};
-      C.mode = 'flick'; C.move = 'h'; moveTarget(moving,.1);
+      const moving = {nx:.5,ny:.5,rn:.03,ang:0,spd:.1,st:'on',a:1};
+      C.mode = 'tracking'; C.move = 'h'; moveTarget(moving,.1);
       out.screenTargetMove = moving.nx !== .5 && moving.ny === .5;
       out.conditionKeyDefault = condKey({mode:'flick',diff:'normal',size:'M',move:'none',freq:'2',time:60}).endsWith('standard');
 
