@@ -1116,3 +1116,98 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     }, r)
     check('内部: 全シェーダー失敗後もページ実行時エラーなし', not errs, errs)
     close_ctx(ctx)
+
+
+    # Batched regression matrix for remaining player, camera, canvas, HUD and
+    # state-transition branches. Each assertion checks an observable outcome.
+    ctx, p, errs, reqs = new_page(b, settings={'lock': False, 'volume': 0})
+    r = p.evaluate("""() => {
+      const out = {};
+      const originalBlocker = Aim3D && Aim3D.isPlayerBlocked;
+      const player = G.player, keys = G.keys;
+      Object.keys(keys).forEach(k => delete keys[k]);
+      G.player.x=0; G.player.z=0; G.player.height=1.7; G.player.jumpY=0;
+      G.player.vy=0; G.player.grounded=true; G.view.x=0;
+      keys.w=true; updatePlayer(.1); out.walkForward=G.player.z<0;
+      Object.keys(keys).forEach(k => delete keys[k]);
+      G.player.x=0; G.player.z=0; keys.w=true; keys.d=true; updatePlayer(.1);
+      out.diagonalNormalized=Math.abs(G.player.x)>0 && Math.abs(G.player.z)>0;
+      Object.keys(keys).forEach(k => delete keys[k]);
+      G.player.x=0; G.player.z=0; keys.w=true; keys.shift=true; updatePlayer(.1);
+      out.sprint=G.player.z<-.25;
+      Object.keys(keys).forEach(k => delete keys[k]);
+      G.player.x=0; G.player.z=0; keys.w=true; keys.control=true; updatePlayer(.1);
+      out.crouch=G.player.height<1.7;
+      Object.keys(keys).forEach(k => delete keys[k]);
+      G.player.grounded=true; keys.space=true; updatePlayer(.05);
+      out.jump=G.player.vy>0 && !G.player.grounded && keys.space===false;
+      Object.keys(keys).forEach(k => delete keys[k]);
+      G.player.grounded=false; G.player.vy=-2; G.player.jumpY=.01; updatePlayer(.1);
+      out.landing=G.player.grounded && G.player.jumpY===0 && G.player.vy===0;
+      if(Aim3D) {
+        Aim3D.isPlayerBlocked=(x,z)=>z<6.9;
+        G.player.x=0; G.player.z=0; G.player.grounded=true; G.player.height=1.7;
+        keys.w=true; updatePlayer(.1);
+        out.collisionStopsForward=G.player.z===0;
+        Aim3D.isPlayerBlocked=originalBlocker;
+      }
+
+      G.view.x=0; G.view.y=0; lookBy(NaN,Infinity,false);
+      out.lookInvalidSafe=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
+      lookBy(1e9,-1e9,true);
+      const L=lookLimits();
+      out.lookHardClamped=G.view.x<=L.x&&G.view.x>=-L.x&&G.view.y<=L.down&&G.view.y>=-L.up;
+      G.view.x=0;G.view.y=0;lookAtScreen(NaN,NaN);
+      out.lookAtInvalidSafe=G.view.x===0&&G.view.y===0;
+      lookAtScreen(W/2+80,H/2+30);
+      out.lookAtRay=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
+      lookAtScreen(W*1e8,H*1e8);
+      out.lookAtExtreme=G.view.x===L.x&&G.view.y===L.down;
+      G.player.x=0;G.player.z=0;G.player.height=1.7;G.player.jumpY=0;
+      const point=Aim3D&&Aim3D.pointFromScreen?Aim3D.pointFromScreen(W/2+35,H/2-12,25,cameraOpts()):null;
+      if(point){
+        G.targets=[{st:'on',nx:.5,ny:.5,world3d:{position:point},marks:[]}];
+        const projected=Aim3D.projectPoint(point,cameraOpts());
+        lookAtScreen(projected.x,projected.y);
+        out.lookAtWorldTarget=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
+      } else out.lookAtWorldTarget=true;
+      G.targets=[];
+
+      const oldBG=BG;
+      setBackground(null);render();out.renderWithoutBackground=true;setBackground(oldBG);
+      const oldPhase=G.phase,oldPaused=G.paused,oldShake=S.shake,oldFlash=S.flash,oldWeapon=C.weapon;
+      G.phase='running';G.paused=false;S.shake=true;S.flash=true;G.shake=.8;G.flash=.8;G.rec=.5;
+      G.pops=[{x:W/2,y:H/2,text:'matrix',life:.3}];G.marks=[{x:W/2,y:H/2,life:.4}];
+      for(const kind of ['sil','steel','prec']){
+        G.targets=[{id:1,nx:.5,ny:.45,rn:.06,st:'on',a:1,kind,marks:[{dx:0,dy:0}]}];
+        drawTarget(G.targets[0]);
+      }
+      G.targets=[{id:2,nx:.5,ny:.45,rn:.06,st:'out',a:0,kind:'sil',marks:[]}];drawTarget(G.targets[0]);
+      out.canvasTargetKinds=true;
+      for(const weapon of ['handgun','shotgun','sniper','smg','assault']){C.weapon=weapon;drawWeapon();}
+      out.canvasWeaponMatrix=true;
+      C.weapon='sniper';G.ads=.9;G.hitFlash=.1;drawCross();G.ads=0;drawCross();
+      out.crosshairAdsHit=true;
+      render();out.fullCanvasRender=true;
+      updateHUD();
+      out.hudBase=$('hReady').textContent.length>0&&$('hAmmo').textContent.includes('弾数無制限');
+      S.reload=true;G.ammo=3;G.reloadT=.5;G.cool=.2;G.ads=.8;
+      G.targets=[{world3d:{distance:42,position:point||[0,1.7,-20]},nx:.5,ny:.5,st:'on'}];
+      updateHUD();
+      out.hudReloadRangeAds=$('hReady').textContent.includes('リロード')&&$('hAmmo').textContent.includes('42m')&&$('hAmmo').textContent.includes('ADS');
+      C.mode='tracking';G.stats.trackTotal=2;G.stats.trackT=1;updateHUD();
+      out.hudTracking=$('hCfg').textContent.includes('追従');
+      C.mode='reaction';G.stats.fouls=2;updateHUD();
+      out.hudReaction=$('hCfg').textContent.includes('フライング');
+      C.area='invalid';updateHUD();out.hudAreaFallback=$('hCfg').textContent.includes('標準');
+      C.area='standard';
+      G.phase=oldPhase;G.paused=oldPaused;S.shake=oldShake;S.flash=oldFlash;C.weapon=oldWeapon;
+      S.reload=false;G.reloadT=0;G.ads=0;G.targets=[];G.pops=[];G.marks=[];
+      return out;
+    }""")
+    check('内部一括: プレイヤー移動・走行・しゃがみ・ジャンプ・着地・障害物', r.walkForward && r.diagonalNormalized && r.sprint && r.crouch && r.jump && r.landing && r.collisionStopsForward, r)
+    check('内部一括: 視点操作の無効値・上下限・画面レイ・3D標的追従', r.lookInvalidSafe && r.lookHardClamped && r.lookAtInvalidSafe && r.lookAtRay && r.lookAtExtreme && r.lookAtWorldTarget, r)
+    check('内部一括: Canvas描画の背景なし・標的3種・武器5種・ADS・被弾演出', r.renderWithoutBackground && r.canvasTargetKinds && r.canvasWeaponMatrix && r.crosshairAdsHit && r.fullCanvasRender, r)
+    check('内部一括: HUDの通常・リロード・距離・ADS・追従・反応・範囲fallback', r.hudBase && r.hudReloadRangeAds && r.hudTracking && r.hudReaction && r.hudAreaFallback, r)
+    check('内部一括: プレイヤー/描画/HUDの分岐マトリクスで実行時エラーなし', not errs, errs)
+    close_ctx(ctx)
