@@ -80,7 +80,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
    <label class="f">標的移動<select id="selMove"><option value="none">固定</option><option value="h">横移動</option><option value="v">縦移動</option></select></label>
    <label class="f">標的の上限数<select id="selFreq"><option value="1">1体</option><option value="2">2体</option><option value="3">3体</option><option value="4">4体</option><option value="5">5体</option></select></label>
   </div>
-  <div class="note" id="lockNote">マウスで視点、WASDで移動、Shiftで低速移動、Spaceでジャンプ、Ctrl/Cでしゃがみます。床のシアン線が移動範囲です。訓練開始時にポインターロックと全画面化を試みます。<b>Esc</b>キーで一時停止できます。</div>
+  <div class="note" id="lockNote">マウスで水平360度・上下視点、WASDで移動、Shiftで低速移動、Spaceでジャンプ、Ctrl/Cでしゃがみます。床のシアン線が移動範囲です。訓練開始時にポインターロックと全画面化を試みます。<b>Esc</b>キーで一時停止できます。</div>
   <div class="row">
    <button class="primary" id="btnStart">訓練開始</button>
    <button id="btnSettings">設定</button>
@@ -223,9 +223,9 @@ let W = 800, H = 600, DPR = 1, BG = null;
 function field() { return { x0: W * 0.08, x1: W * 0.92, y0: H * 0.19, y1: H * 0.58 }; }  // 出現位置は中央寄りを維持
 function movementBox(m) { const f = field(); return { x0: m, x1: W - m, y0: f.y0 + m, y1: f.y1 - m }; } // 移動標的は半径分の余白を残して画面左右端まで移動
 function unitR() { return H * 0.62 * Math.pow(90 / clamp(S.fov, 60, 120), 0.9); } // FOVで標的の見かけの大きさが変わる
-/* ============ カメラ視点：水平180度（左右各90度） ============ */
-/* view.x はパノラマ座標(px)。角度換算はFOVを基準にし、標的レーンは正面±45度のまま保つ。 */
-const LOOK = { yaw: 90, up: 0.35, down: 0.30, soft: 0.2, targetYaw: 45 };
+/* ============ カメラ視点：水平360度（左右各180度、後方まで旋回可能） ============ */
+/* view.x はパノラマ座標(px)。水平視点は正面から左右各180度、標的レーンは現在の正面±45度。 */
+const LOOK = { yaw: 180, up: 0.35, down: 0.30, soft: 0.2, targetYaw: 45 };
 function pixelsPerDegree() { return W / clamp(S.fov, 60, 120); }
 function viewYawDegrees() { return G.view.x / pixelsPerDegree(); }
 function targetYawDegrees(t) { return ((t.nx * W - W / 2) / pixelsPerDegree()); }
@@ -419,17 +419,15 @@ function lookBy(dx, dy, hard) {
   clampView(); G.aim.x = W / 2; G.aim.y = H / 2;
 }
 function lookAtScreen(x, y) {
-  // Screen coordinates describe an absolute target location, not a mouse delta.
-  // Convert rectilinear offsets to camera angles and set the corresponding view directly.
+  // Convert the target's current screen offset into a relative camera rotation.
+  // Keep the move relative to the current heading so targets can be centered after any turn.
   const focal = W / (2 * Math.tan(clamp(S.fov, 60, 120) * Math.PI / 360));
   const dx = Number(x) - W / 2, dy = Number(y) - H / 2, L = lookLimits();
   if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
-  const yawPx = Math.atan(dx / focal) * 180 / Math.PI * pixelsPerDegree();
-  const pitchPx = Math.atan(dy / focal) * 180 / Math.PI * H / 55;
-  G.view.x = clamp(yawPx, -L.x, L.x);
-  G.view.y = clamp(pitchPx, -L.up, L.down);
-  G.aim.x = W / 2; G.aim.y = H / 2;
-} // 指定位置を中央へ（透視投影に合わせて角度換算）
+  const yawPx = Math.abs(dx) > focal * 1e6 ? Math.sign(dx) * L.x : Math.atan(dx / focal) * 180 / Math.PI * pixelsPerDegree();
+  const pitchPx = Math.abs(dy) > focal * 1e6 ? Math.sign(dy) * (dy > 0 ? L.down : L.up) : Math.atan(dy / focal) * 180 / Math.PI * H / 55;
+  lookBy(yawPx, pitchPx, true);
+} // 指定位置を中央へ（透視投影に合わせて相対角度へ変換）
 // 標的の中心を照準（画面中央）に合わせられる画面座標の範囲。視点の可動範囲の外にある位置へは標的を出さない
 function reachBox(m) {
   const f = field(), L = lookLimits(), vx = G.view.x, vy = G.view.y;
@@ -758,7 +756,7 @@ function updateHUD() {
   const left = G.phase === 'countdown' ? G.limit : Math.max(0, G.limit - G.t); $('hTime').textContent = left.toFixed(1);
   $('hReady').textContent = G.reloadT>0 ? 'リロード '+G.reloadT.toFixed(1)+'s' : G.cool > 0 ? '射撃間隔' : (weaponInfo().automatic ? (G.fireMode === 'auto' ? 'AUTO' : 'SEMI') : 'SEMI');
   const rangeTarget=G.targets.find(t=>t.world3d&&Number.isFinite(tx(t)));$('hAmmo').textContent=(S.reload?'／ '+G.ammo+' / '+weaponInfo().mag:'／ 弾数無制限')+(rangeTarget?' ／ '+rangeTarget.world3d.distance.toFixed(0)+'m':'')+(G.ads>0.5?' ／ ADS':'');
-  $('hControls').textContent='／ 左長押し・右クリックADS・'+(S.reload?'Rリロード':'リロード無効')+'・V切替';
+  $('hControls').textContent='／ 視点 '+Math.round((viewYawDegrees()+360)%360)+'°・左長押し・右クリックADS・'+(S.reload?'Rリロード':'リロード無効')+'・V切替';
   $('hCfg').textContent = MODE_NAME[C.mode] + '／' + DIFF_NAME[C.diff] + '／標的' + SIZE_NAME[C.size] + '／' + MOVE_NAME[C.move] + '／範囲 ' + ({narrow:'狭',standard:'標準',wide:'広'}[C.area]||'標準') + '／位置 X ' + (G.player.x-G.player.originX).toFixed(1) + 'm Z ' + (G.player.z-G.player.originZ).toFixed(1) + 'm／上限' + FREQ_NAME[C.freq] + '／' + C.time + '秒' + (C.mode === 'tracking' ? '／追従 ' + (s.trackTotal ? (s.trackT / s.trackTotal * 100).toFixed(0) + '%' : '-') : '') + (C.mode === 'reaction' ? '／フライング ' + s.fouls : '') + '／武器 ' + weaponInfo().name;
 }
 
