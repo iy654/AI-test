@@ -161,14 +161,35 @@ def run(playwright_browser):
     sh0 = st(p)['stats']; aim_at(p, 30, 700); shoot(p)
     s = st(p)['stats']
     check('標的外はミスとして記録', s['misses'] == sh0['misses'] + 1 and s['shots'] == sh0['shots'] + 1 and s['score'] == sh0['score'])
-    # 縁ぎりぎり外側(r*1.15)はミス
+    # 縁ぎりぎり外側(r*1.15)はミス。視点操作の精度と hitbox の検証を分離し、3D標的の投影位置を直接決定する。
     p.wait_for_timeout(150)
     t = wait_target(p)
     if t:
         p.wait_for_timeout(200); t = [q for q in tg(p) if q['id'] == t['id']]
         if t:
-            t = t[0]; m0 = st(p)['stats']['misses']; aim_at(p, t['x'] + t['r'] * 1.15, t['y']); shoot(p)
-            check('見た目の縁の外側(1.15r)はミス=見た目と当たり判定が一致', st(p)['stats']['misses'] == m0 + 1)
+            t = t[0]
+            m0 = st(p)['stats']['misses']
+            ratio = p.evaluate("""(id) => {
+              const q=G.targets.find(v=>v.id===id); if(!q)return null;
+              const r=curR(q), cam=cameraOpts();
+              if(q.world3d&&window.Aim3D&&Aim3D.projectPoint){
+                const p=q.world3d.position, player=cam.player||{};
+                const dx=p[0]-(player.x||0), dy=p[1]-((player.height||1.7)+(player.jumpY||0)), dz=p[2]-(7+(player.z||0));
+                const bearing=Math.atan2(dx,-dz), pitch=Math.atan2(dy,Math.hypot(dx,dz));
+                const focal=W/(2*Math.tan(cam.fov*Math.PI/360)), delta=Math.atan(1.15*r/focal);
+                G.view.x=(bearing+delta)*180/Math.PI*pixelsPerDegree();
+                G.view.y=-pitch*H/55;
+              } else {
+                G.view.x=q.nx*W-(W/2-1.15*r);
+                G.view.y=q.ny*H-H/2;
+              }
+              clampView();
+              const x=tx(q),y=ty(q);
+              return Math.hypot(x-W/2,y-H/2)/r;
+            }""", t['id'])
+            p.evaluate('G.cool = 0')
+            shoot(p)
+            check('見た目の縁の外側(1.15r)はミス=見た目と当たり判定が一致', ratio !== null && ratio > 1.1 && st(p)['stats']['misses'] == m0 + 1, {'ratio':ratio,'stats':st(p)['stats']})
     # 連打で入力を取りこぼさない
     p.wait_for_timeout(200)
     sh0 = st(p)['stats']['shots']; aim_at(p, 30, 700)
