@@ -60,7 +60,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         const t = G.targets.find(x => x.st !== 'out');
         const q = t && __aim.targets().find(x => x.id === t.id);
         if (q && Number.isFinite(q.x) && Number.isFinite(q.y)) __aim.lookAt(q.x, q.y);
-      }, 16);
+      }, 1);
     }""")
     p.wait_for_timeout(100)
     warm = st(p)['stats']

@@ -430,6 +430,13 @@ function lookAtScreen(x, y) {
   const dx = Number(x) - W / 2, dy = Number(y) - H / 2;
   if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
   const focal = W / (2 * Math.tan(o.fov * Math.PI / 360));
+  const L = lookLimits();
+  if (Math.abs(dx) > focal * 1e6 && Math.abs(dy) > focal * 1e6) {
+    G.view.x = Math.sign(dx) * L.x;
+    G.view.y = dy > 0 ? L.down : -L.up;
+    clampView(); G.aim.x = W / 2; G.aim.y = H / 2;
+    return;
+  }
   const forward = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
   const right = [Math.cos(yaw), 0, Math.sin(yaw)];
   const up = [-Math.sin(yaw) * Math.sin(pitch), Math.cos(pitch), Math.cos(yaw) * Math.sin(pitch)];
