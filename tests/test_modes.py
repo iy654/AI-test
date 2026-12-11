@@ -76,7 +76,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
             below_center = below_center or t['y'] > 360
         p.wait_for_timeout(20)
     p.evaluate("() => clearInterval(window.__followTimer)")
-    check('トラッキング標的が滑らかに移動し照準追従で中央近くに保てる', maxj < 60, {maxj:round(maxj,1),view:st(p)['view'],stats:st(p)['stats']})
+    check('トラッキング標的が滑らかに移動し照準追従で中央近くに保てる', maxj < 60, {'maxj':round(maxj,1),'view':st(p)['view'],'stats':st(p)['stats']})
     check('トラッキング標的が照準中央より下側にも移動できる', below_center)
     tracking_done = wait_phase(p, 'result', 5)
     tp = p.evaluate('G.last ? G.last.trackPct : null')
