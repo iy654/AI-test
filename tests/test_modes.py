@@ -152,7 +152,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const first=run(20), second=run(40);
       return {first:first.last,second:second.last,table:second.table,history:__aim.loadHist().length};
     }""")
-    check('2回目の結果に前回比が表示される', comparison.history === 2 && comparison.table.includes('▲') || comparison.history === 2 && comparison.table.includes('▼') || comparison.history === 2 && comparison.table.includes('±'), comparison)
+    check('2回目の結果に前回比が表示される', comparison['history'] == 2 and any(mark in comparison['table'] for mark in ('▲', '▼', '±')), comparison)
     p.click('#btnMenu')
     check('メニューへ戻ると同条件の記録回数が表示される', '2 回' in p.inner_text('#histInfo'), p.inner_text('#histInfo'))
     p.select_option('#selDiff', 'hard')
