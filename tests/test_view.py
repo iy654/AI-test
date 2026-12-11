@@ -124,7 +124,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     p.evaluate('__aim.lookAt(1e9, 1e9)')
     v = st(p)['view']
     check('視点: 極端なプログラム入力でも右下の限界に収まる', abs(v['x'] - L['x']) < 1e-6 and abs(v['y'] - L['down']) < 1e-6, v)
-    p.evaluate('__aim.lookAt(-1e9, -1e9)')
+    p.evaluate('G.view.x = 0; G.view.y = 0; __aim.lookAt(-1e9, -1e9)')
     v = st(p)['view']
     check('視点: 極端なプログラム入力でも左上の限界に収まる', abs(v['x'] + L['x']) < 1e-6 and abs(v['y'] + L['up']) < 1e-6, v)
     p.evaluate('G.view.x = 5; G.view.y = 6; __aim.test.lookBy(NaN, Infinity)')
