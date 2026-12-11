@@ -189,7 +189,7 @@ def run(playwright_browser):
             }""", t['id'])
             p.evaluate('G.cool = 0')
             shoot(p)
-            check('見た目の縁の外側(1.15r)はミス=見た目と当たり判定が一致', ratio !== null && ratio > 1.1 && st(p)['stats']['misses'] == m0 + 1, {'ratio':ratio,'stats':st(p)['stats']})
+            check('見た目の縁の外側(1.15r)はミス=見た目と当たり判定が一致', ratio is not None and ratio > 1.1 and st(p)['stats']['misses'] == m0 + 1, {'ratio':ratio,'stats':st(p)['stats']})
     # 連打で入力を取りこぼさない
     p.wait_for_timeout(200)
     sh0 = st(p)['stats']['shots']; aim_at(p, 30, 700)
