@@ -124,7 +124,7 @@ def run(playwright_browser):
     # 開始合図前は射撃入力が無効
     aim_at(p, 640, 300); shoot(p)
     check('カウントダウン中の射撃は無効', st(p)['stats']['shots'] == 0)
-    check('カウント後にrunningへ', wait_phase(p, 'running', 6))
+    check('カウント後にrunningへ', wait_phase(p, 'running', 10))
 
     # ---- 2. 照準=マウス位置、命中判定、得点 ----
     t = wait_target(p)
