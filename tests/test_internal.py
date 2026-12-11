@@ -1205,9 +1205,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       S.reload=false;G.reloadT=0;G.ads=0;G.targets=[];G.pops=[];G.marks=[];
       return out;
     }""")
-    check('内部一括: プレイヤー移動・走行・しゃがみ・ジャンプ・着地・障害物', r.walkForward && r.diagonalNormalized && r.sprint && r.crouch && r.jump && r.landing && r.collisionStopsForward, r)
-    check('内部一括: 視点操作の無効値・上下限・画面レイ・3D標的追従', r.lookInvalidSafe && r.lookHardClamped && r.lookAtInvalidSafe && r.lookAtRay && r.lookAtExtreme && r.lookAtWorldTarget, r)
-    check('内部一括: Canvas描画の背景なし・標的3種・武器5種・ADS・被弾演出', r.renderWithoutBackground && r.canvasTargetKinds && r.canvasWeaponMatrix && r.crosshairAdsHit && r.fullCanvasRender, r)
-    check('内部一括: HUDの通常・リロード・距離・ADS・追従・反応・範囲fallback', r.hudBase && r.hudReloadRangeAds && r.hudTracking && r.hudReaction && r.hudAreaFallback, r)
+    check('内部一括: プレイヤー移動・走行・しゃがみ・ジャンプ・着地・障害物', all(r.get(k, False) for k in ['walkForward','diagonalNormalized','sprint','crouch','jump','landing','collisionStopsForward']), r)
+    check('内部一括: 視点操作の無効値・上下限・画面レイ・3D標的追従', all(r.get(k, False) for k in ['lookInvalidSafe','lookHardClamped','lookAtInvalidSafe','lookAtRay','lookAtExtreme','lookAtWorldTarget']), r)
+    check('内部一括: Canvas描画の背景なし・標的3種・武器5種・ADS・被弾演出', all(r.get(k, False) for k in ['renderWithoutBackground','canvasTargetKinds','canvasWeaponMatrix','crosshairAdsHit','fullCanvasRender']), r)
+    check('内部一括: HUDの通常・リロード・距離・ADS・追従・反応・範囲fallback', all(r.get(k, False) for k in ['hudBase','hudReloadRangeAds','hudTracking','hudReaction','hudAreaFallback']), r)
     check('内部一括: プレイヤー/描画/HUDの分岐マトリクスで実行時エラーなし', not errs, errs)
     close_ctx(ctx)
