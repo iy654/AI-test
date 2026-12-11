@@ -25,7 +25,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('標的同士が重ならない', mind > 1.0, round(mind, 2))
     check('横移動の標的は上限速度(0.32*W px/s)を超えず瞬間移動しない', maxjump < 0.32 * 1280 * 1.15, round(maxjump, 1))
     check('移動標的がフィールド内に収まる(折り返し)', okfield)
-    check('時間切れで標的が退場し記録される', wait_phase(p, 'result', 8) and p.evaluate('G.last.expired') > 0, p.evaluate('G.last.expired'))
+    expired_done = wait_phase(p, 'result', 8)
+    expired_value = p.evaluate('G.last && G.last.expired')
+    check('時間切れで標的が退場し記録される', expired_done and expired_value is not None and expired_value > 0, expired_value)
     close_ctx(ctx)
 
     # ---- 縦移動 ----
@@ -79,15 +81,19 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     p.evaluate("() => clearInterval(window.__followTimer)")
     check('トラッキング標的が滑らかに移動し照準追従で中央近くに保てる', maxj < 60, round(maxj, 1))
     check('トラッキング標的が照準中央より下側にも移動できる', below_center)
-    check('トラッキング終了→結果に追従率が出る', wait_phase(p, 'result', 5) and p.evaluate('G.last.trackPct') is not None, p.evaluate('G.last.trackPct'))
-    tp = p.evaluate('G.last.trackPct')
+    tracking_done = wait_phase(p, 'result', 5)
+    tp = p.evaluate('G.last ? G.last.trackPct : null')
+    check('トラッキング終了→結果に追従率が出る', tracking_done and tp is not None, tp)
+    if tp is None: tp = 0
     check('標的を追い続けると追従率が高い(>=70%)', tp >= 70, round(tp, 1))
     check('トラッキングの結果画面に追従率行がある', '追従率' in p.inner_text('#rTable'))
     close_ctx(ctx)
     # 追わない場合は低い
     ctx, p, errs, reqs = new_page(b, cfg={'mode': 'tracking', 'time': 6, 'diff': 'hard', 'size': 'S', 'move': 'none', 'freq': 'mid'})
     start(p); aim_at(p, 20, 700)
-    check('追わない場合は追従率が低い(<20%)', wait_phase(p, 'result', 10) and p.evaluate('G.last.trackPct') < 20, p.evaluate('G.last.trackPct'))
+    no_follow_done = wait_phase(p, 'result', 10)
+    no_follow_pct = p.evaluate('G.last ? G.last.trackPct : null')
+    check('追わない場合は追従率が低い(<20%)', no_follow_done and no_follow_pct is not None and no_follow_pct < 20, no_follow_pct)
     close_ctx(ctx)
 
     # ---- 反応速度 ----
@@ -123,9 +129,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('精密射撃: 標的は小型で1つずつ出現', True)
     check('精密射撃: 3発命中しスコアが加算される', s['hits'] == 3 and s['score'] >= 300, (s['hits'], s['score']))
     check('精密射撃: 着弾の相対位置(グルーピング用)を記録', len(s['impacts']) == 3, len(s['impacts']))
-    wait_phase(p, 'result', 12)
-    g = p.evaluate('G.last.group')
-    check('グルーピング(散布)が算出され結果に表示される', g is not None and 5 < g < 60 and 'グルーピング' in p.inner_text('#rTable'), g)
+    precision_done = wait_phase(p, 'result', 12)
+    g = p.evaluate('G.last ? G.last.group : null')
+    check('グルーピング(散布)が算出され結果に表示される', precision_done and g is not None and 5 < g < 60 and 'グルーピング' in p.inner_text('#rTable'), g)
     close_ctx(ctx)
 
     # ---- 前回比・難易度別記録 ----
