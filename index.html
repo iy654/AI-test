@@ -545,26 +545,25 @@ function moveTarget(t, dt) {
     if(m.offset>limit){m.offset=limit-(m.offset-limit);m.direction=-1;}else if(m.offset< -limit){m.offset=-limit+(-limit-m.offset);m.direction=1;}
     m.offset=clamp(m.offset,-limit,limit);
     for(let i=0;i<3;i++)t.world3d.position[i]=m.origin[i]+m.axis[i]*m.offset;
-    const cam=cameraOpts();if(Aim3D.isOccluded&&Aim3D.isOccluded(t.world3d.position,cam)){m.offset=oldOffset;m.direction=-oldDirection;for(let i=0;i<3;i++)t.world3d.position[i]=m.origin[i]+m.axis[i]*m.offset;}
-    // Keep moving-target clearance anchored to the session's fixed movement area,
-    // never to the player's current position. Player movement must not drag targets. 
+    const cam=cameraOpts();
+    // Clearance is anchored to the session origin, not the moving camera.
     const beforeX=t.world3d.position[0],beforeZ=t.world3d.position[2],outside=keepTargetOutsideMoveArea(t.world3d.position,cam);m.origin[0]+=outside.x-beforeX;m.origin[2]+=outside.z-beforeZ;
     t.world3d.distance=Math.hypot(t.world3d.position[0]-cam.player.x,t.world3d.position[2]-(7+cam.player.z));
-    let projected=Aim3D.projectPoint(t.world3d.position,cameraOpts());
+    let projected=Aim3D.projectPoint(t.world3d.position,cam);
     if(projected&&projected.visible){
-      // Reverse before two moving targets can overlap on screen; preserve their visible hit areas.
-      const radius=fullR(t);
+      // Collision avoidance uses world-space separation. Screen overlap changes
+      // with camera movement and must not alter a target's world trajectory.
       let collision=false;
       for(const other of activeTargets()){
-        if(other===t||other.st==='out')continue;
-        const ox=tx(other),oy=ty(other),or=fullR(other);
-        if(Number.isFinite(ox)&&Number.isFinite(oy)&&Number.isFinite(or)&&Math.hypot(projected.x-ox,projected.y-oy)<radius+or+2){collision=true;break;}
+        if(other===t||other.st==='out'||!other.world3d)continue;
+        const op=other.world3d.position,delta=Math.hypot(op[0]-t.world3d.position[0],op[1]-t.world3d.position[1],op[2]-t.world3d.position[2]);
+        if(delta<(t.world3d.radius||.35)+(other.world3d.radius||.35)+.15){collision=true;break;}
       }
       if(collision){
         m.offset=oldOffset;m.direction=-oldDirection;
         for(let i=0;i<3;i++)t.world3d.position[i]=m.origin[i]+m.axis[i]*m.offset;
         t.world3d.distance=Math.hypot(t.world3d.position[0]-cam.player.x,t.world3d.position[2]-(7+cam.player.z));
-        projected=Aim3D.projectPoint(t.world3d.position,cameraOpts());
+        projected=Aim3D.projectPoint(t.world3d.position,cam);
       }
       if(projected&&projected.visible){t.nx=(projected.x+G.view.x)/W;t.ny=(projected.y+G.view.y)/H;}
     }
