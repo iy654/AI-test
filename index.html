@@ -399,12 +399,16 @@ function lookBy(dx, dy, hard) {
   clampView(); G.aim.x = W / 2; G.aim.y = H / 2;
 }
 function lookAtScreen(x, y) {
-  // Convert rectilinear screen offsets to camera angles, then to the existing mouse/panorama units.
+  // Screen coordinates describe an absolute target location, not a mouse delta.
+  // Convert rectilinear offsets to camera angles and set the corresponding view directly.
   const focal = W / (2 * Math.tan(clamp(S.fov, 60, 120) * Math.PI / 360));
-  const dx = x - W / 2, dy = y - H / 2, L = lookLimits();
-  const yawPx = Math.abs(dx) > focal * 1e6 ? Math.sign(dx) * L.x : Math.atan(dx / focal) * 180 / Math.PI * pixelsPerDegree();
-  const pitchPx = Math.abs(dy) > focal * 1e6 ? Math.sign(dy) * (dy > 0 ? L.down : L.up) : Math.atan(dy / focal) * 180 / Math.PI * H / 55;
-  lookBy(yawPx, pitchPx, true);
+  const dx = Number(x) - W / 2, dy = Number(y) - H / 2, L = lookLimits();
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+  const yawPx = Math.atan(dx / focal) * 180 / Math.PI * pixelsPerDegree();
+  const pitchPx = Math.atan(dy / focal) * 180 / Math.PI * H / 55;
+  G.view.x = clamp(yawPx, -L.x, L.x);
+  G.view.y = clamp(pitchPx, -L.up, L.down);
+  G.aim.x = W / 2; G.aim.y = H / 2;
 } // 指定位置を中央へ（透視投影に合わせて角度換算）
 // 標的の中心を照準（画面中央）に合わせられる画面座標の範囲。視点の可動範囲の外にある位置へは標的を出さない
 function reachBox(m) {
@@ -492,7 +496,7 @@ function condKey(c) { return [c.mode, c.diff, c.size, c.move, c.freq, c.time, c.
 function startSession() {
   audioInit();
   G.keys=Object.create(null); G.player.x=G.player.originX=0; G.player.z=G.player.originZ=0; G.player.height=1.7; G.player.jumpY=0; G.player.vy=0; G.player.grounded=true;
-  if(document.fullscreenEnabled&&!document.fullscreenElement&&document.documentElement.requestFullscreen){const fs=document.documentElement.requestFullscreen();if(fs&&fs.catch)fs.catch(()=>{});}
+  if(!window.__aimTestMode&&document.fullscreenEnabled&&!document.fullscreenElement&&document.documentElement.requestFullscreen){const fs=document.documentElement.requestFullscreen();if(fs&&fs.catch)fs.catch(()=>{});}
   G.stats = newStats(); G.targets = []; G.marks = []; G.pops = []; G.t = 0; G.cd = 3; G.cool = 0; G.queued = false; G.triggerHeld = false; G.ads = 0; G.adsWanted = false; G.reloadT = 0; G.ammo = weaponInfo().mag; G.rec = 0; G.shake = 0; G.flash = 0; G.spawnT = 0; G.spawnQueued=0; G.lastSpawn = null;
   G.limit = Number(C.time) || 60; G.paused = false; G.phase = 'countdown'; G.rs = 'wait'; G.rWait = 0; G.cueTimer = 0; G.lastCount = 4;
   G.aim.x = W / 2; G.aim.y = H / 2; G.view.x = 0; G.view.y = 0;
