@@ -320,7 +320,6 @@ function drawScene() {
     ctx.fillStyle = g; ctx.fillRect(x0, hz, x1 - x0, bottom - hz);
     if (SC.grain) { ctx.globalAlpha = .72; ctx.fillStyle = SC.grain; ctx.fillRect(x0, hz, x1 - x0, bottom - hz); ctx.globalAlpha = 1; }
     // 砂利と草を遠近投影し、中央の射撃レーンを避けて地面に固定して描く。
-    const detailAlpha = q => clamp(1.15 - q.z / 280, .18, .82);
     ctx.beginPath();
     for (const q of SC.gravel) {
       const d = K / q.z, px = W / 2 + q.x * SC.sw * d, py = hz + d, r = Math.max(.45, q.r * d / 95);
