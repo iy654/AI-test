@@ -393,7 +393,7 @@ function fullR(t) { return curR(t) / (0.35 + 0.65 * tScale(t)); }
 function cameraOpts() { const fov=S.fov*(1-(G.ads||0)*(1-weaponInfo().adsFov)); return {yaw:viewYawDegrees(),pitch:-(G.view.y/Math.max(1,H))*55,fov,baseFov:S.fov,width:W,height:H,player:G.player}; }
 function areaBounds() { const a=MOVE_AREA[C.area]||MOVE_AREA.standard; return {x0:G.player.originX-a.width/2,x1:G.player.originX+a.width/2,z0:G.player.originZ-a.depth/2,z1:G.player.originZ+a.depth/2}; }
 function keepTargetOutsideMoveArea(point, cam) {
-  const b=areaBounds(), margin=1.2, eyeX=cam.player.x, eyeZ=7+cam.player.z;
+  const b=areaBounds(), margin=1.2, eyeX=G.player.originX, eyeZ=7+G.player.originZ;
   let dx=point[0]-eyeX,dz=point[2]-eyeZ,len=Math.hypot(dx,dz);
   if(len<0.001){dx=Math.sin(cam.yaw*Math.PI/180);dz=-Math.cos(cam.yaw*Math.PI/180);len=1;}
   dx/=len;dz/=len;
@@ -411,7 +411,8 @@ function updatePlayer(dt) {
 function tx(t) { if(t.world3d&&window.Aim3D&&Aim3D.projectPoint){const p=Aim3D.projectPoint(t.world3d.position,cameraOpts());return p&&p.visible?p.x:NaN;} return t.nx * W - G.view.x; }
 function ty(t) { if(t.world3d&&window.Aim3D&&Aim3D.projectPoint){const p=Aim3D.projectPoint(t.world3d.position,cameraOpts());return p&&p.visible?p.y:NaN;} return t.ny * H - G.view.y; }
 function effAim() { return { x: W / 2, y: H / 2 }; }
-function clampView() { if (!G.view) return; const L = lookLimits(); G.view.x = clamp(Number(G.view.x) || 0, -L.x, L.x); G.view.y = clamp(Number(G.view.y) || 0, -L.up, L.down); }
+function wrapYawPan(x) { const span=2*lookLimits().x; return ((x+span/2)%span+span)%span-span/2; }
+function clampView() { if (!G.view) return; const L = lookLimits(); G.view.x = wrapYawPan(Number(G.view.x) || 0); G.view.y = clamp(Number(G.view.y) || 0, -L.up, L.down); }
 // 可動範囲の端に近づくほど移動量を減らし（最小20%）、急に止まる印象を避ける。範囲の外へは出ない
 function softStep(v, d, lo, hi) {
   const zone = (hi - lo) * LOOK.soft; let k = 1;
@@ -420,8 +421,10 @@ function softStep(v, d, lo, hi) {
 }
 function lookBy(dx, dy, hard) {
   if (!isFinite(dx)) dx = 0; if (!isFinite(dy)) dy = 0;
-  const L = lookLimits();
-  if (hard) { G.view.x += dx; G.view.y += dy; } else { G.view.x = softStep(G.view.x, dx, -L.x, L.x); G.view.y = softStep(G.view.y, dy, -L.up, L.down); }
+  // Horizontal yaw is cyclic: crossing either rear-facing boundary continues
+  // the turn instead of hitting an artificial stop at +/-180 degrees.
+  G.view.x = wrapYawPan(G.view.x + dx);
+  if (hard) G.view.y += dy; else G.view.y = softStep(G.view.y, dy, -lookLimits().up, lookLimits().down);
   clampView(); G.aim.x = W / 2; G.aim.y = H / 2;
 }
 function lookAtScreen(x, y) {
@@ -543,6 +546,8 @@ function moveTarget(t, dt) {
     m.offset=clamp(m.offset,-limit,limit);
     for(let i=0;i<3;i++)t.world3d.position[i]=m.origin[i]+m.axis[i]*m.offset;
     const cam=cameraOpts();if(Aim3D.isOccluded&&Aim3D.isOccluded(t.world3d.position,cam)){m.offset=oldOffset;m.direction=-oldDirection;for(let i=0;i<3;i++)t.world3d.position[i]=m.origin[i]+m.axis[i]*m.offset;}
+    // Keep moving-target clearance anchored to the session's fixed movement area,
+    // never to the player's current position. Player movement must not drag targets. 
     const beforeX=t.world3d.position[0],beforeZ=t.world3d.position[2],outside=keepTargetOutsideMoveArea(t.world3d.position,cam);m.origin[0]+=outside.x-beforeX;m.origin[2]+=outside.z-beforeZ;
     t.world3d.distance=Math.hypot(t.world3d.position[0]-cam.player.x,t.world3d.position[2]-(7+cam.player.z));
     let projected=Aim3D.projectPoint(t.world3d.position,cameraOpts());
@@ -563,6 +568,28 @@ function moveTarget(t, dt) {
       }
       if(projected&&projected.visible){t.nx=(projected.x+G.view.x)/W;t.ny=(projected.y+G.view.y)/H;}
     }
+    return;
+  }
+  if(t.world3d&&window.Aim3D&&Aim3D.projectPoint&&(t.vx||t.vy)){
+    const cam=cameraOpts(), projected=Aim3D.projectPoint(t.world3d.position,cam);
+    const depth=projected&&projected.visible?projected.depth:(t.world3d.distance||24);
+    let dx=t.vx*W*dt,dy=t.vy*H*dt;
+    if(projected&&projected.visible){
+      const radius=curR(t),bounds=movementBox(Math.max(rpx(t),Number.isFinite(radius)?radius:0));
+      let x=projected.x+dx,y=projected.y+dy;
+      if(x<bounds.x0){x=bounds.x0+(bounds.x0-x);t.vx=Math.abs(t.vx);}
+      else if(x>bounds.x1){x=bounds.x1-(x-bounds.x1);t.vx=-Math.abs(t.vx);}
+      if(y<bounds.y0){y=bounds.y0+(bounds.y0-y);t.vy=Math.abs(t.vy);}
+      else if(y>bounds.y1){y=bounds.y1-(y-bounds.y1);t.vy=-Math.abs(t.vy);}
+      dx=x-projected.x;dy=y-projected.y;
+    }
+    // Apply only this frame's authored target velocity in world space.
+    // Do not compensate for camera/player movement: that would move the target
+    // in the world merely because the player walked.
+    Aim3D.offsetPointByScreen(t.world3d.position,dx,dy,depth,cam);
+    t.world3d.distance=Math.hypot(t.world3d.position[0]-cam.player.x,t.world3d.position[2]-(7+cam.player.z));
+    const next=Aim3D.projectPoint(t.world3d.position,cameraOpts());
+    if(next&&next.visible){t.nx=(next.x+G.view.x)/W;t.ny=(next.y+G.view.y)/H;}
     return;
   }
   const projectedRadius=curR(t), r=Math.max(rpx(t),Number.isFinite(projectedRadius)?projectedRadius:0), f = movementBox(r);
@@ -642,17 +669,7 @@ function update(dt) {
       if (C.mode === 'reaction') { G.rs = 'gap'; G.rWait = 0.6; }
       continue;
     }
-    const screenBefore=t.world3d&&!t.worldMove&&window.Aim3D&&Aim3D.projectPoint?Aim3D.projectPoint(t.world3d.position,cameraOpts()):null;
     moveTarget(t, dt);
-    if(t.world3d&&!t.worldMove&&window.Aim3D&&Aim3D.offsetPointByScreen&&(C.mode==='tracking'||t.vx||t.vy)){
-      const desiredX=t.nx*W-G.view.x,desiredY=t.ny*H-G.view.y;
-      const depth=screenBefore&&screenBefore.visible?screenBefore.depth:t.world3d.distance;
-      const dx=desiredX-(screenBefore&&screenBefore.visible?screenBefore.x:desiredX);
-      const dy=desiredY-(screenBefore&&screenBefore.visible?screenBefore.y:desiredY);
-      Aim3D.offsetPointByScreen(t.world3d.position,dx,dy,depth,cameraOpts());
-      const projected=Aim3D.projectPoint(t.world3d.position,cameraOpts());
-      if(projected&&projected.visible)t.world3d.distance=projected.depth;
-    }
   }
   if (C.mode === 'flick') {
     while(G.spawnQueued>0&&activeTargets().length<p.max){if(spawnTarget({}))G.spawnQueued--;else break;}
