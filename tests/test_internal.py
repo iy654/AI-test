@@ -550,6 +550,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const c=$('sCrossColor'); c.value='#ff5a5a'; c.dispatchEvent(new Event('change',{bubbles:true}));
     }""")
     check('内部: 設定スライダー・チェックボックス・色選択が状態へ反映', p.evaluate("S.sensX===1.75 && S.mute===true && S.crossColor==='#ff5a5a'"))
+    stored = p.evaluate("JSON.parse(localStorage.getItem('aimtrainer.settings.v1') || '{}')")
+    check('内部: 設定変更が再読み込み前にlocalStorageへ保存される', stored.get('sensX') == 1.75 and stored.get('mute') is True and stored.get('crossColor') == '#ff5a5a', stored)
     p.reload()
     r = p.evaluate("() => ({sensX:S.sensX,mute:S.mute,color:S.crossColor,stored:localStorage.getItem('aimtrainer.settings.v1')})")
     check('内部: UIから変更した設定が再読み込み後も保持', r['sensX']==1.75 and r['mute'] is True and r['color']=='#ff5a5a', r)
@@ -971,20 +973,27 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     # grounded target geometry, weapon viewmodels and quality presets.
     texture_script = """(() => {
       window.__textureUploadCount = 0;
-      const proto = HTMLImageElement.prototype;
-      Object.defineProperty(proto, 'src', {
-        configurable: true,
-        get() { return this.__coverageSrc || ''; },
-        set(value) {
-          this.__coverageSrc = value;
-          queueMicrotask(() => {
-            if (typeof this.onload === 'function') {
-              window.__textureUploadCount++;
-              this.onload();
-            }
-          });
-        }
-      });
+      window.__coverageImageConstructed = 0;
+      const NativeImage = window.Image;
+      window.Image = function() {
+        const img = new NativeImage();
+        window.__coverageImageConstructed++;
+        Object.defineProperty(img, 'src', {
+          configurable: true,
+          get() { return this.__coverageSrc || ''; },
+          set(value) {
+            this.__coverageSrc = value;
+            queueMicrotask(() => {
+              if (typeof this.onload === 'function') {
+                window.__textureUploadCount++;
+                this.onload();
+              }
+            });
+          }
+        });
+        return img;
+      };
+      window.Image.prototype = NativeImage.prototype;
       const glProto = window.WebGLRenderingContext && WebGLRenderingContext.prototype;
       if (glProto) {
         const original = glProto.texImage2D;
@@ -1011,7 +1020,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       out.projectionBehind = behind.visible === false && behind.depth <= .05;
       out.projectionOutside = outside.visible === false;
       out.screenOffset = center.some((v,i) => Math.abs(v-before[i]) > 1e-6);
-      out.textureLoads = window.__textureUploadCount >= 1;
+      out.textureLoads = window.__textureUploadCount >= 1 && window.__coverageImageConstructed >= 7;
       out.sceneBuilt = info.vertices > 0 && info.trees > 0;
 
       // Find an actual generated tree collision, then aim through it to cover
