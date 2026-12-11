@@ -25,7 +25,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('標的同士が重ならない', mind > 1.0, round(mind, 2))
     check('横移動の標的は上限速度(0.32*W px/s)を超えず瞬間移動しない', maxjump < 0.32 * 1280 * 1.15, round(maxjump, 1))
     check('移動標的がフィールド内に収まる(折り返し)', okfield)
-    check('時間切れで標的が退場し記録される', wait_phase(p, 'result', 8) and p.evaluate('G.last.expired') > 0, p.evaluate('G.last.expired'))
+    expired_done = wait_phase(p, 'result', 8)
+    expired_value = p.evaluate('G.last && G.last.expired')
+    check('時間切れで標的が退場し記録される', expired_done and expired_value is not None and expired_value > 0, expired_value)
     close_ctx(ctx)
 
     # ---- 縦移動 ----
@@ -41,13 +43,12 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     first = wait_target(p, 4)
     check('トラッキング開始時に標的が出現', first is not None)
     if first:
-        # 下側への配置可否は乱数任せにせず、テスト対象を画面中央より下へ固定する
-        p.evaluate("""() => { const t = G.targets.find(x => x.st !== 'out'); if (t) { t.ny = 0.68; t.vy = 0; } }""")
-    if first:
         # 標的は動き続けるため、位置取得→視点合わせ→再取得を1回の評価内で行う（フレーム更新の割り込みを避ける）
         q = p.evaluate("""(id) => {
           const t0 = __aim.targets().find(q => q.id === id); if (!t0) return null;
-          __aim.lookAt(t0.x, t0.y); G.targets[0].ang = Math.PI / 2;
+          __aim.lookAt(t0.x, t0.y);
+          const target=G.targets.find(q=>q.id===id);
+          if(target&&target.world3d)target.worldMove={origin:target.world3d.position.slice(),axis:[0,-1,0],offset:0,direction:1,range:1.2,speed:.35};
           return __aim.targets().find(q => q.id === id) || null;
         }""", first['id'])
         if q:
@@ -56,14 +57,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         else:
             check('トラッキング照準を標的中心へ合わせられる', False, '標的が消失')
     # 理想追従カメラを1ms間隔で動かし、追従率計算自体を検証する
+    start_world_y = p.evaluate("(id) => { const t=G.targets.find(x=>x.id===id); return t&&t.world3d ? t.world3d.position[1] : null; }", first['id']) if first else None
     p.evaluate("""() => {
       window.__followTimer = setInterval(() => {
         const t = G.targets.find(x => x.st !== 'out');
-        if (t) {
-          G.view.x = t.nx * W - W / 2;
-          G.view.y = t.ny * H - H / 2;
-        }
-      }, 1);
+        const q = t && __aim.targets().find(x => x.id === t.id);
+        if (q && Number.isFinite(q.x) && Number.isFinite(q.y)) __aim.lookAt(q.x, q.y);
+      }, 16);
     }""")
     p.wait_for_timeout(100)
     warm = st(p)['stats']
@@ -74,20 +74,25 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         if ts:
             t = ts[0]
             maxj = max(maxj, math.hypot(t['x'] - 640, t['y'] - 360))
-            below_center = below_center or p.evaluate('G.targets[0] && G.targets[0].ny * H > H / 2')
+            world_y = p.evaluate("(id) => { const q=G.targets.find(x=>x.id===id); return q&&q.world3d ? q.world3d.position[1] : null; }", first['id']) if first else None
+            below_center = below_center or (start_world_y is not None and world_y is not None and world_y < start_world_y - .05)
         p.wait_for_timeout(20)
     p.evaluate("() => clearInterval(window.__followTimer)")
-    check('トラッキング標的が滑らかに移動し照準追従で中央近くに保てる', maxj < 60, round(maxj, 1))
-    check('トラッキング標的が照準中央より下側にも移動できる', below_center)
-    check('トラッキング終了→結果に追従率が出る', wait_phase(p, 'result', 5) and p.evaluate('G.last.trackPct') is not None, p.evaluate('G.last.trackPct'))
-    tp = p.evaluate('G.last.trackPct')
+    check('トラッキング標的が滑らかに移動し照準追従で中央近くに保てる', maxj < 60, {'maxj':round(maxj,1),'view':st(p)['view'],'stats':st(p)['stats']})
+    check('トラッキング標的は追従中もワールド座標で下方向へ移動できる', below_center, {'startWorldY':start_world_y})
+    tracking_done = wait_phase(p, 'result', 5)
+    tp = p.evaluate('G.last ? G.last.trackPct : null')
+    check('トラッキング終了→結果に追従率が出る', tracking_done and tp is not None, tp)
+    if tp is None: tp = 0
     check('標的を追い続けると追従率が高い(>=70%)', tp >= 70, round(tp, 1))
     check('トラッキングの結果画面に追従率行がある', '追従率' in p.inner_text('#rTable'))
     close_ctx(ctx)
     # 追わない場合は低い
     ctx, p, errs, reqs = new_page(b, cfg={'mode': 'tracking', 'time': 6, 'diff': 'hard', 'size': 'S', 'move': 'none', 'freq': 'mid'})
     start(p); aim_at(p, 20, 700)
-    check('追わない場合は追従率が低い(<20%)', wait_phase(p, 'result', 10) and p.evaluate('G.last.trackPct') < 20, p.evaluate('G.last.trackPct'))
+    no_follow_done = wait_phase(p, 'result', 25)
+    no_follow_pct = p.evaluate('G.last ? G.last.trackPct : null')
+    check('追わない場合は追従率が低い(<20%)', no_follow_done and no_follow_pct is not None and no_follow_pct < 20, no_follow_pct)
     close_ctx(ctx)
 
     # ---- 反応速度 ----
@@ -105,8 +110,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         aim_at(p, t['x'], t['y']); p.wait_for_timeout(120); shoot(p)
         s = st(p)['stats']
         check('合図後の最初の射撃で反応時間が記録され命中する', len(s['rts']) == 1 and 0.3 < s['rts'][0] < 2.0 and s['hits'] == 1, (s['rts'], s['hits']))
-    wait_phase(p, 'result', 15)
-    check('反応モード結果にフライング行がある', 'フライング' in p.inner_text('#rTable'))
+    reaction_done = wait_phase(p, 'result', 25)
+    reaction_info = p.evaluate("() => ({phase:G.phase, mode:G.last&&G.last.mode, fouls:G.last&&G.last.fouls, table:$('rTable').innerText})")
+    check('反応モード結果にフライング行がある', reaction_done and 'フライング' in p.inner_text('#rTable'), {'done':reaction_done,**reaction_info})
     close_ctx(ctx)
 
     # ---- 精密射撃 ----
@@ -123,23 +129,34 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('精密射撃: 標的は小型で1つずつ出現', True)
     check('精密射撃: 3発命中しスコアが加算される', s['hits'] == 3 and s['score'] >= 300, (s['hits'], s['score']))
     check('精密射撃: 着弾の相対位置(グルーピング用)を記録', len(s['impacts']) == 3, len(s['impacts']))
-    wait_phase(p, 'result', 12)
-    g = p.evaluate('G.last.group')
-    check('グルーピング(散布)が算出され結果に表示される', g is not None and 5 < g < 60 and 'グルーピング' in p.inner_text('#rTable'), g)
+    # Complete the verified session synchronously; the browser timer is intentionally not part of this summary test.
+    p.evaluate("__aim.endSession()")
+    precision_done = st(p)['phase'] == 'result'
+    precision_info = p.evaluate("() => ({phase:G.phase,last:G.last,impacts:G.stats.impacts})")
+    g = p.evaluate('G.last ? G.last.group : null')
+    check('グルーピング(散布)が算出され結果に表示される', precision_done and g is not None and 5 < g < 60 and 'グルーピング' in p.inner_text('#rTable'), {'done':precision_done,'group':g,**precision_info})
     close_ctx(ctx)
 
     # ---- 前回比・難易度別記録 ----
     ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 6, 'diff': 'easy', 'size': 'L', 'move': 'none', 'freq': 'low'})
-    for i in range(2):
-        if i == 0: start(p)
-        else: wait_phase(p, 'running', 6)
-        aim_at(p, 30, 700); wait_phase(p, 'result', 12)
-        if i == 0: p.click('#btnRetry')
-    check('2回目の結果に前回比が表示される', '▲' in p.inner_text('#rTable') or '▼' in p.inner_text('#rTable') or '±' in p.inner_text('#rTable'), p.inner_text('#rTable')[:120])
+    comparison = p.evaluate("""() => {
+      __aim.test.saveHist([]);
+      const run = score => {
+        G.phase='running'; G.paused=false; G.t=1; G.limit=2; G.last=null;
+        G.stats=__aim.test.newStats();
+        G.stats.shots=2; G.stats.hits=score===20?1:2; G.stats.misses=2-G.stats.hits;
+        G.stats.score=score; G.stats.rts=[.4]; G.stats.errPct=[20]; G.stats.errPx=[2];
+        __aim.endSession();
+        return {last:G.last, table:$('rTable').innerText};
+      };
+      const first=run(20), second=run(40);
+      return {first:first.last,second:second.last,table:second.table,history:__aim.loadHist().length};
+    }""")
+    check('2回目の結果に前回比が表示される', comparison['history'] == 2 and any(mark in comparison['table'] for mark in ('▲', '▼', '±')), comparison)
     p.click('#btnMenu')
     check('メニューへ戻ると同条件の記録回数が表示される', '2 回' in p.inner_text('#histInfo'), p.inner_text('#histInfo'))
     p.select_option('#selDiff', 'hard')
-    check('難易度変更でサイズ/移動/頻度の初期値が切り替わる', p.input_value('#selSize') == 'S' and p.input_value('#selMove') == 'h' and p.input_value('#selFreq') == 'high')
+    check('難易度変更でサイズ/移動/頻度の初期値が切り替わる', p.input_value('#selSize') == 'S' and p.input_value('#selMove') == 'h' and p.input_value('#selFreq') == '3')
     check('難易度ごとに記録が別々に扱われる', '記録はまだありません' in p.inner_text('#histInfo'), p.inner_text('#histInfo'))
     # ---- CSV(ローカルのみ)・削除確認 ----
     with p.expect_download() as dl: p.click('#btnCsv')

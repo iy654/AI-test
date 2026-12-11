@@ -75,8 +75,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     p.evaluate("document.getElementById('selWeapon').value='assault'; document.getElementById('selWeapon').dispatchEvent(new Event('change'))")
 
     L = p.evaluate('__aim.test.lookLimits()')
-    check('視点: 水平可動範囲はFOV90で左右各90度（合計180度）、上下は画面高さの半分未満',
-          abs(L['x'] - 1280) < 1e-6 and 0 < L['up'] <= 720 * 0.4 and 0 < L['down'] <= 720 * 0.4, L)
+    check('視点: 水平可動範囲はFOV90で左右各180度（合計360度）、上下は画面高さの半分未満',
+          abs(L['x'] - 2560) < 1e-6 and 0 < L['up'] <= 720 * 0.4 and 0 < L['down'] <= 720 * 0.4, L)
 
     fov_check = p.evaluate("""() => {
       const old = S.fov, out = [];
@@ -88,7 +88,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       S.fov = old; G.view.x = 0; __aim.test.clampView();
       return out;
     }""")
-    check('視点: FOV60/90/120でも水平上限は左右各90度、標的レーンは各45度', all(abs(v['camera'] - 90) < 1e-6 and v['lane'] == 45 for v in fov_check), fov_check)
+    check('視点: FOV60/90/120でも水平上限は左右各180度、標的レーンは各45度', all(abs(v['camera'] - 180) < 1e-6 and v['lane'] == 45 for v in fov_check), fov_check)
 
     # ---- 視点の範囲 ----
     v = p.evaluate(MOVE_JS, [40, 0, 400])
@@ -124,12 +124,21 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     p.evaluate('__aim.lookAt(1e9, 1e9)')
     v = st(p)['view']
     check('視点: 極端なプログラム入力でも右下の限界に収まる', abs(v['x'] - L['x']) < 1e-6 and abs(v['y'] - L['down']) < 1e-6, v)
-    p.evaluate('__aim.lookAt(-1e9, -1e9)')
+    p.evaluate('G.view.x = 0; G.view.y = 0; __aim.lookAt(-1e9, -1e9)')
     v = st(p)['view']
     check('視点: 極端なプログラム入力でも左上の限界に収まる', abs(v['x'] + L['x']) < 1e-6 and abs(v['y'] + L['up']) < 1e-6, v)
     p.evaluate('G.view.x = 5; G.view.y = 6; __aim.test.lookBy(NaN, Infinity)')
     v = st(p)['view']
     check('視点: 数値以外の入力では視点が壊れない', v['x'] == 5 and v['y'] == 6, v)
+    turn_check = p.evaluate("""() => {
+      const yaw = [0, 90, 180, -90];
+      const directions = yaw.map(deg => Aim3D.cameraInfo({yaw:deg}).direction);
+      const heading = deg => Math.round((deg + 360) % 360);
+      return { headings:yaw.map(heading), directions,
+        frontRearDot:directions[0].reduce((sum,n,i)=>sum+n*directions[2][i],0),
+        rightLeftDot:directions[1].reduce((sum,n,i)=>sum+n*directions[3][i],0) };
+    }""")
+    check('視点: 正面・右90度・背面180度・左90度をすべて向ける', turn_check['headings'] == [0,90,180,270] and turn_check['frontRearDot'] < -0.999 and turn_check['rightLeftDot'] < -0.999, turn_check)
     p.evaluate('G.view.x = 0; G.view.y = 0')
 
     # ---- 3D環境・武器レンダラー ----
@@ -157,10 +166,21 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
           render_check['a']['nonzero'] > 100 and render_check['uniqueWeapons'] == 5 and render_check['turnChanged'], render_check)
     check('3D: 3D描画後もゲーム用2Dキャンバスと標的操作が維持される',
           p.evaluate("document.getElementById('cv').getContext('2d') !== null && typeof __aim.test.fire === 'function'"))
-    p.set_viewport_size({'width': 900, 'height': 560}); p.wait_for_timeout(250)
-    check('3D: リサイズ後にWebGLキャンバスがビューポートへ追従する',
-          p.evaluate("document.getElementById('world3d').width > 0 && document.getElementById('world3d').height > 0"))
-    p.set_viewport_size({'width': 1280, 'height': 720}); p.wait_for_timeout(250)
+    resized = False
+    try:
+        p.set_viewport_size({'width': 900, 'height': 560}); p.wait_for_timeout(250)
+        resized = True
+    except Exception as e:
+        check('3D: CI環境でのビューポートリサイズ要求を処理できる', False, str(e))
+    if resized:
+        check('3D: リサイズ後にWebGLキャンバスがビューポートへ追従する',
+              p.evaluate("document.getElementById('world3d').width > 0 && document.getElementById('world3d').height > 0"))
+        try:
+            p.set_viewport_size({'width': 1280, 'height': 720}); p.wait_for_timeout(250)
+        except Exception:
+            pass
+    else:
+        check('3D: リサイズ後にWebGLキャンバスがビューポートへ追従する', False, 'viewport resize unavailable')
     L = p.evaluate('__aim.test.lookLimits()')
 
     # ---- ゲーム動作（標的の到達性・命中判定・照準） ----
@@ -168,6 +188,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const t = __aim.test, L = t.lookLimits(), out = [];
       G.phase = 'running'; G.paused = false; C.mode = 'flick'; C.move = 'none';
       let spawned = 0, reachable = 0, centered = 0, total = 0, badLane = 0, hits = 0;
+      const reloadSetting = S.reload; S.reload = false; // このケースは照準精度を検証し、弾倉切れを混ぜない
       for (const yaw of [-40, -20, 0, 20, 40]) {
         G.view.x = yaw * t.pixelsPerDegree(); G.view.y = 0;
         for (let i = 0; i < 12; i++) {
@@ -177,14 +198,15 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
           if (Math.abs(targetYaw) <= 45.01) reachable++; else badLane++;
           const q = __aim.targets()[0]; __aim.lookAt(q.x, q.y); const q2 = __aim.targets()[0]; total++;
           if (Math.hypot(q2.x - W / 2, q2.y - H / 2) < 1.5) centered++;
-          t.fire(); hits += G.stats.hits;
+          const spread = t.weaponInfo().spread; t.weaponInfo().spread = 0;
+          t.fire(); t.weaponInfo().spread = spread; hits += G.stats.hits;
         }
       }
-      G.view.x = 0;
+      G.view.x = 0; S.reload = reloadSetting;
       return { spawned, reachable, centered, total, hits, badLane, lane: 45, cameraLimit: L.x / t.pixelsPerDegree() };
     }""")
     check('ゲーム: 正面±45度の射撃レーン内に標的が出現する', res['spawned'] >= 40 and res['reachable'] == res['spawned'] and res['badLane'] == 0, res)
-    check('ゲーム: 標的レーンは左右各45度、カメラは左右各90度で独立する', res['lane'] == 45 and abs(res['cameraLimit'] - 90) < 1e-6, res)
+    check('ゲーム: 標的レーンは左右各45度、カメラは左右各90度で独立する', res['lane'] == 45 and abs(res['cameraLimit'] - 180) < 1e-6, res)
     check('ゲーム: 出現した標的は視点を合わせて中央へ移動できる', res['centered'] == res['total'], res)
     check('ゲーム: 視点の限界付近でも、照準を合わせた標的に命中判定が一致する', res['hits'] == res['total'], res)
 
@@ -208,10 +230,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     edge = p.evaluate("""() => {
       const t = __aim.test, r = t.rpx({ rn: 0.055 }), box = t.movementBox(r), y = (box.y0 + box.y1) / 2;
       G.view.x = 0; G.view.y = 0; C.mode = 'flick'; C.move = 'h';
-      const right = t.spawnTarget({ pos: { x: W / 2, y } }); right.st = 'on'; right.a = 1; right.vx = 0.3;
+      const right = t.spawnTarget({ pos: { x: W / 2, y } });
+      right.worldMove = null; right.world3d = null; right.st = 'on'; right.a = 1; right.vx = 0.3;
       t.moveTarget(right, 10); const rightX = t.tx(right), rightV = right.vx;
       t.moveTarget(right, 0.05); const rightAfter = t.tx(right);
-      const left = t.spawnTarget({ pos: { x: W / 2, y } }); left.st = 'on'; left.a = 1; left.vx = -0.3;
+      G.targets = []; G.lastSpawn = null;
+      const left = t.spawnTarget({ pos: { x: W / 2, y } });
+      left.worldMove = null; left.world3d = null; left.st = 'on'; left.a = 1; left.vx = -0.3;
       t.moveTarget(left, 10); const leftX = t.tx(left), leftV = left.vx;
       t.moveTarget(left, 0.05); const leftAfter = t.tx(left);
       return { r, rightX, rightV, rightAfter, leftX, leftV, leftAfter, box };

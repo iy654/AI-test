@@ -80,7 +80,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
    <label class="f">標的移動<select id="selMove"><option value="none">固定</option><option value="h">横移動</option><option value="v">縦移動</option></select></label>
    <label class="f">標的の上限数<select id="selFreq"><option value="1">1体</option><option value="2">2体</option><option value="3">3体</option><option value="4">4体</option><option value="5">5体</option></select></label>
   </div>
-  <div class="note" id="lockNote">マウスで視点、WASDで移動、Shiftで低速移動、Spaceでジャンプ、Ctrl/Cでしゃがみます。床のシアン線が移動範囲です。訓練開始時にポインターロックと全画面化を試みます。<b>Esc</b>キーで一時停止できます。</div>
+  <div class="note" id="lockNote">マウスで水平360度・上下視点、WASDで移動、Shiftで低速移動、Spaceでジャンプ、Ctrl/Cでしゃがみます。床のシアン線が移動範囲です。訓練開始時にポインターロックと全画面化を試みます。<b>Esc</b>キーで一時停止できます。</div>
   <div class="row">
    <button class="primary" id="btnStart">訓練開始</button>
    <button id="btnSettings">設定</button>
@@ -223,9 +223,9 @@ let W = 800, H = 600, DPR = 1, BG = null;
 function field() { return { x0: W * 0.08, x1: W * 0.92, y0: H * 0.19, y1: H * 0.58 }; }  // 出現位置は中央寄りを維持
 function movementBox(m) { const f = field(); return { x0: m, x1: W - m, y0: f.y0 + m, y1: f.y1 - m }; } // 移動標的は半径分の余白を残して画面左右端まで移動
 function unitR() { return H * 0.62 * Math.pow(90 / clamp(S.fov, 60, 120), 0.9); } // FOVで標的の見かけの大きさが変わる
-/* ============ カメラ視点：水平180度（左右各90度） ============ */
-/* view.x はパノラマ座標(px)。角度換算はFOVを基準にし、標的レーンは正面±45度のまま保つ。 */
-const LOOK = { yaw: 90, up: 0.35, down: 0.30, soft: 0.2, targetYaw: 45 };
+/* ============ カメラ視点：水平360度（左右各180度、後方まで旋回可能） ============ */
+/* view.x はパノラマ座標(px)。水平視点は正面から左右各180度、標的レーンは現在の正面±45度。 */
+const LOOK = { yaw: 180, up: 0.35, down: 0.30, soft: 0.2, targetYaw: 45 };
 function pixelsPerDegree() { return W / clamp(S.fov, 60, 120); }
 function viewYawDegrees() { return G.view.x / pixelsPerDegree(); }
 function targetYawDegrees(t) { return ((t.nx * W - W / 2) / pixelsPerDegree()); }
@@ -255,6 +255,10 @@ function buildScene() {
     sc.pillars = []; const cols = ['#c9b458', '#d7d9cf', '#b5482f', '#d7d9cf', '#c9b458']; for (let i = -4; i <= 4; i++) { const x = W * 0.25 + i * W * 0.5; if (x > a && x < b) sc.pillars.push({ x, col: cols[Math.abs(i) % cols.length] }); }
     sc.hangers = []; for (let x = Math.floor(a / (W * 0.12)) * W * 0.12; x < b; x += W * 0.12) sc.hangers.push(x); }
   sc.groundTufts = []; sc.gravel = [];
+  // Deterministic ground detail: screen-space projection is calculated at draw time
+  // so gravel and grass remain anchored to the terrain while the camera moves.
+  for (let i = 0; i < 2400; i++) sc.gravel.push({ x: (rnd() - .5) * 5.8, z: 8 + rnd() * 232, r: .35 + rnd() * 1.1, tone: rnd() });
+  for (let i = 0; i < 2400; i++) sc.groundTufts.push({ x: (rnd() - .5) * 5.8, z: 8 + rnd() * 232, h: .7 + rnd() * 1.5, lean: (rnd() - .5) * .7, tone: rnd() });
   const tile = document.createElement('canvas'); tile.width = tile.height = 160; const tg = tile.getContext('2d'); // 地面の粒子（端が周期的につながる縁取り描画で、繰り返しの継ぎ目が出ない）
   for (let i = 0; i < 420; i++) { const x = rnd() * 160, y = rnd() * 160, s = 1 + rnd() * 1.5; tg.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.10)'; for (const ox of [-160, 0, 160]) for (const oy of [-160, 0, 160]) tg.fillRect(x + ox, y + oy, s, s); }
   try { sc.grain = ctx.createPattern(tile, 'repeat'); } catch (e) { sc.grain = null; }
@@ -315,8 +319,24 @@ function drawScene() {
     g = ctx.createLinearGradient(0, hz, 0, hz + H * 0.55); g.addColorStop(0, '#a3a184'); g.addColorStop(.16, '#77785b'); g.addColorStop(.42, '#4e543d'); g.addColorStop(1, '#282d20');
     ctx.fillStyle = g; ctx.fillRect(x0, hz, x1 - x0, bottom - hz);
     if (SC.grain) { ctx.globalAlpha = .72; ctx.fillStyle = SC.grain; ctx.fillRect(x0, hz, x1 - x0, bottom - hz); ctx.globalAlpha = 1; }
-    // 砂利：遠方では細粒、手前では形状とハイライトが分かる大きさで投影
-    // 手前ほど大きくなる砂利・草の小さな塊。射撃レーン中央は視認性を優先して密度を抑える。
+    // 砂利と草を遠近投影し、中央の射撃レーンを避けて地面に固定して描く。
+    ctx.beginPath();
+    for (const q of SC.gravel) {
+      const d = K / q.z, px = W / 2 + q.x * SC.sw * d, py = hz + d, r = Math.max(.45, q.r * d / 95);
+      if (py < hz || py > bottom || px < x0 || px > x1) continue;
+      ctx.moveTo(px + r, py); ctx.ellipse(px, py, r * 1.35, Math.max(.45, r * .48), q.tone * Math.PI, 0, Math.PI * 2);
+    }
+    ctx.fillStyle = 'rgba(45,43,31,.48)'; ctx.fill();
+    ctx.beginPath();
+    for (const q of SC.groundTufts) {
+      const d = K / q.z, px = W / 2 + q.x * SC.sw * d, py = hz + d, h = Math.max(1, q.h * d / 70), lean = q.lean * h;
+      if (py < hz || py > bottom || px < x0 || px > x1) continue;
+      for (let blade = -1; blade <= 1; blade++) {
+        ctx.moveTo(px + blade * h * .16, py);
+        ctx.lineTo(px + blade * h * .16 + lean * (blade + 1) * .5, py - h * (1 + Math.abs(blade) * .12));
+      }
+    }
+    ctx.strokeStyle = 'rgba(66,79,43,.72)'; ctx.lineWidth = 1.15; ctx.stroke();
     const zmin = Math.max(1.5, K / (bottom - hz));
     for (let z = Math.ceil(zmin / 4) * 4; z <= 240; z += 4) { const y = hz + K / z; ctx.strokeStyle = 'rgba(10,12,6,' + (0.1 + 0.3 * Math.max(0, 1 - z / 150)).toFixed(3) + ')'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); } // 奥ほど密で薄い横線
     ctx.strokeStyle = 'rgba(10,12,6,.3)'; ctx.lineWidth = 1; ctx.beginPath(); for (let i = -28; i <= 28; i++) { ctx.moveTo(W / 2, hz); ctx.lineTo(W / 2 + i * SC.sw * 0.5 * (bottom - hz), bottom); } ctx.stroke(); // 奥へ収束するレーン線
@@ -354,16 +374,22 @@ const ANIM = 0.14;           // 標的の出現・退場アニメーション秒
 function newStats() { return { shots: 0, hits: 0, misses: 0, score: 0, fouls: 0, expired: 0, rts: [], errPct: [], errPx: [], impacts: [], trackT: 0, trackTotal: 0 }; }
 Object.assign(G, { stats: newStats(), t: 0, cd: 3, cool: 0, queued: false, rec: 0, recT: 0, shake: 0, flash: 0, spawnT: 0, rs: 'wait', rWait: 0, cueT: 0, rFirst: false, limit: 60, cueTimer: 0, lastSpawn: null });
 
+function normalizedFreq(value, fallback) {
+  const aliases = { low: '1', mid: '2', high: '3' };
+  const n = Number(aliases[String(value)] || value);
+  return Number.isInteger(n) && n >= 1 && n <= 5 ? String(n) : String(fallback);
+}
 function params() {
   const d = DIFFP[C.diff] || DIFFP.normal;
   let rn = (SIZER[C.size] || SIZER.M);
   if (C.mode === 'precision') rn *= 0.62;
-  const limit = Number(C.freq);
-  return { speed: d.speed, life: d.life, interval: d.interval, max: Number.isInteger(limit) && limit >= 1 && limit <= 5 ? limit : d.max, rn };
+  const limit = Number(normalizedFreq(C.freq, d.max));
+  return { speed: d.speed, life: d.life, interval: d.interval, max: limit, rn };
 }
 function rpx(t) { return t.rn * unitR() * 1.0; }                  // 標的の基準半径(px)
 function tScale(t) { return t.st === 'in' ? t.a : t.st === 'out' ? t.a : 1; }
 function curR(t) { if(t.world3d&&window.Aim3D&&Aim3D.projectPoint){const p=Aim3D.projectPoint(t.world3d.position,cameraOpts());if(p&&p.visible)return t.world3d.radius*W/(2*Math.tan(cameraOpts().fov*Math.PI/360)*p.depth)*(0.35+0.65*tScale(t));} return rpx(t) * (0.35 + 0.65 * tScale(t)); }
+function fullR(t) { return curR(t) / (0.35 + 0.65 * tScale(t)); }
 function cameraOpts() { const fov=S.fov*(1-(G.ads||0)*(1-weaponInfo().adsFov)); return {yaw:viewYawDegrees(),pitch:-(G.view.y/Math.max(1,H))*55,fov,baseFov:S.fov,width:W,height:H,player:G.player}; }
 function areaBounds() { const a=MOVE_AREA[C.area]||MOVE_AREA.standard; return {x0:G.player.originX-a.width/2,x1:G.player.originX+a.width/2,z0:G.player.originZ-a.depth/2,z1:G.player.originZ+a.depth/2}; }
 function keepTargetOutsideMoveArea(point, cam) {
@@ -398,7 +424,46 @@ function lookBy(dx, dy, hard) {
   if (hard) { G.view.x += dx; G.view.y += dy; } else { G.view.x = softStep(G.view.x, dx, -L.x, L.x); G.view.y = softStep(G.view.y, dy, -L.up, L.down); }
   clampView(); G.aim.x = W / 2; G.aim.y = H / 2;
 }
-function lookAtScreen(x, y) { lookBy(x - W / 2, y - H / 2, true); } // 指定位置を中央へ（プログラム操作。減速なしで可動範囲内に収める）
+function lookAtScreen(x, y) {
+  // Build the requested screen ray in the current camera basis, then solve the absolute yaw/pitch.
+  const o = cameraOpts(), yaw = o.yaw * Math.PI / 180, pitch = o.pitch * Math.PI / 180;
+  const dx = Number(x) - W / 2, dy = Number(y) - H / 2;
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+  // When the requested screen point is an active 3D target, aim from its world-space position directly.
+  const matched = G.targets.find(t => {
+    if (!t.world3d || t.st === 'out') return false;
+    const px = tx(t), py = ty(t);
+    return Number.isFinite(px) && Number.isFinite(py) && Math.abs(px - Number(x)) < .5 && Math.abs(py - Number(y)) < .5;
+  });
+  if (matched) {
+    const p = matched.world3d.position, player = o.player || {};
+    const vx = p[0] - (player.x || 0), vy = p[1] - ((player.height || 1.7) + (player.jumpY || 0)), vz = p[2] - (7 + (player.z || 0));
+    const desiredYaw = Math.atan2(vx, -vz) * 180 / Math.PI;
+    const desiredPitch = Math.atan2(vy, Math.hypot(vx, vz)) * 180 / Math.PI;
+    G.view.x = desiredYaw * pixelsPerDegree();
+    G.view.y = -desiredPitch * H / 55;
+    clampView(); G.aim.x = W / 2; G.aim.y = H / 2;
+    return;
+  }
+  const focal = W / (2 * Math.tan(o.fov * Math.PI / 360));
+  const L = lookLimits();
+  if (Math.abs(dx) > focal * 1e6 && Math.abs(dy) > focal * 1e6) {
+    G.view.x = Math.sign(dx) * L.x;
+    G.view.y = dy > 0 ? L.down : -L.up;
+    clampView(); G.aim.x = W / 2; G.aim.y = H / 2;
+    return;
+  }
+  const forward = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
+  const right = [Math.cos(yaw), 0, Math.sin(yaw)];
+  const up = [-Math.sin(yaw) * Math.sin(pitch), Math.cos(pitch), Math.cos(yaw) * Math.sin(pitch)];
+  const ray = forward.map((v, i) => v + right[i] * dx / focal - up[i] * dy / focal);
+  const desiredYaw = Math.atan2(ray[0], -ray[2]) * 180 / Math.PI;
+  const desiredPitch = Math.atan2(ray[1], Math.hypot(ray[0], ray[2])) * 180 / Math.PI;
+  G.view.x = desiredYaw * pixelsPerDegree();
+  G.view.y = -desiredPitch * H / 55;
+  clampView();
+  G.aim.x = W / 2; G.aim.y = H / 2;
+} // 指定位置を中央へ（透視投影に合わせて相対角度へ変換）
 // 標的の中心を照準（画面中央）に合わせられる画面座標の範囲。視点の可動範囲の外にある位置へは標的を出さない
 function reachBox(m) {
   const f = field(), L = lookLimits(), vx = G.view.x, vy = G.view.y;
@@ -411,23 +476,34 @@ function reachBox(m) {
 function activeTargets() { return G.targets.filter(t => t.st !== 'out'); }
 
 function pickPos(rn) {
-  const r = rn * unitR(), m = r * 1.25, mv = C.mode !== 'tracking' ? C.move : 'none', f = reachBox(m);
-  if (f.x1 < f.x0 || f.y1 < f.y0) return null; // 現在の視点から標的レーンが見えない場合は出現させない
-  const act = activeTargets();
-  for (let i = 0; i < 40; i++) {
+  const r = rn * unitR(), m = r * 1.25, f = reachBox(m);
+  if (f.x1 < f.x0 || f.y1 < f.y0) return null;
+  const act = activeTargets(), w = weaponInfo(), cam = cameraOpts();
+  // Reserve space using the largest plausible projected radius at the weapon's nearest range.
+  const newRadius = window.Aim3D && Aim3D.projectPoint
+    ? .38 * w.targetSize * clamp(rn / .075, .65, 1.4) * W /
+      (2 * Math.tan(cam.fov * Math.PI / 360) * Math.max(.5, w.range[0]))
+    : r;
+  for (let i = 0; i < 80; i++) {
     const x = rand(f.x0, f.x1), y = rand(f.y0, f.y1);
     let ok = true;
     for (const t of act) {
-      const need = (rpx(t) + r) * 1.25;
-      if (Math.hypot(tx(t) - x, ty(t) - y) < need * 1.3) { ok = false; break; }
-      // 移動する標的同士は、移動方向に直交する軸で十分に離して、すれ違いで重ならないようにする
-      if (mv === 'h' && Math.abs(ty(t) - y) < need) { ok = false; break; }
-      if (mv === 'v' && Math.abs(tx(t) - x) < need) { ok = false; break; }
+      const oldX = tx(t), oldY = ty(t), oldRadius = fullR(t);
+      if (!Number.isFinite(oldX) || !Number.isFinite(oldY) || !Number.isFinite(oldRadius)) continue;
+      const separation = oldRadius + newRadius + 3;
+      // Ground targets project into a narrow vertical band; reserve horizontal clearance
+      // even when the 2D placement candidate's y differs from its eventual 3D projection.
+      if (C.move === 'h') {
+        if (Math.abs(oldY - y) < separation * 1.35) { ok = false; break; }
+      } else if (C.move === 'v') {
+        if (Math.abs(oldX - x) < separation * 1.35) { ok = false; break; }
+      } else if (Math.abs(oldX - x) < separation * 1.35) { ok = false; break; }
+      if (Math.hypot(oldX - x, oldY - H * .52) < separation * 1.25) { ok = false; break; }
     }
-    if (ok && G.lastSpawn && Math.hypot(G.lastSpawn.x - x, G.lastSpawn.y - y) < r * 3) ok = false; // 同じ位置への連続出現を避ける
+    if (ok && G.lastSpawn && Math.hypot(G.lastSpawn.x - x, G.lastSpawn.y - y) < r * 3) ok = false;
     if (ok) { G.lastSpawn = { x, y }; return { x, y }; }
   }
-  if (act.length) return null; // 重ならない位置が無ければ今回は出現させない
+  if (act.length) return null;
   const x = rand(f.x0, f.x1), y = rand(f.y0, f.y1); G.lastSpawn = { x, y }; return { x, y };
 }
 function spawnTarget(opts) {
@@ -444,7 +520,14 @@ function spawnTarget(opts) {
     }
     if(!clearLane)return null;
     t.world3d={position:point,distance,radius:.38*w.targetSize*clamp(p.rn/.075,.65,1.4)};
-    if(C.move==='h'||C.move==='v'){const a=cam.yaw*Math.PI/180,vertical=C.move==='v',speedTier=Math.floor(Math.random()*3),widthTier=Math.floor(Math.random()*3);t.worldMove={origin:point.slice(),axis:vertical?[0,1,0]:[Math.cos(a),0,Math.sin(a)],offset:0,direction:Math.random()<.5?-1:1,range:vertical?Math.min(1,distance*.1):distance*.1*[4,5,6][widthTier],widthTier,speed:[1.4,1.6,1.8][speedTier],speedTier};}
+    if(C.mode==='tracking'){
+      const a=cam.yaw*Math.PI/180,ca=Math.cos(t.ang),sa=Math.sin(t.ang);
+      const axis=C.move==='h'?[Math.cos(a),0,Math.sin(a)]:C.move==='v'?[0,1,0]:[Math.cos(a)*ca,sa,Math.sin(a)*ca];
+      t.worldMove={origin:point.slice(),axis,offset:0,direction:1,range:Math.min(1.5,distance*.12),speed:Math.max(.25,p.speed*1.75)};
+    } else if(C.move==='h'){
+      const a=cam.yaw*Math.PI/180,speedTier=Math.floor(Math.random()*3),widthTier=Math.floor(Math.random()*3);
+      t.worldMove={origin:point.slice(),axis:[Math.cos(a),0,Math.sin(a)],offset:0,direction:Math.random()<.5?-1:1,range:distance*.1*[4,5,6][widthTier],widthTier,speed:[1.4,1.6,1.8][speedTier],speedTier};
+    }
     const projected=Aim3D.projectPoint(point,cam);if(projected&&projected.visible){t.nx=(projected.x+G.view.x)/W;t.ny=(projected.y+G.view.y)/H;}
   }
   const dir = Math.random() < 0.5 ? -1 : 1;
@@ -455,13 +538,31 @@ function killTarget(t) { if (t.st !== 'out') { t.st = 'out'; t.a = 1; if(C.mode=
 
 function moveTarget(t, dt) {
   if(t.worldMove&&t.world3d&&window.Aim3D&&Aim3D.projectPoint){
-    const m=t.worldMove,limit=m.range/2,oldOffset=m.offset;m.offset+=m.direction*m.speed*dt;
+    const m=t.worldMove,limit=m.range/2,oldOffset=m.offset,oldDirection=m.direction;m.offset+=m.direction*m.speed*dt;
     if(m.offset>limit){m.offset=limit-(m.offset-limit);m.direction=-1;}else if(m.offset< -limit){m.offset=-limit+(-limit-m.offset);m.direction=1;}
     m.offset=clamp(m.offset,-limit,limit);
     for(let i=0;i<3;i++)t.world3d.position[i]=m.origin[i]+m.axis[i]*m.offset;
-    const cam=cameraOpts();if(Aim3D.isOccluded&&Aim3D.isOccluded(t.world3d.position,cam)){m.offset=oldOffset;m.direction*=-1;for(let i=0;i<3;i++)t.world3d.position[i]=m.origin[i]+m.axis[i]*m.offset;}
-    const beforeX=t.world3d.position[0],beforeZ=t.world3d.position[2],outside=keepTargetOutsideMoveArea(t.world3d.position,cam);m.origin[0]+=outside.x-beforeX;m.origin[2]+=outside.z-beforeZ;t.world3d.distance=Math.hypot(t.world3d.position[0]-cam.player.x,t.world3d.position[2]-(7+cam.player.z));
-    const projected=Aim3D.projectPoint(t.world3d.position,cameraOpts());if(projected){t.nx=(projected.x+G.view.x)/W;t.ny=(projected.y+G.view.y)/H;}
+    const cam=cameraOpts();if(Aim3D.isOccluded&&Aim3D.isOccluded(t.world3d.position,cam)){m.offset=oldOffset;m.direction=-oldDirection;for(let i=0;i<3;i++)t.world3d.position[i]=m.origin[i]+m.axis[i]*m.offset;}
+    const beforeX=t.world3d.position[0],beforeZ=t.world3d.position[2],outside=keepTargetOutsideMoveArea(t.world3d.position,cam);m.origin[0]+=outside.x-beforeX;m.origin[2]+=outside.z-beforeZ;
+    t.world3d.distance=Math.hypot(t.world3d.position[0]-cam.player.x,t.world3d.position[2]-(7+cam.player.z));
+    let projected=Aim3D.projectPoint(t.world3d.position,cameraOpts());
+    if(projected&&projected.visible){
+      // Reverse before two moving targets can overlap on screen; preserve their visible hit areas.
+      const radius=fullR(t);
+      let collision=false;
+      for(const other of activeTargets()){
+        if(other===t||other.st==='out')continue;
+        const ox=tx(other),oy=ty(other),or=fullR(other);
+        if(Number.isFinite(ox)&&Number.isFinite(oy)&&Number.isFinite(or)&&Math.hypot(projected.x-ox,projected.y-oy)<radius+or+2){collision=true;break;}
+      }
+      if(collision){
+        m.offset=oldOffset;m.direction=-oldDirection;
+        for(let i=0;i<3;i++)t.world3d.position[i]=m.origin[i]+m.axis[i]*m.offset;
+        t.world3d.distance=Math.hypot(t.world3d.position[0]-cam.player.x,t.world3d.position[2]-(7+cam.player.z));
+        projected=Aim3D.projectPoint(t.world3d.position,cameraOpts());
+      }
+      if(projected&&projected.visible){t.nx=(projected.x+G.view.x)/W;t.ny=(projected.y+G.view.y)/H;}
+    }
     return;
   }
   const projectedRadius=curR(t), r=Math.max(rpx(t),Number.isFinite(projectedRadius)?projectedRadius:0), f = movementBox(r);
@@ -485,7 +586,7 @@ function condKey(c) { return [c.mode, c.diff, c.size, c.move, c.freq, c.time, c.
 function startSession() {
   audioInit();
   G.keys=Object.create(null); G.player.x=G.player.originX=0; G.player.z=G.player.originZ=0; G.player.height=1.7; G.player.jumpY=0; G.player.vy=0; G.player.grounded=true;
-  if(document.fullscreenEnabled&&!document.fullscreenElement&&document.documentElement.requestFullscreen){const fs=document.documentElement.requestFullscreen();if(fs&&fs.catch)fs.catch(()=>{});}
+  if(!window.__aimTestMode&&document.fullscreenEnabled&&!document.fullscreenElement&&document.documentElement.requestFullscreen){const fs=document.documentElement.requestFullscreen();if(fs&&fs.catch)fs.catch(()=>{});}
   G.stats = newStats(); G.targets = []; G.marks = []; G.pops = []; G.t = 0; G.cd = 3; G.cool = 0; G.queued = false; G.triggerHeld = false; G.ads = 0; G.adsWanted = false; G.reloadT = 0; G.ammo = weaponInfo().mag; G.rec = 0; G.shake = 0; G.flash = 0; G.spawnT = 0; G.spawnQueued=0; G.lastSpawn = null;
   G.limit = Number(C.time) || 60; G.paused = false; G.phase = 'countdown'; G.rs = 'wait'; G.rWait = 0; G.cueTimer = 0; G.lastCount = 4;
   G.aim.x = W / 2; G.aim.y = H / 2; G.view.x = 0; G.view.y = 0;
@@ -496,7 +597,15 @@ function startSession() {
 }
 function beginRun() {
   G.phase = 'running'; G.t = 0; SFX.start(); setCue('開始', 0.7);
-  if (C.mode === 'flick') { G.spawnT = 0; const p=params(); for(let i=0;i<p.max;i++)if(!spawnTarget({}))break; }
+  if (C.mode === 'flick') {
+    G.spawnT = 0;
+    const p = params();
+    G.spawnQueued = p.max;
+    while (G.spawnQueued > 0 && activeTargets().length < p.max) {
+      if (spawnTarget({})) G.spawnQueued--;
+      else break; // failed spawn remains queued and is retried by update()
+    }
+  }
   if (C.mode === 'tracking') { const t = spawnTarget({ pos: { x: W / 2, y: (field().y0 + field().y1) / 2 }, life: 1e9 }); if(t)t.kind = 'sil'; }
   if (C.mode === 'reaction') { G.rs = 'wait'; G.rWait = rand(1.0, 2.6); }
 }
@@ -526,9 +635,24 @@ function update(dt) {
   const p = params();
   for (const t of G.targets) {
     if (t.st === 'out') continue;
-    const oldNx=t.nx,oldNy=t.ny;
+    if (G.t - t.born >= t.life) {
+      G.stats.expired++;
+      t.st = 'out'; t.a = 1;
+      if (C.mode === 'flick') G.spawnQueued++;
+      if (C.mode === 'reaction') { G.rs = 'gap'; G.rWait = 0.6; }
+      continue;
+    }
+    const screenBefore=t.world3d&&!t.worldMove&&window.Aim3D&&Aim3D.projectPoint?Aim3D.projectPoint(t.world3d.position,cameraOpts()):null;
     moveTarget(t, dt);
-    if(t.world3d&&!t.worldMove&&window.Aim3D&&Aim3D.offsetPointByScreen)Aim3D.offsetPointByScreen(t.world3d.position,(t.nx-oldNx)*W,(t.ny-oldNy)*H,t.world3d.distance,cameraOpts());
+    if(t.world3d&&!t.worldMove&&window.Aim3D&&Aim3D.offsetPointByScreen&&(C.mode==='tracking'||t.vx||t.vy)){
+      const desiredX=t.nx*W-G.view.x,desiredY=t.ny*H-G.view.y;
+      const depth=screenBefore&&screenBefore.visible?screenBefore.depth:t.world3d.distance;
+      const dx=desiredX-(screenBefore&&screenBefore.visible?screenBefore.x:desiredX);
+      const dy=desiredY-(screenBefore&&screenBefore.visible?screenBefore.y:desiredY);
+      Aim3D.offsetPointByScreen(t.world3d.position,dx,dy,depth,cameraOpts());
+      const projected=Aim3D.projectPoint(t.world3d.position,cameraOpts());
+      if(projected&&projected.visible)t.world3d.distance=projected.depth;
+    }
   }
   if (C.mode === 'flick') {
     while(G.spawnQueued>0&&activeTargets().length<p.max){if(spawnTarget({}))G.spawnQueued--;else break;}
@@ -579,7 +703,10 @@ function fire(fromQueue) {
   if (C.mode === 'reaction' && G.rs === 'live' && !G.rFirst) { G.rFirst = true; st.rts.push(G.t - G.cueT); }
   if (C.mode === 'precision') { // 最も近い標的からのずれを記録（グルーピング用）
     let best = null; for (const t of activeTargets()) { const x=tx(t),y=ty(t);if(!Number.isFinite(x)||!Number.isFinite(y))continue;const d = Math.hypot(e.x - x, e.y - y); if (!best || d < best.d) best = { t, d }; }
-    if (best) st.impacts.push({ dx: (e.x - tx(best.t)) / curR(best.t), dy: (e.y - ty(best.t)) / curR(best.t) });
+    if (best) {
+      const radius=curR(best.t),dx=e.x-tx(best.t),dy=e.y-ty(best.t);
+      if(Number.isFinite(radius)&&radius>0&&Number.isFinite(dx)&&Number.isFinite(dy))st.impacts.push({dx:dx/radius,dy:dy/radius});
+    }
   }
   if (hit) {
     const t = hit.t, r = curR(t), q = hit.d / r;
@@ -599,7 +726,8 @@ function fire(fromQueue) {
 function summarize() {
   const s = G.stats, avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
   let group = null;
-  if (s.impacts.length >= 2) { const cx = avg(s.impacts.map(i => i.dx)), cy = avg(s.impacts.map(i => i.dy)); group = avg(s.impacts.map(i => Math.hypot(i.dx - cx, i.dy - cy))) * 100; }
+  const validImpacts = s.impacts.filter(i => i && Number.isFinite(i.dx) && Number.isFinite(i.dy));
+  if (validImpacts.length >= 2) { const cx = avg(validImpacts.map(i => i.dx)), cy = avg(validImpacts.map(i => i.dy)); group = avg(validImpacts.map(i => Math.hypot(i.dx - cx, i.dy - cy))) * 100; }
   const score = s.score + (C.mode === 'tracking' ? Math.round(s.trackT * 50) : 0);
   return {
     ts: new Date().toISOString(), key: condKey(C), mode: C.mode, diff: C.diff, time: Number(C.time), size: C.size, move: C.move, freq: C.freq, area: C.area || 'standard',
@@ -720,7 +848,7 @@ function updateHUD() {
   const left = G.phase === 'countdown' ? G.limit : Math.max(0, G.limit - G.t); $('hTime').textContent = left.toFixed(1);
   $('hReady').textContent = G.reloadT>0 ? 'リロード '+G.reloadT.toFixed(1)+'s' : G.cool > 0 ? '射撃間隔' : (weaponInfo().automatic ? (G.fireMode === 'auto' ? 'AUTO' : 'SEMI') : 'SEMI');
   const rangeTarget=G.targets.find(t=>t.world3d&&Number.isFinite(tx(t)));$('hAmmo').textContent=(S.reload?'／ '+G.ammo+' / '+weaponInfo().mag:'／ 弾数無制限')+(rangeTarget?' ／ '+rangeTarget.world3d.distance.toFixed(0)+'m':'')+(G.ads>0.5?' ／ ADS':'');
-  $('hControls').textContent='／ 左長押し・右クリックADS・'+(S.reload?'Rリロード':'リロード無効')+'・V切替';
+  $('hControls').textContent='／ 視点 '+Math.round((viewYawDegrees()+360)%360)+'°・左長押し・右クリックADS・'+(S.reload?'Rリロード':'リロード無効')+'・V切替';
   $('hCfg').textContent = MODE_NAME[C.mode] + '／' + DIFF_NAME[C.diff] + '／標的' + SIZE_NAME[C.size] + '／' + MOVE_NAME[C.move] + '／範囲 ' + ({narrow:'狭',standard:'標準',wide:'広'}[C.area]||'標準') + '／位置 X ' + (G.player.x-G.player.originX).toFixed(1) + 'm Z ' + (G.player.z-G.player.originZ).toFixed(1) + 'm／上限' + FREQ_NAME[C.freq] + '／' + C.time + '秒' + (C.mode === 'tracking' ? '／追従 ' + (s.trackTotal ? (s.trackT / s.trackTotal * 100).toFixed(0) + '%' : '-') : '') + (C.mode === 'reaction' ? '／フライング ' + s.fouls : '') + '／武器 ' + weaponInfo().name;
 }
 
@@ -751,7 +879,7 @@ document.addEventListener('mousemove', e => {
   else { const adsSens=G.adsWanted?(weaponInfo().adsFov<.4?.38:.65):1;lookBy(e.movementX * S.sensX*adsSens, e.movementY * S.sensY*adsSens); }
 });
 cv.addEventListener('mousedown', e => { if(e.button===2){e.preventDefault();G.adsWanted=true;return;} if (e.button !== 0) return; e.preventDefault(); audioInit(); if (G.phase === 'running' && !G.paused) { G.triggerHeld = true; fire(); } });
-document.addEventListener('mouseup', e => { if (e.button === 0) { G.triggerHeld = false; G.queued = false; } if(e.button===2)G.adsWanted=false; });
+document.addEventListener('mouseup', e => { if (e.button === 0) G.triggerHeld = false; if(e.button===2)G.adsWanted=false; });
 function clearInput() { G.keys=Object.create(null); G.triggerHeld=false; G.queued=false; G.adsWanted=false; }
 window.addEventListener('blur', clearInput);
 cv.addEventListener('contextmenu', e => e.preventDefault());
@@ -776,7 +904,10 @@ function refreshMenu() {
   const h = loadHist().filter(x => x.key === condKey(C));
   $('histInfo').innerHTML = h.length ? '記録 ' + h.length + ' 回 ／ 最高スコア <b>' + Math.max(...h.map(x => x.score)) + '</b> ／ 直近スコア <b>' + h[h.length - 1].score + '</b>（命中率 ' + h[h.length - 1].acc.toFixed(1) + '%）' : 'この条件の記録はまだありません。';
 }
-function setCfg(k, v) { C[k] = k === 'time' ? Number(v) : v; saveObj(KEY_C, C); refreshMenu(); }
+function setCfg(k, v) {
+  C[k] = k === 'time' ? Number(v) : k === 'freq' ? normalizedFreq(v, params().max) : v;
+  saveObj(KEY_C, C); refreshMenu();
+}
 document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', () => setCfg('mode', b.dataset.mode)));
 ['Time:time', 'Size:size', 'Move:move', 'Freq:freq', 'Weapon:weapon', 'Area:area'].forEach(s => { const [id, k] = s.split(':'); $('sel' + id).addEventListener('change', e => { setCfg(k, e.target.value); render(); updateHUD(); }); });
 $('selDiff').addEventListener('change', e => { const p = PRESET[e.target.value]; C.diff = e.target.value; Object.assign(C, p); saveObj(KEY_C, C); refreshMenu(); });
@@ -824,7 +955,7 @@ function showResult(r, prev) {
     ['平均命中誤差(標的半径比)', r.avgErrPct, prev && prev.avgErrPct, '%', true, 1, r.avgErrPct == null ? '-' : r.avgErrPct.toFixed(1) + '%（' + r.avgErrPx.toFixed(1) + ' px）'],
     ['時間切れ標的', r.expired, prev && prev.expired, '', true, 0, String(r.expired)]
   ];
-  if (r.mode === 'reaction') rows.push(['フライング', r.fouls, prev && prev.fouls, '', true, 0, String(r.fouls)]);
+  if (r.mode === 'reaction' || Number(r.fouls) > 0) rows.push(['フライング', r.fouls, prev && prev.fouls, '', true, 0, String(r.fouls)]);
   if (r.mode === 'tracking') rows.push(['追従率', r.trackPct, prev && prev.trackPct, '%', false, 1, pct(r.trackPct)]);
   if (r.mode === 'precision') rows.push(['グルーピング(平均散布)', r.group, prev && prev.group, '%', true, 1, r.group == null ? '-' : r.group.toFixed(1) + '%']);
   $('rTable').innerHTML = '<tr><th>項目</th><th class="n">今回</th><th class="n">前回比（同条件）</th></tr>' + rows.map(x => '<tr><td>' + x[0] + '</td><td class="n"><b>' + x[6] + '</b></td>' + (prev ? delta(x[1], x[2], x[3], x[4], x[5]) : '<td class="n">-</td>') + '</tr>').join('');
@@ -866,8 +997,7 @@ window.__aim = {
 (function init() {
   if (!['flick', 'tracking', 'reaction', 'precision'].includes(C.mode)) C.mode = DEF_CFG.mode;
   if (!MOVE_AREA[C.area]) C.area = DEF_CFG.area;
-  if ({low:'1',mid:'2',high:'3'}[C.freq]) C.freq = {low:'1',mid:'2',high:'3'}[C.freq];
-  if (!['1','2','3','4','5'].includes(String(C.freq))) C.freq = DEF_CFG.freq;
+  C.freq = normalizedFreq(C.freq, DEF_CFG.freq);
   resize(); refreshMenu(); render();
 })();
 </script>

@@ -22,7 +22,7 @@ def run(b, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, 
 
     p.evaluate('G.view.x = 0; G.view.y = 0; __aim.lookAt(1000000, 1000000)')
     s = st(p)
-    check('追加: 視点移動は人間の視界程度の可動範囲に制限され、極端な入力でも数値が破綻しない', abs(s['view']['x']) <= 1280 + 1e-6 and -720 * 0.35 - 1e-6 <= s['view']['y'] <= 720 * 0.30 + 1e-6, s['view'])
+    check('追加: 視点移動は人間の視界程度の可動範囲に制限され、極端な入力でも数値が破綻しない', abs(s['view']['x']) <= 2560 + 1e-6 and -720 * 0.35 - 1e-6 <= s['view']['y'] <= 720 * 0.30 + 1e-6, s['view'])
     check('追加: 大きく視点を動かしても背景描画用キャンバスが維持される', p.evaluate('BG && BG.width > 0 && BG.height > 0'))
 
     # Align a live target with the fixed center crosshair, then click away from it.
@@ -51,13 +51,25 @@ def run(b, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, 
     p.evaluate('__aim.lookAt(900, 500)')
     old_size = p.evaluate('__aim.size()')
     old_view = st(p)['view']
-    p.set_viewport_size({'width': 900, 'height': 560})
-    p.wait_for_timeout(120)
+    resize_ok = False
+    try:
+        p.set_viewport_size({'width': 900, 'height': 560})
+        p.wait_for_timeout(120)
+        resize_ok = True
+    except Exception as e:
+        check('追加: CI環境でのリサイズ要求を処理できる', False, str(e))
     new_size = p.evaluate('__aim.size()')
     new_view = st(p)['view']
-    check('追加: リサイズで視点オフセットの比率を維持', abs(new_view['x'] / new_size['W'] - old_view['x'] / old_size['W']) < .01 and abs(new_view['y'] / new_size['H'] - old_view['y'] / old_size['H']) < .01, (old_view, new_view))
-    check('追加: リサイズ後も照準は画面中央', abs(st(p)['aim']['x'] - new_size['W'] / 2) < .01 and abs(st(p)['aim']['y'] - new_size['H'] / 2) < .01)
-    p.set_viewport_size({'width': 1280, 'height': 720})
+    if resize_ok:
+        check('追加: リサイズで視点オフセットの比率を維持', abs(new_view['x'] / new_size['W'] - old_view['x'] / old_size['W']) < .01 and abs(new_view['y'] / new_size['H'] - old_view['y'] / old_size['H']) < .01, (old_view, new_view))
+        check('追加: リサイズ後も照準は画面中央', abs(st(p)['aim']['x'] - new_size['W'] / 2) < .01 and abs(st(p)['aim']['y'] - new_size['H'] / 2) < .01)
+    else:
+        check('追加: リサイズで視点オフセットの比率を維持', False, 'viewport resize unavailable')
+        check('追加: リサイズ後も照準は画面中央', abs(st(p)['aim']['x'] - new_size['W'] / 2) < .01 and abs(st(p)['aim']['y'] - new_size['H'] / 2) < .01)
+    try:
+        p.set_viewport_size({'width': 1280, 'height': 720})
+    except Exception:
+        pass
 
     # Pointer-lock failure must leave the non-lock camera path available.
     p.evaluate("document.dispatchEvent(new Event('pointerlockerror'))")

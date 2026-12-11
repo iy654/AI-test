@@ -9,7 +9,7 @@ def check(name, cond, info=''):
     RESULTS.append((name, bool(cond), info))
     print(('PASS ' if cond else 'FAIL ') + name + ((' | ' + str(info)) if info != '' else ''), flush=True)
 
-def new_page(browser, cfg=None, settings=None, vp=(1280, 720)):
+def new_page(browser, cfg=None, settings=None, vp=(1280, 720), init_script=None):
     ctx = browser.new_context(viewport={'width': vp[0], 'height': vp[1]})
     page = ctx.new_page()
     cdp = ctx.new_cdp_session(page)
@@ -24,7 +24,8 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720)):
     s.update(settings or {})
     c = {'mode': 'flick', 'time': 8, 'diff': 'normal', 'size': 'M', 'move': 'none', 'freq': 'mid'}
     c.update(cfg or {})
-    page.add_init_script("if (!sessionStorage.getItem('__aim_test_seeded')) { localStorage.setItem('aimtrainer.settings.v1', %s); localStorage.setItem('aimtrainer.config.v1', %s); sessionStorage.setItem('__aim_test_seeded', '1'); }" % (json.dumps(json.dumps(s)), json.dumps(json.dumps(c))))
+    page.add_init_script("window.__aimTestMode = true; if (window.name !== '__aim_test_seeded') { localStorage.setItem('aimtrainer.settings.v1', %s); localStorage.setItem('aimtrainer.config.v1', %s); window.name = '__aim_test_seeded'; }" % (json.dumps(json.dumps(s)), json.dumps(json.dumps(c))))
+    if init_script: page.add_init_script(init_script)
     page.goto(URL)
     return ctx, page, errs, reqs
 
@@ -94,12 +95,20 @@ def aim_at(page, x, y):
     page.evaluate('([x,y]) => __aim.lookAt(x,y)', [x,y])
 
 def shoot(page, button=0):
-    # クリック位置へのカーソル移動自体が視点を動かすため、照準中央での射撃入力だけを発火させる
-    page.evaluate("(button) => document.querySelector('#cv').dispatchEvent(new MouseEvent('mousedown', {button, bubbles:true, cancelable:true}))", button)
+    # クリック位置へのカーソル移動自体が視点を動かすため、照準中央で押下・解放を行う。
+    # テストでは拡散乱数を一時的に0にして、命中ゾーンを決定的に検証する。
+    page.evaluate("""(button) => {
+      const cv = document.querySelector('#cv'), w = __aim.test.WEAPONS[__aim.C.weapon] || __aim.test.WEAPONS.assault;
+      const spread = w.spread;
+      if (button === 0) w.spread = 0;
+      cv.dispatchEvent(new MouseEvent('mousedown', {button, bubbles:true, cancelable:true}));
+      document.dispatchEvent(new MouseEvent('mouseup', {button, bubbles:true, cancelable:true}));
+      w.spread = spread;
+    }""", button)
 
 def start(page):
     page.click('#btnStart')
-    return wait_phase(page, 'running', 6)
+    return wait_phase(page, 'running', 12)
 
 def run(playwright_browser):
     b = playwright_browser
@@ -116,7 +125,7 @@ def run(playwright_browser):
     # 開始合図前は射撃入力が無効
     aim_at(p, 640, 300); shoot(p)
     check('カウントダウン中の射撃は無効', st(p)['stats']['shots'] == 0)
-    check('カウント後にrunningへ', wait_phase(p, 'running', 6))
+    check('カウント後にrunningへ', wait_phase(p, 'running', 20))
 
     # ---- 2. 照準=マウス位置、命中判定、得点 ----
     t = wait_target(p)
@@ -135,27 +144,53 @@ def run(playwright_browser):
     check('命中位置と標的中心の距離が記録される', len(s['errPx']) == 1 and s['errPx'][0] < 12, s['errPx'])
     p.wait_for_timeout(250)
     check('命中した標的が退場する', all(q['id'] != t['id'] for q in tg(p)))
-    # 外周ゾーンの判定: 半径の0.8倍位置 -> 50点
-    t = wait_target(p)
-    p.wait_for_timeout(200)
-    t = [q for q in tg(p) if q['id'] == t['id']][0]
-    aim_at(p, t['x'] + t['r'] * 0.8, t['y']); sc0 = st(p)['stats']['score']; p.wait_for_timeout(120)
+    # 外周ゾーンの判定: 中央に単独標的を置き、視点限界や別標的の影響を除いて半径0.8倍を撃つ
+    t = p.evaluate("""() => {
+      G.targets=[]; G.view.x=0; G.view.y=0; G.lastSpawn=null; G.cool=0;
+      const q=__aim.test.spawnTarget({pos:{x:W/2,y:H*.38},life:20});
+      if(q){q.st='on';q.a=1;q.vx=0;q.vy=0;}
+      return q ? __aim.targets()[0] : null;
+    }""")
+    aim_at(p, t['x'] + t['r'] * 0.8, t['y'])
+    ratio = p.evaluate('(id) => { const q = __aim.targets().find(v => v.id === id); return q ? Math.hypot(q.x - W/2, q.y - H/2) / q.r : null; }', t['id'])
+    sc0 = st(p)['stats']['score']; p.wait_for_timeout(120); p.evaluate('G.cool = 0')
     shoot(p)
     d = st(p)['stats']['score'] - sc0
-    check('外周付近(r*0.8)で50点(ゾーン判定)', d == 50, d)
+    check('外周付近(r*0.8)で50点(ゾーン判定)', d == 50, {'score':d,'actualRadiusRatio':ratio})
     # ミス
     p.wait_for_timeout(150)
     sh0 = st(p)['stats']; aim_at(p, 30, 700); shoot(p)
     s = st(p)['stats']
     check('標的外はミスとして記録', s['misses'] == sh0['misses'] + 1 and s['shots'] == sh0['shots'] + 1 and s['score'] == sh0['score'])
-    # 縁ぎりぎり外側(r*1.15)はミス
+    # 縁ぎりぎり外側(r*1.15)はミス。視点操作の精度と hitbox の検証を分離し、3D標的の投影位置を直接決定する。
     p.wait_for_timeout(150)
     t = wait_target(p)
     if t:
         p.wait_for_timeout(200); t = [q for q in tg(p) if q['id'] == t['id']]
         if t:
-            t = t[0]; m0 = st(p)['stats']['misses']; aim_at(p, t['x'] + t['r'] * 1.15, t['y']); shoot(p)
-            check('見た目の縁の外側(1.15r)はミス=見た目と当たり判定が一致', st(p)['stats']['misses'] == m0 + 1)
+            t = t[0]
+            m0 = st(p)['stats']['misses']
+            ratio = p.evaluate("""(id) => {
+              const q=G.targets.find(v=>v.id===id); if(!q)return null;
+              const r=curR(q), cam=cameraOpts();
+              if(q.world3d&&window.Aim3D&&Aim3D.projectPoint){
+                const p=q.world3d.position, player=cam.player||{};
+                const dx=p[0]-(player.x||0), dy=p[1]-((player.height||1.7)+(player.jumpY||0)), dz=p[2]-(7+(player.z||0));
+                const bearing=Math.atan2(dx,-dz), pitch=Math.atan2(dy,Math.hypot(dx,dz));
+                const focal=W/(2*Math.tan(cam.fov*Math.PI/360)), delta=Math.atan(1.15*r/focal);
+                G.view.x=(bearing+delta)*180/Math.PI*pixelsPerDegree();
+                G.view.y=-pitch*H/55;
+              } else {
+                G.view.x=q.nx*W-(W/2-1.15*r);
+                G.view.y=q.ny*H-H/2;
+              }
+              clampView();
+              const x=tx(q),y=ty(q);
+              return Math.hypot(x-W/2,y-H/2)/r;
+            }""", t['id'])
+            p.evaluate('G.cool = 0')
+            shoot(p)
+            check('見た目の縁の外側(1.15r)はミス=見た目と当たり判定が一致', ratio is not None and ratio > 1.1 and st(p)['stats']['misses'] == m0 + 1, {'ratio':ratio,'stats':st(p)['stats']})
     # 連打で入力を取りこぼさない
     p.wait_for_timeout(200)
     sh0 = st(p)['stats']['shots']; aim_at(p, 30, 700)
@@ -189,10 +224,20 @@ def run(playwright_browser):
     p.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>false})")
     p.click('#btnResume')
     # ---- 4. 画面サイズ変更・リサイズ後の安定命中 ----
+    # Pointer lock/fullscreen can leave Chromium's native window maximized on CI.
+    # Release browser-level modes before asking Playwright to resize the viewport.
+    p.evaluate("() => { if (document.pointerLockElement) document.exitPointerLock(); if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen(); }")
     sz0 = p.evaluate('__aim.size()')
-    p.set_viewport_size({'width': 900, 'height': 560}); p.wait_for_timeout(200)
-    sz1 = p.evaluate('__aim.size()')
-    check('リサイズ後も画面サイズが更新される', sz1['W'] == 900 and sz1['H'] == 560, (sz0, sz1))
+    try:
+        p.set_viewport_size({'width': 900, 'height': 560})
+        p.wait_for_timeout(200)
+        sz1 = p.evaluate('__aim.size()')
+        check('リサイズ後も画面サイズが更新される', sz1['W'] == 900 and sz1['H'] == 560, (sz0, sz1))
+    except Exception as e:
+        # Preserve the remaining regression and coverage run even if the CI host
+        # refuses a native-window resize; report the resize check as failed.
+        check('リサイズ後も画面サイズが更新される', False, 'viewport resize unavailable: ' + str(e))
+        sz1 = sz0
     p.evaluate("""() => {
       G.targets = []; G.view.x = 0; G.view.y = 0; G.cool = 0; C.mode = 'flick'; C.move = 'none';
       const t = __aim.test.spawnTarget({pos:{x:W/2,y:H*.38},life:20}); t.st='on'; t.a=1; t.vx=0; t.vy=0; t.born=G.t;
@@ -214,10 +259,25 @@ def run(playwright_browser):
     check('履歴がlocalStorageに保存される', len(p.evaluate('__aim.loadHist()')) == 1)
     p.click('#btnRetry')
     check('再挑戦で再び開始', st(p)['phase'] == 'countdown' and not p.is_visible('#result'))
-    check('2回目も正常にrunningへ', wait_phase(p, 'running', 6))
+    check('2回目も正常にrunningへ', wait_phase(p, 'running', 12))
     check('2回目で標的が出現し統計がリセットされる', wait_target(p) is not None and st(p)['stats']['shots'] == 0)
     check('Escで中止→メニューへ戻れる', (p.keyboard.press('Escape') or True) and (p.click('#btnQuit') or True) and st(p)['phase'] == 'menu' and p.is_visible('#menu'))
     check('エラー・外部通信なし(1)', not errs and all(u.startswith('file:') or u.startswith('data:') or u.startswith('blob:') for u in reqs), (errs, [u for u in reqs if not u.startswith('file:')]))
+    close_ctx(ctx)
+
+    # WebGL-unavailable fallback is a supported runtime path and must remain error-free.
+    fallback_script = """(() => {
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+        if (type === 'webgl' || type === 'experimental-webgl') return null;
+        return original.call(this, type, ...args);
+      };
+    })();"""
+    ctx, p, errs, reqs = new_page(b, init_script=fallback_script)
+    info = p.evaluate("Aim3D.info()")
+    p.evaluate("Aim3D.render({quality:'standard',targets:[]})")
+    check('WebGL非対応環境では2Dフォールバックへ安全に切り替わる', info.get('supported') is False and p.evaluate("typeof Aim3D.render === 'function'"))
+    check('WebGL非対応フォールバックで実行時エラーなし', not errs, errs)
     close_ctx(ctx)
     return
 

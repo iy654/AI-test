@@ -199,7 +199,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const f=__aim.field(); G.targets=[];
       for(let x=f.x0+10;x<f.x1;x+=30) for(let y=f.y0+10;y<f.y1;y+=30)
         G.targets.push({id:Math.random(),nx:x/W,ny:y/H,rn:.075,st:'on',a:1,marks:[],born:0,life:1000,vx:0,vy:0,kind:'sil'});
-      __aim.test.update(.02); const spawnRetry=Math.abs(G.spawnT-.1)<.001;
+      G.spawnQueued=1;
+      const fullCount=G.targets.length;
+      __aim.test.update(.02);
+      const spawnRetry=G.spawnQueued===1 && G.targets.length===fullCount;
       DIFFP.normal.max=oldMax; G.targets=[]; G.phase='menu'; C.diff='hard';
       return {waitCue,clearCue,menuReturn,trackingUpdate,spawnRetry};
     }""")
@@ -363,7 +366,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.targets=[live]; const trackingHit=__aim.test.fire() && G.stats.hits===1 && live.st==='on';
       C.mode='flick'; G.stats=__aim.test.newStats(); G.cool=0;
       const midR=__aim.test.rpx({rn:.075}); G.targets=[{id:4,nx:(W/2+midR*.5)/W,ny:.5,rn:.075,st:'on',a:1,marks:[],kind:'sil',born:0}];
+      const weapon=__aim.test.weaponInfo(),oldSpread=weapon.spread; weapon.spread=0;
       const midFire=__aim.test.fire() && G.stats.score===100;
+      weapon.spread=oldSpread;
       C.mode='reaction'; G.stats=__aim.test.newStats(); G.cool=0; G.rs='live'; G.rFirst=false; G.cueT=0; G.t=1;
       const reactionTarget={id:5,nx:.5,ny:.5,rn:.075,st:'on',a:1,marks:[],kind:'steel',born:0,life:5};
       G.targets=[reactionTarget]; const reactionHit=__aim.test.fire() && G.stats.rts.length===1 && G.rs==='gap';
@@ -458,12 +463,12 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
 
       G.phase='countdown'; G.paused=false; G.cd=.01; G.lastCount=1; C.mode='flick';
       __aim.test.update(.02); const countdownBegin=G.phase==='running';
-      G.phase='running'; G.paused=false; G.t=0; G.limit=999; G.cool=0; G.queued=false; G.targets=[]; G.spawnT=0; C.diff='normal'; C.mode='flick';
+      G.phase='running'; G.paused=false; G.t=0; G.limit=999; G.cool=0; G.queued=false; G.targets=[]; G.spawnT=0; G.spawnQueued=1; C.diff='normal'; C.mode='flick';
       const oldSpawnRandom=Math.random; Math.random=()=>.5;
-      __aim.test.update(.02); const spawnSuccess=G.targets.length===1 && G.spawnT>0;
+      __aim.test.update(.02); const spawnSuccess=G.targets.length===1 && G.spawnQueued===0;
       Math.random=oldSpawnRandom;
 
-      const hitZone=(ratio,points)=>{G.phase='running';G.paused=false;G.cool=0;G.view.x=0;G.view.y=0;G.stats=__aim.test.newStats();const rad=__aim.test.rpx({rn:.075});G.targets=[{id:1,nx:(W/2+rad*ratio)/W,ny:.5,rn:.075,st:'on',a:1,born:0,life:5,marks:[],kind:'sil'}];__aim.test.fire();return G.stats.score===points;};
+      const hitZone=(ratio,points)=>{G.phase='running';G.paused=false;G.cool=0;G.view.x=0;G.view.y=0;G.stats=__aim.test.newStats();const rad=__aim.test.rpx({rn:.075}),weapon=__aim.test.weaponInfo(),spread=__aim.test.weaponInfo().spread;weapon.spread=0;G.targets=[{id:1,nx:(W/2+rad*ratio)/W,ny:.5,rn:.075,st:'on',a:1,born:0,life:5,marks:[],kind:'sil'}];__aim.test.fire();weapon.spread=spread;return G.stats.score===points;};
       C.mode='flick'; const zone100=hitZone(.5,100), zone50=hitZone(.8,50);
 
       G.phase='running';G.paused=false;G.cool=.01;G.queued=true;G.stats=__aim.test.newStats();G.targets=[];
@@ -545,6 +550,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const c=$('sCrossColor'); c.value='#ff5a5a'; c.dispatchEvent(new Event('change',{bubbles:true}));
     }""")
     check('内部: 設定スライダー・チェックボックス・色選択が状態へ反映', p.evaluate("S.sensX===1.75 && S.mute===true && S.crossColor==='#ff5a5a'"))
+    stored = p.evaluate("JSON.parse(localStorage.getItem('aimtrainer.settings.v1') || '{}')")
+    check('内部: 設定変更が再読み込み前にlocalStorageへ保存される', stored.get('sensX') == 1.75 and stored.get('mute') is True and stored.get('crossColor') == '#ff5a5a', stored)
     p.reload()
     r = p.evaluate("() => ({sensX:S.sensX,mute:S.mute,color:S.crossColor,stored:localStorage.getItem('aimtrainer.settings.v1')})")
     check('内部: UIから変更した設定が再読み込み後も保持', r['sensX']==1.75 and r['mute'] is True and r['color']=='#ff5a5a', r)
@@ -620,7 +627,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       $('selDiff').value='easy'; fireEvent('selDiff','change'); out.diff=C.diff==='easy' && C.size==='L';
       $('selSize').value='S'; fireEvent('selSize','change'); out.size=C.size==='S';
       $('selMove').value='v'; fireEvent('selMove','change'); out.move=C.move==='v';
-      $('selFreq').value='high'; fireEvent('selFreq','change'); out.freq=C.freq==='high';
+      $('selFreq').value='3'; fireEvent('selFreq','change'); out.freq=C.freq==='3';
       $('btnSettings').click(); $('btnSettingsClose').click();
       return out;
     }""")
@@ -679,4 +686,529 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     }""")
     check('内部: 残る保存・音声・配置・射撃・描画・入力ガード', all(r.values()), r)
     check('内部: 残余分岐テストでブラウザ実行時エラーなし', not errs, errs)
+    close_ctx(ctx)
+
+    # Additional deterministic branch coverage for remaining game, input, rendering and storage paths.
+    ctx, p, errs, reqs = new_page(b, settings={'lock': False, 'volume': 0})
+    r = p.evaluate("""() => {
+      const out = {};
+      const oldWeapon = C.weapon;
+      C.weapon = 'not-a-weapon'; out.weaponFallback = weaponInfo() === WEAPONS.assault; C.weapon = oldWeapon;
+
+      const mag = weaponInfo().mag, oldReload = S.reload;
+      S.reload = true; G.reloadT = 0; G.ammo = 0; G.queued = true; G.triggerHeld = true;
+      out.reloadStarts = startReload() && G.reloadT > 0 && !G.queued && !G.triggerHeld;
+      G.reloadT = 0; G.ammo = mag; out.reloadFull = startReload() === false;
+      G.ammo = 0; G.reloadT = 1; out.reloadActive = startReload() === false;
+      G.reloadT = 0; S.reload = false; out.reloadDisabled = startReload() === false; S.reload = oldReload;
+
+      localStorage.setItem('__coverage_valid_object', JSON.stringify({x: 9}));
+      localStorage.setItem(KEY_H, JSON.stringify([{key:'coverage'}]));
+      out.storageSuccess = loadObj('__coverage_valid_object', {x: 1, y: 2}).x === 9 && loadHist().length === 1;
+
+      const oldAudio = __aim.test.getAudio();
+      const mockAudio = {
+        state: 'suspended', sampleRate: 8000, destination: {},
+        resume(){this.state='running';},
+        createOscillator(){return {type:'',frequency:{value:0},connect(){return this;},start(){},stop(){}};},
+        createGain(){return {gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){return this;}};},
+        createBuffer(ch,n){return {getChannelData(){return new Float32Array(n);}};},
+        createBufferSource(){return {connect(){return this;},start(){}};},
+        createBiquadFilter(){return {type:'',frequency:{value:0},connect(){return this;}};}
+      };
+      __aim.test.setAudio(mockAudio); S.mute = false; S.volume = .5;
+      audioInit(); tone(440,.02,'sine',.1); noise(.02,.1,250);
+      out.audioResumeAndNoise = mockAudio.state === 'running';
+      __aim.test.setAudio(oldAudio);
+
+      const proto = CanvasRenderingContext2D.prototype, oldPattern = proto.createPattern;
+      let patternScene = null;
+      try { proto.createPattern = function(){throw new Error('coverage pattern fallback');}; patternScene = buildScene(); }
+      finally { proto.createPattern = oldPattern; }
+      out.patternFallback = !!patternScene && patternScene.grain === null;
+      buildBG(); drawScene(); out.sceneDraw = !!SC && SC.gravel.length > 0;
+
+      out.frequencyFallback = normalizedFreq('invalid', '4') === '4' && normalizedFreq('high', '2') === '3';
+      C.diff = 'invalid'; C.size = 'invalid'; C.freq = 'invalid'; C.mode = 'flick';
+      const fallbackParams = params();
+      out.parameterFallback = fallbackParams.speed === DIFFP.normal.speed && fallbackParams.rn === SIZER.M;
+      const oldArea = C.area; C.area = 'invalid';
+      const bounds = areaBounds();
+      out.areaFallback = bounds.x0 === G.player.originX - MOVE_AREA.standard.width / 2;
+      C.area = oldArea;
+
+      G.player.x = 0; G.player.z = 0; G.player.originX = 0; G.player.originZ = 0;
+      const point = [0, 1, 7], moved = keepTargetOutsideMoveArea(point, cameraOpts());
+      out.keepOutsideMoveArea = Number.isFinite(moved.x) && Number.isFinite(moved.z) && Math.abs(moved.z - 7) > 1;
+
+      G.keys = {w:true}; const oldZ = G.player.z; updatePlayer(.1); out.playerMove = G.player.z < oldZ;
+      G.keys = {space:true}; G.player.grounded = true; updatePlayer(.05);
+      out.playerJump = !G.player.grounded && G.player.jumpY > 0;
+      updatePlayer(.6); out.playerLanding = G.player.grounded && G.player.jumpY === 0;
+      G.keys = {control:true}; updatePlayer(.2); out.playerCrouch = G.player.height < 1.7;
+      G.keys = {}; updatePlayer(.2);
+      const oldBlocked = Aim3D.isPlayerBlocked;
+      Aim3D.isPlayerBlocked = () => true; G.keys = {w:true}; const beforeBlocked = [G.player.x,G.player.z];
+      updatePlayer(.1); out.playerBlocked = G.player.x === beforeBlocked[0] && G.player.z === beforeBlocked[1];
+      Aim3D.isPlayerBlocked = oldBlocked; G.keys = {};
+
+      const oldView = G.view; G.view = null; clampView(); out.nullViewGuard = G.view === null;
+      G.view = oldView; G.view.x = 1e9; G.view.y = -1e9; clampView();
+      out.viewClamp = Math.abs(G.view.x) <= lookLimits().x && G.view.y >= -lookLimits().up;
+      G.view.x = 0; G.view.y = 0; lookBy(12, 8, false); const soft = G.view.x !== 0;
+      lookBy(4, 3, true); out.lookModes = soft && G.view.x > 12;
+      const beforeInvalid = [G.view.x,G.view.y]; lookAtScreen(NaN, 10);
+      out.invalidLook = G.view.x === beforeInvalid[0] && G.view.y === beforeInvalid[1];
+      lookAtScreen(1e12, 1e12); out.extremeLook = G.view.x === lookLimits().x && G.view.y === lookLimits().down;
+      G.view.x = 0; G.view.y = 0;
+
+      const oldRandom = Math.random; Math.random = () => .5;
+      G.targets = []; G.lastSpawn = null; C.move = 'none';
+      const position = pickPos(.03); Math.random = oldRandom;
+      out.pickPosition = !!position && Number.isFinite(position.x) && Number.isFinite(position.y);
+      const moving = {nx:.5,ny:.5,rn:.03,ang:0,spd:.1,st:'on',a:1};
+      C.mode = 'tracking'; C.move = 'h'; moveTarget(moving,.1);
+      out.screenTargetMove = moving.nx !== .5 && moving.ny === .5;
+      out.conditionKeyDefault = condKey({mode:'flick',diff:'normal',size:'M',move:'none',freq:'2',time:60}).endsWith('standard');
+
+      const oldTestMode = window.__aimTestMode, oldFsEnabled = Object.getOwnPropertyDescriptor(document,'fullscreenEnabled');
+      const oldRequestFs = Object.getOwnPropertyDescriptor(document.documentElement,'requestFullscreen');
+      window.__aimTestMode = false;
+      Object.defineProperty(document,'fullscreenEnabled',{configurable:true,value:true});
+      Object.defineProperty(document.documentElement,'requestFullscreen',{configurable:true,value:()=>Promise.resolve()});
+      startSession(); __aim.test.stopLoop();
+      out.fullscreenRequestPath = G.phase === 'countdown';
+      window.__aimTestMode = oldTestMode;
+      if(oldFsEnabled) Object.defineProperty(document,'fullscreenEnabled',oldFsEnabled); else delete document.fullscreenEnabled;
+      if(oldRequestFs) Object.defineProperty(document.documentElement,'requestFullscreen',oldRequestFs); else delete document.documentElement.requestFullscreen;
+      G.phase = 'running'; G.paused = false; G.t = 0; G.limit = 999; G.targets = []; G.stats = newStats();
+
+      S.reload = true; G.reloadT = .2; G.ammo = 0; update(.1);
+      const reloadTick = G.reloadT < .2 && G.reloadT > 0;
+      S.reload = false; update(.1);
+      out.reloadUpdate = reloadTick && G.reloadT === 0 && G.ammo === weaponInfo().mag;
+      S.reload = true; G.reloadT = .1; out.fireReloadGuard = fire() === false;
+      G.reloadT = 0; G.ammo = 0; out.fireEmptyAmmoGuard = fire() === false && G.reloadT > 0;
+      S.reload = false; G.reloadT = 0; G.cool = .1; G.queued = false;
+      out.fireCooldownQueue = fire() === false && G.queued;
+      G.cool = 0; G.queued = false; G.triggerHeld = false;
+
+      C.mode = 'tracking'; G.targets = [{id:701,nx:.5,ny:.5,rn:.04,st:'on',a:1,marks:[],kind:'sil',born:0,life:999,vx:0,vy:0,ang:0,spd:.2}];
+      G.stats = newStats(); G.t = 1; update(.016);
+      out.trackingMeasure = G.stats.trackTotal > 0;
+      const emptySummary = summarize();
+      out.emptySummary = emptySummary.acc === 0 && emptySummary.avgRt === null && emptySummary.avgErrPx === null;
+      C.mode = 'flick'; G.targets = []; G.stats = newStats();
+
+      const fakeFullscreen = Object.getOwnPropertyDescriptor(document,'fullscreenElement');
+      const oldExitFs = Object.getOwnPropertyDescriptor(document,'exitFullscreen');
+      Object.defineProperty(document,'fullscreenElement',{configurable:true,value:{}});
+      Object.defineProperty(document,'exitFullscreen',{configurable:true,value:()=>Promise.resolve()});
+      quitToMenu(); out.fullscreenExitPath = G.phase === 'menu';
+      if(fakeFullscreen) Object.defineProperty(document,'fullscreenElement',fakeFullscreen); else delete document.fullscreenElement;
+      if(oldExitFs) Object.defineProperty(document,'exitFullscreen',oldExitFs); else delete document.exitFullscreen;
+
+      G.view.x = 0; G.view.y = 0; G.phase = 'menu';
+      drawTarget({world3d:null,kind:'sil',nx:.5,ny:.5,rn:.05,a:1,st:'on',marks:[{dx:0,dy:0}]});
+      drawTarget({world3d:null,kind:'steel',nx:.55,ny:.55,rn:.05,a:1,st:'on',marks:[]});
+      drawTarget({world3d:null,kind:'prec',nx:.45,ny:.45,rn:.05,a:1,st:'on',marks:[]});
+      out.fallbackTargetDrawing = true;
+      const oldFlash = S.flash, oldFlashLevel = G.flash;
+      S.flash = true; G.flash = 1;
+      for(const weapon of ['handgun','shotgun','sniper','smg','assault']) { C.weapon = weapon; drawWeapon(); }
+      out.allWeaponDrawPaths = true; S.flash = oldFlash; G.flash = oldFlashLevel;
+      C.weapon = 'sniper'; G.ads = .8; drawCross(); out.sniperCross = true; G.ads = 0;
+      buildBG(); render(); updateHUD(); out.normalRenderAndHud = true;
+      G.reloadT = .5; updateHUD(); G.reloadT = 0; G.cool = .1; updateHUD(); G.cool = 0;
+      S.lock = false; requestLock(); out.lockDisabled = G.lockWanted === false;
+      C.diff='normal'; C.size='M'; C.freq='2'; C.area='standard'; C.mode='flick'; C.move='none';
+      refreshMenu(); out.menuRefresh = $('modeDesc').textContent.length > 0;
+
+      if(Aim3D && Aim3D.supported){
+        const o={yaw:0,pitch:0,fov:90,width:W,height:H,player:G.player};
+        const wp=Aim3D.pointFromScreen(W/2,H/2,20,o), projected=Aim3D.projectPoint(wp,o);
+        Aim3D.offsetPointByScreen(wp,5,5,20,o);
+        Aim3D.isOccluded(wp,o); Aim3D.isPlayerBlocked(0,0);
+        Aim3D.render({yaw:0,pitch:0,fov:90,baseFov:90,width:W,height:H,quality:'low',player:G.player,weapon:'smg',kick:.2,ads:.3,targets:[{position:wp,radius:.5,kind:'steel',alpha:1,marks:[]}]});
+        out.rendererApi = projected.visible && Number.isFinite(projected.depth);
+      } else out.rendererApi = true;
+
+      return out;
+    }""")
+    check('内部: 残余する保存・音声・3D描画・移動・照準・射撃・UI分岐', all(r.values()), r)
+    check('内部: 残余分岐追加テストでブラウザ実行時エラーなし', not errs, errs)
+    close_ctx(ctx)
+
+    # Exercise the remaining explicit fallback, boundary, collision and renderer branches.
+    ctx, p, errs, reqs = new_page(b, settings={'lock': False, 'volume': 0})
+    r = p.evaluate("""async () => {
+      const out = {};
+      localStorage.setItem('__coverage_bad_obj','{');
+      out.objectParseFallback = loadObj('__coverage_bad_obj',{fallback:true}).fallback === true;
+      localStorage.setItem(KEY_H,'{');
+      out.historyParseFallback = loadHist().length === 0;
+
+      const oldAudio = __aim.test.getAudio();
+      __aim.test.setAudio(null); noise(.02,.1,250); out.noiseNoAudioGuard = true;
+      const oldAC = Object.getOwnPropertyDescriptor(window,'AudioContext');
+      const oldWebkit = Object.getOwnPropertyDescriptor(window,'webkitAudioContext');
+      window.AudioContext = undefined;
+      window.webkitAudioContext = function(){return {state:'running',destination:{},sampleRate:8000,createOscillator(){return {frequency:{value:0},connect(){return this;},start(){},stop(){}};},createGain(){return {gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){return this;}};},createBuffer(ch,n){return {getChannelData(){return new Float32Array(n);}};},createBufferSource(){return {connect(){return this;},start(){}};},createBiquadFilter(){return {frequency:{value:0},connect(){return this;}};}};};
+      audioInit(); out.webkitAudioFallback = !!__aim.test.getAudio();
+      __aim.test.setAudio(oldAudio);
+      if(oldAC)Object.defineProperty(window,'AudioContext',oldAC);else delete window.AudioContext;
+      if(oldWebkit)Object.defineProperty(window,'webkitAudioContext',oldWebkit);else delete window.webkitAudioContext;
+
+      const oldDpr = Object.getOwnPropertyDescriptor(window,'devicePixelRatio');
+      Object.defineProperty(window,'devicePixelRatio',{configurable:true,value:0});
+      resize(); out.dprFallback = __aim.size().DPR === 1;
+      if(oldDpr)Object.defineProperty(window,'devicePixelRatio',oldDpr);else delete window.devicePixelRatio;
+      const oldPlayer = G.player; G.player = null; buildBG();
+      const g0=SC.gravel.length,t0=SC.groundTufts.length;
+      SC.gravel.push({x:1e8,z:8,r:1,tone:0}); SC.groundTufts.push({x:1e8,z:8,h:1,lean:0,tone:0});
+      drawScene(); out.sceneFallbackAndClipping = SC.gravel.length===g0+1 && SC.groundTufts.length===t0+1;
+      SC.gravel.pop(); SC.groundTufts.pop(); G.player=oldPlayer;
+
+      C.size='invalid'; out.sizeFallback = __aim.test.params().rn === SIZER.M;
+      const p0=[1,1,7.1], moved=keepTargetOutsideMoveArea(p0,cameraOpts());
+      out.nonzeroMoveAreaVector = Number.isFinite(moved.x) && Number.isFinite(moved.z);
+
+      const oldBlocked = Aim3D.isPlayerBlocked;
+      G.player.x=0;G.player.z=0;G.player.originX=0;G.player.originZ=0;G.view.x=0;G.view.y=0;
+      Aim3D.isPlayerBlocked=(x,z)=>Math.abs(x)>1e-6 && Math.abs(z-7)>1e-6;
+      G.keys={w:true,d:true}; const x0=G.player.x,z0=G.player.z; updatePlayer(.1);
+      out.diagonalAxisSelection = G.player.x!==x0 && G.player.z===z0;
+      G.player.x=0;G.player.z=0;G.view.x=-30*pixelsPerDegree();G.keys={w:true,d:true};
+      const x1=G.player.x,z1=G.player.z;updatePlayer(.1);
+      out.diagonalOtherAxisSelection = G.player.z!==z1 && G.player.x===x1;
+      Aim3D.isPlayerBlocked=(x,z)=>Math.abs(x)>1e-6 && Math.abs(z-7)>1e-6;
+      G.player.x=0;G.player.z=0;G.view.x=0;G.keys={w:true};
+      const x2=G.player.x,z2=G.player.z;updatePlayer(.1);
+      out.singleAxisMovement = G.player.z!==z2 || G.player.x!==x2;
+      Aim3D.isPlayerBlocked=oldBlocked;G.keys={};
+
+      const L=lookLimits();G.view.x=L.x-1;lookBy(100,0,false);
+      const rightEdge=G.view.x<=L.x;G.view.x=-L.x+1;lookBy(-100,0,false);
+      out.softLookEdges=rightEdge&&G.view.x>=-L.x;
+
+      G.view.x=0;G.view.y=0;
+      const wp=Aim3D.pointFromScreen(W/2+20,H/2+10,25,cameraOpts());
+      const mt={id:901,nx:.5,ny:.5,rn:.03,st:'on',a:1,kind:'sil',marks:[],world3d:{position:wp,distance:25,radius:.3}};
+      G.targets=[mt];const sx=tx(mt),sy=ty(mt);lookAtScreen(sx,sy);
+      out.matchedWorldLook=Math.abs(tx(mt)-W/2)<1&&Math.abs(ty(mt)-H/2)<1;
+      G.targets=[];lookAtScreen(W/2+20,H/2+10);
+      out.rayLook=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
+      lookAtScreen(1e12,H/2);out.horizontalExtremeLook=Number.isFinite(G.view.x);
+
+      const oldRandom=Math.random;Math.random=()=>.5;G.view.x=0;G.view.y=0;G.lastSpawn=null;
+      G.targets=[{id:902,nx:.5,ny:.52,rn:.1,st:'on',a:1,marks:[]}];
+      out.fullPlacementFallback=pickPos(.03)===null;
+      G.targets=[{id:903,nx:NaN,ny:NaN,rn:.03,st:'on',a:1,marks:[]}];G.lastSpawn=null;
+      out.invalidTargetPlacementSkip=!!pickPos(.03);
+      Math.random=oldRandom;G.targets=[];G.lastSpawn=null;
+
+      const oldOccluded=Aim3D.isOccluded;
+      Aim3D.isOccluded=()=>true;C.mode='flick';
+      out.spawnOcclusionGuard=spawnTarget({pos:{x:W/2,y:H*.52}})===null;
+      Aim3D.isOccluded=()=>false;G.view.x=0;G.view.y=0;C.mode='tracking';C.move='v';
+      const verticalSpawn=spawnTarget({pos:{x:W/2,y:H*.52},life:10});
+      out.verticalWorldMovement=!!verticalSpawn&&verticalSpawn.worldMove&&verticalSpawn.worldMove.axis[1]===1;
+      G.targets=[];G.view.x=0;G.view.y=0;C.move='h';C.mode='flick';
+      const horizontalSpawn=spawnTarget({pos:{x:W/2,y:H*.52},life:10});
+      out.horizontalWorldMovement=!!horizontalSpawn&&horizontalSpawn.worldMove&&Math.abs(horizontalSpawn.worldMove.axis[0])>.5;
+      G.targets=[];
+
+      const point=Aim3D.pointFromScreen(W/2,H*.52,20,cameraOpts());
+      const mover={id:904,nx:.5,ny:.5,rn:.03,st:'on',a:1,marks:[],world3d:{position:point.slice(),distance:20,radius:.3},worldMove:{origin:point.slice(),axis:[1,0,0],offset:0,direction:1,range:2,speed:1}};
+      G.targets=[mover];Aim3D.isOccluded=()=>true;moveTarget(mover,.1);
+      out.worldMoveOcclusionReverse=mover.worldMove.offset===0&&mover.worldMove.direction===-1;
+      Aim3D.isOccluded=oldOccluded;G.targets=[];
+
+      C.mode='flick';G.phase='countdown';G.spawnQueued=0;Aim3D.isOccluded=()=>true;beginRun();
+      out.failedSpawnRemainsQueued=G.phase==='running'&&G.spawnQueued>0;
+      Aim3D.isOccluded=()=>true;G.targets=[];C.mode='reaction';G.phase='running';G.rs='wait';G.rWait=.01;G.t=0;G.limit=999;update(.1);
+      out.reactionSpawnRetry=G.rWait===.25;
+      Aim3D.isOccluded=oldOccluded;
+
+      C.weapon='shotgun';C.mode='flick';S.reload=true;G.ammo=3;G.cool=0;G.phase='running';G.paused=false;G.view.x=0;G.view.y=0;G.stats=newStats();
+      const weapon=weaponInfo(),oldSpread=weapon.spread;weapon.spread=0;
+      G.targets=[{id:905,nx:.5,ny:.5,rn:.1,st:'on',a:1,born:0,life:10,marks:[],kind:'sil'}];
+      fire();weapon.spread=oldSpread;
+      out.pelletShot=G.stats.shots===1&&G.stats.hits===1&&G.ammo===2&&G.targets[0].marks.length>1;
+      C.weapon='assault';C.mode='reaction';S.reload=false;G.cool=0;G.targets=[];G.stats=newStats();G.rs='live';G.rFirst=false;G.cueT=0;G.t=1;fire();
+      out.reactionLiveTiming=G.stats.rts.length===1;
+      C.mode='precision';G.cool=0;G.targets=[];G.stats=newStats();fire();
+      out.precisionWithoutTarget=G.stats.shots===1&&G.stats.impacts.length===0;
+      C.area=null;out.summaryAreaFallback=summarize().area==='standard';C.area='standard';
+
+      const worldPoint=Aim3D.pointFromScreen(W/2,H/2,30,cameraOpts());
+      G.targets=[{id:906,nx:.5,ny:.5,rn:.03,st:'on',a:1,marks:[],world3d:{position:worldPoint,distance:30,radius:.3}}];
+      G.ads=.8;S.reload=true;updateHUD();
+      out.hudRangeAndAds=$('hAmmo').textContent.includes('30m')&&$('hAmmo').textContent.includes('ADS');
+      S.reload=false;G.ads=0;G.targets=[];
+
+      const oldRequest=cv.requestPointerLock;let requestCalls=0;
+      cv.requestPointerLock=()=>{requestCalls++;return Promise.reject(new Error('blocked by test'));};
+      S.lock=true;requestLock();await new Promise(resolve=>setTimeout(resolve,0));
+      out.pointerLockRejectedFallback=requestCalls===2&&!G.lockWanted;
+      S.lock=false;if(oldRequest)cv.requestPointerLock=oldRequest;else delete cv.requestPointerLock;
+
+      const result=summarize();result.freq='mid';result.mode='flick';result.area='standard';showResult(result,null);
+      out.resultFrequencyFallback=$('rCfg').textContent.includes('2体');
+      const defaults=Aim3D.pointFromScreen(W/2,H/2,20,{});
+      const projected=Aim3D.projectPoint(defaults,{});
+      Aim3D.offsetPointByScreen(defaults,2,3,20,{});
+      const behind=Aim3D.projectPoint([0,1,100],{});
+      Aim3D.render({quality:'high',targets:[]});Aim3D.render({});
+      out.rendererDefaults=projected.visible&&!behind.visible;
+      out.rendererHighQuality=true;
+      return out;
+    }""")
+    check('内部: 追加した未カバー分岐（保存・音声・移動・照準・配置・射撃・3D投影）', all(r.values()), r)
+    check('内部: 追加分岐テストでブラウザ実行時エラーなし', not errs, errs)
+    close_ctx(ctx)
+
+
+    # Renderer branch matrix: texture upload, projection boundaries, occlusion,
+    # grounded target geometry, weapon viewmodels and quality presets.
+    texture_script = """(() => {
+      window.__textureUploadCount = 0;
+      window.__coverageImageConstructed = 0;
+      const NativeImage = window.Image;
+      window.Image = new Proxy(NativeImage, {
+        construct(target, args) {
+          const img = Reflect.construct(target, args);
+          window.__coverageImageConstructed++;
+          Object.defineProperty(img, 'src', {
+            configurable: true,
+            get() { return this.__coverageSrc || ''; },
+            set(value) {
+              this.__coverageSrc = value;
+              queueMicrotask(() => {
+                if (typeof this.onload === 'function') {
+                  window.__textureUploadCount++;
+                  this.onload();
+                }
+              });
+            }
+          });
+          return img;
+        }
+      });
+      const glProto = window.WebGLRenderingContext && WebGLRenderingContext.prototype;
+      if (glProto) {
+        glProto.getShaderParameter = function() { return true; };
+        glProto.getProgramParameter = function() { return true; };
+      }
+      if (glProto) {
+        const original = glProto.texImage2D;
+        glProto.texImage2D = function(...args) {
+          if (args.length === 6 && args[5] instanceof HTMLImageElement) return;
+          return original.apply(this, args);
+        };
+      }
+    })();"""
+    ctx, p, errs, reqs = new_page(b, settings={'lock': False, 'volume': 0}, init_script=texture_script)
+    r = p.evaluate("""async () => {
+      const out = {};
+      if (!window.Aim3D || !Aim3D.supported) return {supported:false};
+      await new Promise(resolve => setTimeout(resolve, 0));
+      const info = Aim3D.info();
+      const camera = {yaw:0,pitch:0,fov:90,baseFov:90,width:W,height:H,player:G.player};
+      const center = Aim3D.pointFromScreen(W/2,H/2,24,camera);
+      const projected = Aim3D.projectPoint(center,camera);
+      const behind = Aim3D.projectPoint(Aim3D.pointFromScreen(W/2,H/2,-2,camera),camera);
+      const outside = Aim3D.projectPoint([10000,10000,-20],camera);
+      const before = center.slice();
+      Aim3D.offsetPointByScreen(center,12,-8,24,camera);
+      out.projectionFront = projected.visible && projected.depth > 0;
+      out.projectionBehind = behind.visible === false && behind.depth <= .05;
+      out.projectionOutside = outside.visible === false;
+      out.screenOffset = center.some((v,i) => Math.abs(v-before[i]) > 1e-6);
+      out.textureLoads = window.__textureUploadCount >= 1 && window.__coverageImageConstructed >= 7;
+      out.sceneBuilt = info.vertices > 0 && info.trees > 0;
+
+      // Find an actual generated tree collision, then aim through it to cover
+      // both the player blocker and line-of-sight occlusion paths deterministically.
+      let blocked = null;
+      for (let x=-90; x<=90 && !blocked; x+=1) {
+        for (let z=-90; z<=90; z+=1) {
+          if (Aim3D.isPlayerBlocked(x,z)) { blocked={x,z}; break; }
+        }
+      }
+      out.playerBlocker = !!blocked;
+      let occluded = false;
+      if (blocked) {
+        const eye = [G.player.x, G.player.height + G.player.jumpY, 7 + G.player.z];
+        const center = [blocked.x, 5, blocked.z];
+        const endpoint = eye.map((v,i) => v + (center[i]-v)*2);
+        occluded = Aim3D.isOccluded(endpoint,camera);
+      }
+      out.lineOfSightBlocker = occluded;
+
+      const targets = [
+        {position:projected.visible ? Aim3D.pointFromScreen(W/2,H/2,24,camera) : center.slice(),radius:.48,kind:'steel',alpha:1,marks:[{dx:0,dy:0},{dx:.25,dy:-.2}]},
+        {position:Aim3D.pointFromScreen(W/2+30,H/2,28,camera),radius:.36,kind:'sil',alpha:.45,marks:[]},
+        {position:Aim3D.pointFromScreen(W/2-30,H/2,32,camera),radius:.32,kind:'prec',alpha:0,marks:[{dx:-.2,dy:.2}]},
+        {position:[10000,10000,-20],radius:.4,kind:'steel',alpha:1,marks:[]}
+      ];
+      for (const quality of ['low','standard','high','unknown']) {
+        for (const weapon of ['handgun','shotgun','sniper','smg','assault']) {
+          const world = Aim3D.pointFromScreen(W/2,H/2,24,camera);
+          Aim3D.render({
+            quality, yaw:quality==='high'?12:0, pitch:quality==='standard'?4:0,
+            fov:90,baseFov:90,width:W,height:H,player:G.player,
+            weapon,ads:weapon==='sniper'?.8:0,reload:weapon==='shotgun'?.5:0,
+            kick:weapon==='handgun'?.4:0,
+            boundary:{x0:-3,x1:3,z0:-8,z1:8},
+            targets:targets.map((t,i)=>({...t,position:i===0?world:t.position}))
+          });
+        }
+      }
+      out.weaponViewmodels = Aim3D.info().weaponParts > 0;
+      out.renderMatrix = true;
+      return out;
+    }""")
+    check('内部: WebGL描画の投影境界・テクスチャ読込・遮蔽・標的・武器・品質分岐', r == {
+      'projectionFront': True, 'projectionBehind': True, 'projectionOutside': True,
+      'screenOffset': True, 'textureLoads': True, 'sceneBuilt': True,
+      'playerBlocker': True, 'lineOfSightBlocker': True,
+      'weaponViewmodels': True, 'renderMatrix': True
+    }, r)
+    check('内部: WebGL描画分岐マトリクスでブラウザ実行時エラーなし', not errs, errs)
+    close_ctx(ctx)
+
+    # Shader compatibility fallback: force only the PBR program's fragment
+    # shader check to fail, then allow the lightweight shader to compile.
+    fallback_script = """(() => {
+      const proto = WebGLRenderingContext.prototype;
+      const original = proto.getShaderParameter;
+      let checks = 0;
+      proto.getShaderParameter = function(shader, parameter) {
+        checks++;
+        if (checks === 2) return false;
+        return original.call(this, shader, parameter);
+      };
+    })();"""
+    ctx, p, errs, reqs = new_page(b, settings={'lock': False, 'volume': 0}, init_script=fallback_script)
+    r = p.evaluate("""() => ({
+      supported: !!window.Aim3D && Aim3D.supported === true,
+      renderer: window.Aim3D && Aim3D.info().renderer
+    })""")
+    check('内部: PBRシェーダー失敗時に互換シェーダーで3D描画を継続', r == {'supported': True, 'renderer': 'WebGL 3D'}, r)
+    check('内部: シェーダー互換フォールバックで予期しない実行時エラーなし', not errs, errs)
+    close_ctx(ctx)
+
+    # Total shader failure must degrade to the supported 2D fallback without
+    # leaving a partially initialized WebGL renderer.
+    failure_script = """(() => {
+      const proto = WebGLRenderingContext.prototype;
+      proto.getShaderParameter = function() { return false; };
+      console.error = function() {};
+    })();"""
+    ctx, p, errs, reqs = new_page(b, settings={'lock': False, 'volume': 0}, init_script=failure_script)
+    r = p.evaluate("""() => ({
+      fallback: !!window.Aim3D && Aim3D.supported === false,
+      errorReported: !!(window.Aim3D && Aim3D.info().error),
+      safeRender: !!(window.Aim3D && typeof Aim3D.render === 'function')
+    })""")
+    check('内部: 全シェーダー初期化失敗時に安全な3D無効フォールバックへ移行', r == {
+      'fallback': True, 'errorReported': True, 'safeRender': True
+    }, r)
+    check('内部: 全シェーダー失敗後もページ実行時エラーなし', not errs, errs)
+    close_ctx(ctx)
+
+
+    # Batched regression matrix for remaining player, camera, canvas, HUD and
+    # state-transition branches. Each assertion checks an observable outcome.
+    ctx, p, errs, reqs = new_page(b, settings={'lock': False, 'volume': 0})
+    r = p.evaluate("""() => {
+      const out = {};
+      const originalBlocker = Aim3D && Aim3D.isPlayerBlocked;
+      const player = G.player, keys = G.keys;
+      Object.keys(keys).forEach(k => delete keys[k]);
+      G.player.x=0; G.player.z=0; G.player.height=1.7; G.player.jumpY=0;
+      G.player.vy=0; G.player.grounded=true; G.view.x=0;
+      keys.w=true; updatePlayer(.1); out.walkForward=G.player.z<0;
+      Object.keys(keys).forEach(k => delete keys[k]);
+      G.player.x=0; G.player.z=0; keys.w=true; keys.d=true; updatePlayer(.1);
+      out.diagonalNormalized=Math.abs(G.player.x)>0 && Math.abs(G.player.z)>0;
+      Object.keys(keys).forEach(k => delete keys[k]);
+      G.player.x=0; G.player.z=0; keys.w=true; keys.shift=true; updatePlayer(.1);
+      out.sprint=G.player.z<-.25;
+      Object.keys(keys).forEach(k => delete keys[k]);
+      G.player.x=0; G.player.z=0; keys.w=true; keys.control=true; updatePlayer(.1);
+      out.crouch=G.player.height<1.7;
+      Object.keys(keys).forEach(k => delete keys[k]);
+      G.player.grounded=true; keys.space=true; updatePlayer(.05);
+      out.jump=G.player.vy>0 && !G.player.grounded && keys.space===false;
+      Object.keys(keys).forEach(k => delete keys[k]);
+      G.player.grounded=false; G.player.vy=-2; G.player.jumpY=.01; updatePlayer(.1);
+      out.landing=G.player.grounded && G.player.jumpY===0 && G.player.vy===0;
+      if(Aim3D) {
+        Aim3D.isPlayerBlocked=(x,z)=>z<6.9;
+        G.player.x=0; G.player.z=0; G.player.grounded=true; G.player.height=1.7;
+        keys.w=true; updatePlayer(.1);
+        out.collisionStopsForward=G.player.z===0;
+        Aim3D.isPlayerBlocked=originalBlocker;
+      }
+
+      G.view.x=0; G.view.y=0; lookBy(NaN,Infinity,false);
+      out.lookInvalidSafe=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
+      lookBy(1e9,-1e9,true);
+      const L=lookLimits();
+      out.lookHardClamped=G.view.x<=L.x&&G.view.x>=-L.x&&G.view.y<=L.down&&G.view.y>=-L.up;
+      G.view.x=0;G.view.y=0;lookAtScreen(NaN,NaN);
+      out.lookAtInvalidSafe=G.view.x===0&&G.view.y===0;
+      lookAtScreen(W/2+80,H/2+30);
+      out.lookAtRay=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
+      lookAtScreen(W*1e8,H*1e8);
+      out.lookAtExtreme=G.view.x===L.x&&G.view.y===L.down;
+      G.player.x=0;G.player.z=0;G.player.height=1.7;G.player.jumpY=0;
+      const point=Aim3D&&Aim3D.pointFromScreen?Aim3D.pointFromScreen(W/2+35,H/2-12,25,cameraOpts()):null;
+      if(point){
+        G.targets=[{st:'on',nx:.5,ny:.5,world3d:{position:point},marks:[]}];
+        const projected=Aim3D.projectPoint(point,cameraOpts());
+        lookAtScreen(projected.x,projected.y);
+        out.lookAtWorldTarget=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
+      } else out.lookAtWorldTarget=true;
+      G.targets=[];
+
+      const oldBG=BG;
+      __aim.test.setBackground(null);render();out.renderWithoutBackground=true;__aim.test.setBackground(oldBG);
+      const oldPhase=G.phase,oldPaused=G.paused,oldShake=S.shake,oldFlash=S.flash,oldWeapon=C.weapon;
+      G.phase='running';G.paused=false;S.shake=true;S.flash=true;G.shake=.8;G.flash=.8;G.rec=.5;
+      G.pops=[{x:W/2,y:H/2,text:'matrix',life:.3}];G.marks=[{x:W/2,y:H/2,life:.4}];
+      for(const kind of ['sil','steel','prec']){
+        G.targets=[{id:1,nx:.5,ny:.45,rn:.06,st:'on',a:1,kind,marks:[{dx:0,dy:0}]}];
+        drawTarget(G.targets[0]);
+      }
+      G.targets=[{id:2,nx:.5,ny:.45,rn:.06,st:'out',a:0,kind:'sil',marks:[]}];drawTarget(G.targets[0]);
+      out.canvasTargetKinds=true;
+      for(const weapon of ['handgun','shotgun','sniper','smg','assault']){C.weapon=weapon;drawWeapon();}
+      out.canvasWeaponMatrix=true;
+      C.weapon='sniper';G.ads=.9;G.hitFlash=.1;drawCross();G.ads=0;drawCross();
+      out.crosshairAdsHit=true;
+      render();out.fullCanvasRender=true;
+      updateHUD();
+      out.hudBase=$('hReady').textContent.length>0&&$('hAmmo').textContent.length>0;
+      S.reload=true;G.ammo=3;G.reloadT=.5;G.cool=.2;G.ads=.8;
+      G.targets=[{world3d:{distance:42,position:point||[0,1.7,-20]},nx:.5,ny:.5,st:'on'}];
+      updateHUD();
+      out.hudReloadRangeAds=$('hReady').textContent.includes('リロード')&&$('hAmmo').textContent.includes('42m')&&$('hAmmo').textContent.includes('ADS');
+      C.mode='tracking';G.stats.trackTotal=2;G.stats.trackT=1;updateHUD();
+      out.hudTracking=$('hCfg').textContent.includes('追従');
+      C.mode='reaction';G.stats.fouls=2;updateHUD();
+      out.hudReaction=$('hCfg').textContent.includes('フライング');
+      C.area='invalid';updateHUD();out.hudAreaFallback=$('hCfg').textContent.includes('標準');
+      C.area='standard';
+      G.phase=oldPhase;G.paused=oldPaused;S.shake=oldShake;S.flash=oldFlash;C.weapon=oldWeapon;
+      S.reload=false;G.reloadT=0;G.ads=0;G.targets=[];G.pops=[];G.marks=[];
+      return out;
+    }""")
+    check('内部一括: プレイヤー移動・走行・しゃがみ・ジャンプ・着地・障害物', all(r.get(k, False) for k in ['walkForward','diagonalNormalized','sprint','crouch','jump','landing','collisionStopsForward']), r)
+    check('内部一括: 視点操作の無効値・上下限・画面レイ・3D標的追従', all(r.get(k, False) for k in ['lookInvalidSafe','lookHardClamped','lookAtInvalidSafe','lookAtRay','lookAtExtreme','lookAtWorldTarget']), r)
+    check('内部一括: Canvas描画の背景なし・標的3種・武器5種・ADS・被弾演出', all(r.get(k, False) for k in ['renderWithoutBackground','canvasTargetKinds','canvasWeaponMatrix','crosshairAdsHit','fullCanvasRender']), r)
+    check('内部一括: HUDの通常・リロード・距離・ADS・追従・反応・範囲fallback', all(r.get(k, False) for k in ['hudBase','hudReloadRangeAds','hudTracking','hudReaction','hudAreaFallback']), r)
+    check('内部一括: プレイヤー/描画/HUDの分岐マトリクスで実行時エラーなし', not errs, errs)
     close_ctx(ctx)
