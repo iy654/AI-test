@@ -9,7 +9,7 @@ def check(name, cond, info=''):
     RESULTS.append((name, bool(cond), info))
     print(('PASS ' if cond else 'FAIL ') + name + ((' | ' + str(info)) if info != '' else ''), flush=True)
 
-def new_page(browser, cfg=None, settings=None, vp=(1280, 720)):
+def new_page(browser, cfg=None, settings=None, vp=(1280, 720), init_script=None):
     ctx = browser.new_context(viewport={'width': vp[0], 'height': vp[1]})
     page = ctx.new_page()
     cdp = ctx.new_cdp_session(page)
@@ -25,6 +25,7 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720)):
     c = {'mode': 'flick', 'time': 8, 'diff': 'normal', 'size': 'M', 'move': 'none', 'freq': 'mid'}
     c.update(cfg or {})
     page.add_init_script("window.__aimTestMode = true; if (!sessionStorage.getItem('__aim_test_seeded')) { localStorage.setItem('aimtrainer.settings.v1', %s); localStorage.setItem('aimtrainer.config.v1', %s); sessionStorage.setItem('__aim_test_seeded', '1'); }" % (json.dumps(json.dumps(s)), json.dumps(json.dumps(c))))
+    if init_script: page.add_init_script(init_script)
     page.goto(URL)
     return ctx, page, errs, reqs
 
@@ -262,6 +263,21 @@ def run(playwright_browser):
     check('2回目で標的が出現し統計がリセットされる', wait_target(p) is not None and st(p)['stats']['shots'] == 0)
     check('Escで中止→メニューへ戻れる', (p.keyboard.press('Escape') or True) and (p.click('#btnQuit') or True) and st(p)['phase'] == 'menu' and p.is_visible('#menu'))
     check('エラー・外部通信なし(1)', not errs and all(u.startswith('file:') or u.startswith('data:') or u.startswith('blob:') for u in reqs), (errs, [u for u in reqs if not u.startswith('file:')]))
+    close_ctx(ctx)
+
+    # WebGL-unavailable fallback is a supported runtime path and must remain error-free.
+    fallback_script = """(() => {
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+        if (type === 'webgl' || type === 'experimental-webgl') return null;
+        return original.call(this, type, ...args);
+      };
+    })();"""
+    ctx, p, errs, reqs = new_page(b, init_script=fallback_script)
+    info = p.evaluate("Aim3D.info()")
+    p.evaluate("Aim3D.render({quality:'standard',targets:[]})")
+    check('WebGL非対応環境では2Dフォールバックへ安全に切り替わる', info.get('supported') is False and p.evaluate("typeof Aim3D.render === 'function'"))
+    check('WebGL非対応フォールバックで実行時エラーなし', not errs, errs)
     close_ctx(ctx)
     return
 
