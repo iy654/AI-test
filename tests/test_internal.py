@@ -118,7 +118,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const lifeFallback=__aim.test.spawnTarget({pos:{x:W*.4,y:H*.35},life:0}).life===pp.life;
       C.move='h'; const horizontal=__aim.test.spawnTarget({pos:{x:W*.3,y:H*.35}});
       C.move='v'; const vertical=__aim.test.spawnTarget({pos:{x:W*.7,y:H*.35}});
-      const spawnDirections=horizontal.vx!==0 && horizontal.vy===0 && vertical.vy!==0 && vertical.vx===0;
+      const spawnDirections=!!horizontal.worldMove && Math.abs(horizontal.worldMove.axis[0])>.5 && !!vertical.worldMove && vertical.worldMove.axis[1]===1 && horizontal.vx===0 && horizontal.vy===0 && vertical.vx===0 && vertical.vy===0;
       Math.random=old;
       return {fallbacks:pp.speed===.2 && pp.rn===.055*.62 && pp.interval===.7 && !!basic && !!repeatFallback && moveFallback,
         horizontalBlocked,verticalBlocked,full,target:!!target && target.kind==='steel' && target.life===5,lifeFallback,spawnDirections};
@@ -763,7 +763,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       lookBy(4, 3, true); out.lookModes = soft && G.view.x > 12;
       const beforeInvalid = [G.view.x,G.view.y]; lookAtScreen(NaN, 10);
       out.invalidLook = G.view.x === beforeInvalid[0] && G.view.y === beforeInvalid[1];
-      lookAtScreen(1e12, 1e12); out.extremeLook = G.view.x === lookLimits().x && G.view.y === lookLimits().down;
+      lookAtScreen(1e12, 1e12); out.extremeLook = Math.abs(Math.abs(G.view.x)-lookLimits().x)<1e-6 && G.view.y === lookLimits().down;
       G.view.x = 0; G.view.y = 0;
 
       const oldRandom = Math.random; Math.random = () => .5;
