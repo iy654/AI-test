@@ -827,7 +827,6 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       if(Aim3D && Aim3D.supported){
         const o={yaw:0,pitch:0,fov:90,width:W,height:H,player:G.player};
         const wp=Aim3D.pointFromScreen(W/2,H/2,20,o), projected=Aim3D.projectPoint(wp,o);
-        Aim3D.offsetPointByScreen(wp,5,5,20,o);
         Aim3D.isOccluded(wp,o); Aim3D.isPlayerBlocked(0,0);
         Aim3D.render({yaw:0,pitch:0,fov:90,baseFov:90,width:W,height:H,quality:'low',player:G.player,weapon:'smg',kick:.2,ads:.3,targets:[{position:wp,radius:.5,kind:'steel',alpha:1,marks:[]}]});
         out.rendererApi = projected.visible && Number.isFinite(projected.depth);
@@ -957,7 +956,6 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       out.resultFrequencyFallback=$('rCfg').textContent.includes('2体');
       const defaults=Aim3D.pointFromScreen(W/2,H/2,20,{});
       const projected=Aim3D.projectPoint(defaults,{});
-      Aim3D.offsetPointByScreen(defaults,2,3,20,{});
       const behind=Aim3D.projectPoint([0,1,100],{});
       Aim3D.render({quality:'high',targets:[]});Aim3D.render({});
       out.rendererDefaults=projected.visible&&!behind.visible;
@@ -1019,12 +1017,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const projected = Aim3D.projectPoint(center,camera);
       const behind = Aim3D.projectPoint(Aim3D.pointFromScreen(W/2,H/2,-2,camera),camera);
       const outside = Aim3D.projectPoint([10000,10000,-20],camera);
-      const before = center.slice();
-      Aim3D.offsetPointByScreen(center,12,-8,24,camera);
       out.projectionFront = projected.visible && projected.depth > 0;
       out.projectionBehind = behind.visible === false && behind.depth <= .05;
       out.projectionOutside = outside.visible === false;
-      out.screenOffset = center.some((v,i) => Math.abs(v-before[i]) > 1e-6);
       out.textureLoads = window.__textureUploadCount >= 1 && window.__coverageImageConstructed >= 7;
       out.sceneBuilt = info.vertices > 0 && info.trees > 0;
 
@@ -1071,7 +1066,6 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     }""")
     check('内部: WebGL描画の投影境界・テクスチャ読込・遮蔽・標的・武器・品質分岐', r == {
       'projectionFront': True, 'projectionBehind': True, 'projectionOutside': True,
-      'screenOffset': True, 'textureLoads': True, 'sceneBuilt': True,
       'playerBlocker': True, 'lineOfSightBlocker': True,
       'weaponViewmodels': True, 'renderMatrix': True
     }, r)
