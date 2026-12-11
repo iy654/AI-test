@@ -468,7 +468,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       __aim.test.update(.02); const spawnSuccess=G.targets.length===1 && G.spawnQueued===0;
       Math.random=oldSpawnRandom;
 
-      const hitZone=(ratio,points)=>{G.phase='running';G.paused=false;G.cool=0;G.view.x=0;G.view.y=0;G.stats=__aim.test.newStats();const rad=__aim.test.rpx({rn:.075});G.targets=[{id:1,nx:(W/2+rad*ratio)/W,ny:.5,rn:.075,st:'on',a:1,born:0,life:5,marks:[],kind:'sil'}];__aim.test.fire();return G.stats.score===points;};
+      const hitZone=(ratio,points)=>{G.phase='running';G.paused=false;G.cool=0;G.view.x=0;G.view.y=0;G.stats=__aim.test.newStats();const rad=__aim.test.rpx({rn:.075}),weapon=__aim.test.weaponInfo(),spread=__aim.test.weaponInfo().spread;weapon.spread=0;G.targets=[{id:1,nx:(W/2+rad*ratio)/W,ny:.5,rn:.075,st:'on',a:1,born:0,life:5,marks:[],kind:'sil'}];__aim.test.fire();weapon.spread=spread;return G.stats.score===points;};
       C.mode='flick'; const zone100=hitZone(.5,100), zone50=hitZone(.8,50);
 
       G.phase='running';G.paused=false;G.cool=.01;G.queued=true;G.stats=__aim.test.newStats();G.targets=[];
