@@ -503,8 +503,26 @@ function moveTarget(t, dt) {
     m.offset=clamp(m.offset,-limit,limit);
     for(let i=0;i<3;i++)t.world3d.position[i]=m.origin[i]+m.axis[i]*m.offset;
     const cam=cameraOpts();if(Aim3D.isOccluded&&Aim3D.isOccluded(t.world3d.position,cam)){m.offset=oldOffset;m.direction*=-1;for(let i=0;i<3;i++)t.world3d.position[i]=m.origin[i]+m.axis[i]*m.offset;}
-    const beforeX=t.world3d.position[0],beforeZ=t.world3d.position[2],outside=keepTargetOutsideMoveArea(t.world3d.position,cam);m.origin[0]+=outside.x-beforeX;m.origin[2]+=outside.z-beforeZ;t.world3d.distance=Math.hypot(t.world3d.position[0]-cam.player.x,t.world3d.position[2]-(7+cam.player.z));
-    const projected=Aim3D.projectPoint(t.world3d.position,cameraOpts());if(projected){t.nx=(projected.x+G.view.x)/W;t.ny=(projected.y+G.view.y)/H;}
+    const beforeX=t.world3d.position[0],beforeZ=t.world3d.position[2],outside=keepTargetOutsideMoveArea(t.world3d.position,cam);m.origin[0]+=outside.x-beforeX;m.origin[2]+=outside.z-beforeZ;
+    t.world3d.distance=Math.hypot(t.world3d.position[0]-cam.player.x,t.world3d.position[2]-(7+cam.player.z));
+    let projected=Aim3D.projectPoint(t.world3d.position,cameraOpts());
+    if(projected&&projected.visible){
+      // Reverse before two moving targets can overlap on screen; preserve their visible hit areas.
+      const radius=curR(t);
+      let collision=false;
+      for(const other of activeTargets()){
+        if(other===t||other.st==='out')continue;
+        const ox=tx(other),oy=ty(other),or=curR(other);
+        if(Number.isFinite(ox)&&Number.isFinite(oy)&&Number.isFinite(or)&&Math.hypot(projected.x-ox,projected.y-oy)<radius+or+2){collision=true;break;}
+      }
+      if(collision){
+        m.offset=oldOffset;m.direction*=-1;
+        for(let i=0;i<3;i++)t.world3d.position[i]=m.origin[i]+m.axis[i]*m.offset;
+        t.world3d.distance=Math.hypot(t.world3d.position[0]-cam.player.x,t.world3d.position[2]-(7+cam.player.z));
+        projected=Aim3D.projectPoint(t.world3d.position,cameraOpts());
+      }
+      if(projected&&projected.visible){t.nx=(projected.x+G.view.x)/W;t.ny=(projected.y+G.view.y)/H;}
+    }
     return;
   }
   const projectedRadius=curR(t), r=Math.max(rpx(t),Number.isFinite(projectedRadius)?projectedRadius:0), f = movementBox(r);
