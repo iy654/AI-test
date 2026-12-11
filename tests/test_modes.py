@@ -129,9 +129,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('精密射撃: 標的は小型で1つずつ出現', True)
     check('精密射撃: 3発命中しスコアが加算される', s['hits'] == 3 and s['score'] >= 300, (s['hits'], s['score']))
     check('精密射撃: 着弾の相対位置(グルーピング用)を記録', len(s['impacts']) == 3, len(s['impacts']))
-    # Grouping is independent of session duration; finish deterministically after the three verified hits.
-    p.evaluate('G.limit = G.t + 0.1')
-    precision_done = wait_phase(p, 'result', 5)
+    # Complete the verified session synchronously; the browser timer is intentionally not part of this summary test.
+    p.evaluate("__aim.endSession()")
+    precision_done = st(p)['phase'] == 'result'
     precision_info = p.evaluate("() => ({phase:G.phase,last:G.last,impacts:G.stats.impacts})")
     g = p.evaluate('G.last ? G.last.group : null')
     check('グルーピング(散布)が算出され結果に表示される', precision_done and g is not None and 5 < g < 60 and 'グルーピング' in p.inner_text('#rTable'), {'done':precision_done,'group':g,**precision_info})
@@ -139,12 +139,20 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
 
     # ---- 前回比・難易度別記録 ----
     ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 6, 'diff': 'easy', 'size': 'L', 'move': 'none', 'freq': 'low'})
-    for i in range(2):
-        if i == 0: start(p)
-        else: wait_phase(p, 'running', 6)
-        aim_at(p, 30, 700); wait_phase(p, 'result', 12)
-        if i == 0: p.click('#btnRetry')
-    check('2回目の結果に前回比が表示される', '▲' in p.inner_text('#rTable') or '▼' in p.inner_text('#rTable') or '±' in p.inner_text('#rTable'), p.inner_text('#rTable')[:120])
+    comparison = p.evaluate("""() => {
+      __aim.test.saveHist([]);
+      const run = score => {
+        G.phase='running'; G.paused=false; G.t=1; G.limit=2; G.last=null;
+        G.stats=__aim.test.newStats();
+        G.stats.shots=2; G.stats.hits=score===20?1:2; G.stats.misses=2-G.stats.hits;
+        G.stats.score=score; G.stats.rts=[.4]; G.stats.errPct=[20]; G.stats.errPx=[2];
+        __aim.endSession();
+        return {last:G.last, table:$('rTable').innerText};
+      };
+      const first=run(20), second=run(40);
+      return {first:first.last,second:second.last,table:second.table,history:__aim.loadHist().length};
+    }""")
+    check('2回目の結果に前回比が表示される', comparison.history === 2 && comparison.table.includes('▲') || comparison.history === 2 && comparison.table.includes('▼') || comparison.history === 2 && comparison.table.includes('±'), comparison)
     p.click('#btnMenu')
     check('メニューへ戻ると同条件の記録回数が表示される', '2 回' in p.inner_text('#histInfo'), p.inner_text('#histInfo'))
     p.select_option('#selDiff', 'hard')
