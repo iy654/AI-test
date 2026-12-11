@@ -75,8 +75,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     p.evaluate("document.getElementById('selWeapon').value='assault'; document.getElementById('selWeapon').dispatchEvent(new Event('change'))")
 
     L = p.evaluate('__aim.test.lookLimits()')
-    check('視点: 水平可動範囲はFOV90で左右各90度（合計180度）、上下は画面高さの半分未満',
-          abs(L['x'] - 1280) < 1e-6 and 0 < L['up'] <= 720 * 0.4 and 0 < L['down'] <= 720 * 0.4, L)
+    check('視点: 水平可動範囲はFOV90で左右各180度（合計360度）、上下は画面高さの半分未満',
+          abs(L['x'] - 2560) < 1e-6 and 0 < L['up'] <= 720 * 0.4 and 0 < L['down'] <= 720 * 0.4, L)
 
     fov_check = p.evaluate("""() => {
       const old = S.fov, out = [];
@@ -88,7 +88,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       S.fov = old; G.view.x = 0; __aim.test.clampView();
       return out;
     }""")
-    check('視点: FOV60/90/120でも水平上限は左右各90度、標的レーンは各45度', all(abs(v['camera'] - 90) < 1e-6 and v['lane'] == 45 for v in fov_check), fov_check)
+    check('視点: FOV60/90/120でも水平上限は左右各180度、標的レーンは各45度', all(abs(v['camera'] - 180) < 1e-6 and v['lane'] == 45 for v in fov_check), fov_check)
 
     # ---- 視点の範囲 ----
     v = p.evaluate(MOVE_JS, [40, 0, 400])
@@ -130,6 +130,15 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     p.evaluate('G.view.x = 5; G.view.y = 6; __aim.test.lookBy(NaN, Infinity)')
     v = st(p)['view']
     check('視点: 数値以外の入力では視点が壊れない', v['x'] == 5 and v['y'] == 6, v)
+    turn_check = p.evaluate("""() => {
+      const yaw = [0, 90, 180, -90];
+      const directions = yaw.map(deg => Aim3D.cameraInfo({yaw:deg}).direction);
+      const heading = deg => Math.round((deg + 360) % 360);
+      return { headings:yaw.map(heading), directions,
+        frontRearDot:directions[0].reduce((sum,n,i)=>sum+n*directions[2][i],0),
+        rightLeftDot:directions[1].reduce((sum,n,i)=>sum+n*directions[3][i],0) };
+    }""")
+    check('視点: 正面・右90度・背面180度・左90度をすべて向ける', turn_check['headings'] == [0,90,180,270] and turn_check['frontRearDot'] < -0.999 and turn_check['rightLeftDot'] < -0.999, turn_check)
     p.evaluate('G.view.x = 0; G.view.y = 0')
 
     # ---- 3D環境・武器レンダラー ----
@@ -195,7 +204,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       return { spawned, reachable, centered, total, hits, badLane, lane: 45, cameraLimit: L.x / t.pixelsPerDegree() };
     }""")
     check('ゲーム: 正面±45度の射撃レーン内に標的が出現する', res['spawned'] >= 40 and res['reachable'] == res['spawned'] and res['badLane'] == 0, res)
-    check('ゲーム: 標的レーンは左右各45度、カメラは左右各90度で独立する', res['lane'] == 45 and abs(res['cameraLimit'] - 90) < 1e-6, res)
+    check('ゲーム: 標的レーンは左右各45度、カメラは左右各90度で独立する', res['lane'] == 45 and abs(res['cameraLimit'] - 180) < 1e-6, res)
     check('ゲーム: 出現した標的は視点を合わせて中央へ移動できる', res['centered'] == res['total'], res)
     check('ゲーム: 視点の限界付近でも、照準を合わせた標的に命中判定が一致する', res['hits'] == res['total'], res)
 
