@@ -429,6 +429,22 @@ function lookAtScreen(x, y) {
   const o = cameraOpts(), yaw = o.yaw * Math.PI / 180, pitch = o.pitch * Math.PI / 180;
   const dx = Number(x) - W / 2, dy = Number(y) - H / 2;
   if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+  // When the requested screen point is an active 3D target, aim from its world-space position directly.
+  const matched = G.targets.find(t => {
+    if (!t.world3d || t.st === 'out') return false;
+    const px = tx(t), py = ty(t);
+    return Number.isFinite(px) && Number.isFinite(py) && Math.abs(px - Number(x)) < .5 && Math.abs(py - Number(y)) < .5;
+  });
+  if (matched) {
+    const p = matched.world3d.position, player = o.player || {};
+    const vx = p[0] - (player.x || 0), vy = p[1] - ((player.height || 1.7) + (player.jumpY || 0)), vz = p[2] - (7 + (player.z || 0));
+    const desiredYaw = Math.atan2(vx, -vz) * 180 / Math.PI;
+    const desiredPitch = Math.atan2(vy, Math.hypot(vx, vz)) * 180 / Math.PI;
+    G.view.x = desiredYaw * pixelsPerDegree();
+    G.view.y = -desiredPitch * H / 55;
+    clampView(); G.aim.x = W / 2; G.aim.y = H / 2;
+    return;
+  }
   const focal = W / (2 * Math.tan(o.fov * Math.PI / 360));
   const L = lookLimits();
   if (Math.abs(dx) > focal * 1e6 && Math.abs(dy) > focal * 1e6) {
@@ -504,7 +520,13 @@ function spawnTarget(opts) {
     }
     if(!clearLane)return null;
     t.world3d={position:point,distance,radius:.38*w.targetSize*clamp(p.rn/.075,.65,1.4)};
-    if(C.move==='h'){const a=cam.yaw*Math.PI/180,speedTier=Math.floor(Math.random()*3),widthTier=Math.floor(Math.random()*3);t.worldMove={origin:point.slice(),axis:[Math.cos(a),0,Math.sin(a)],offset:0,direction:Math.random()<.5?-1:1,range:distance*.1*[4,5,6][widthTier],widthTier,speed:[1.4,1.6,1.8][speedTier],speedTier};}
+    if(C.mode==='tracking'){
+      const a=cam.yaw*Math.PI/180,ca=Math.cos(t.ang),sa=Math.sin(t.ang);
+      t.worldMove={origin:point.slice(),axis:[Math.cos(a)*ca,sa,Math.sin(a)*ca],offset:0,direction:1,range:Math.min(1.5,distance*.12),speed:.35};
+    } else if(C.move==='h'){
+      const a=cam.yaw*Math.PI/180,speedTier=Math.floor(Math.random()*3),widthTier=Math.floor(Math.random()*3);
+      t.worldMove={origin:point.slice(),axis:[Math.cos(a),0,Math.sin(a)],offset:0,direction:Math.random()<.5?-1:1,range:distance*.1*[4,5,6][widthTier],widthTier,speed:[1.4,1.6,1.8][speedTier],speedTier};
+    }
     const projected=Aim3D.projectPoint(point,cam);if(projected&&projected.visible){t.nx=(projected.x+G.view.x)/W;t.ny=(projected.y+G.view.y)/H;}
   }
   const dir = Math.random() < 0.5 ? -1 : 1;
@@ -680,7 +702,10 @@ function fire(fromQueue) {
   if (C.mode === 'reaction' && G.rs === 'live' && !G.rFirst) { G.rFirst = true; st.rts.push(G.t - G.cueT); }
   if (C.mode === 'precision') { // 最も近い標的からのずれを記録（グルーピング用）
     let best = null; for (const t of activeTargets()) { const x=tx(t),y=ty(t);if(!Number.isFinite(x)||!Number.isFinite(y))continue;const d = Math.hypot(e.x - x, e.y - y); if (!best || d < best.d) best = { t, d }; }
-    if (best) st.impacts.push({ dx: (e.x - tx(best.t)) / curR(best.t), dy: (e.y - ty(best.t)) / curR(best.t) });
+    if (best) {
+      const radius=curR(best.t),dx=e.x-tx(best.t),dy=e.y-ty(best.t);
+      if(Number.isFinite(radius)&&radius>0&&Number.isFinite(dx)&&Number.isFinite(dy))st.impacts.push({dx:dx/radius,dy:dy/radius});
+    }
   }
   if (hit) {
     const t = hit.t, r = curR(t), q = hit.d / r;
@@ -700,7 +725,8 @@ function fire(fromQueue) {
 function summarize() {
   const s = G.stats, avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
   let group = null;
-  if (s.impacts.length >= 2) { const cx = avg(s.impacts.map(i => i.dx)), cy = avg(s.impacts.map(i => i.dy)); group = avg(s.impacts.map(i => Math.hypot(i.dx - cx, i.dy - cy))) * 100; }
+  const validImpacts = s.impacts.filter(i => i && Number.isFinite(i.dx) && Number.isFinite(i.dy));
+  if (validImpacts.length >= 2) { const cx = avg(validImpacts.map(i => i.dx)), cy = avg(validImpacts.map(i => i.dy)); group = avg(validImpacts.map(i => Math.hypot(i.dx - cx, i.dy - cy))) * 100; }
   const score = s.score + (C.mode === 'tracking' ? Math.round(s.trackT * 50) : 0);
   return {
     ts: new Date().toISOString(), key: condKey(C), mode: C.mode, diff: C.diff, time: Number(C.time), size: C.size, move: C.move, freq: C.freq, area: C.area || 'standard',
@@ -928,7 +954,7 @@ function showResult(r, prev) {
     ['平均命中誤差(標的半径比)', r.avgErrPct, prev && prev.avgErrPct, '%', true, 1, r.avgErrPct == null ? '-' : r.avgErrPct.toFixed(1) + '%（' + r.avgErrPx.toFixed(1) + ' px）'],
     ['時間切れ標的', r.expired, prev && prev.expired, '', true, 0, String(r.expired)]
   ];
-  if (r.mode === 'reaction') rows.push(['フライング', r.fouls, prev && prev.fouls, '', true, 0, String(r.fouls)]);
+  if (r.mode === 'reaction' || Number(r.fouls) > 0) rows.push(['フライング', r.fouls, prev && prev.fouls, '', true, 0, String(r.fouls)]);
   if (r.mode === 'tracking') rows.push(['追従率', r.trackPct, prev && prev.trackPct, '%', false, 1, pct(r.trackPct)]);
   if (r.mode === 'precision') rows.push(['グルーピング(平均散布)', r.group, prev && prev.group, '%', true, 1, r.group == null ? '-' : r.group.toFixed(1) + '%']);
   $('rTable').innerHTML = '<tr><th>項目</th><th class="n">今回</th><th class="n">前回比（同条件）</th></tr>' + rows.map(x => '<tr><td>' + x[0] + '</td><td class="n"><b>' + x[6] + '</b></td>' + (prev ? delta(x[1], x[2], x[3], x[4], x[5]) : '<td class="n">-</td>') + '</tr>').join('');

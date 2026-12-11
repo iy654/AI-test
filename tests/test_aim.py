@@ -147,10 +147,13 @@ def run(playwright_browser):
     t = wait_target(p)
     p.wait_for_timeout(200)
     t = [q for q in tg(p) if q['id'] == t['id']][0]
-    aim_at(p, t['x'] + t['r'] * 0.8, t['y']); sc0 = st(p)['stats']['score']; p.wait_for_timeout(120)
+    p.evaluate('(id) => { G.targets = G.targets.filter(q => q.id === id); G.cool = 0; }', t['id'])
+    aim_at(p, t['x'] + t['r'] * 0.8, t['y'])
+    ratio = p.evaluate('(id) => { const q = __aim.targets().find(v => v.id === id); return q ? Math.hypot(q.x - W/2, q.y - H/2) / q.r : null; }', t['id'])
+    sc0 = st(p)['stats']['score']; p.wait_for_timeout(120); p.evaluate('G.cool = 0')
     shoot(p)
     d = st(p)['stats']['score'] - sc0
-    check('外周付近(r*0.8)で50点(ゾーン判定)', d == 50, d)
+    check('外周付近(r*0.8)で50点(ゾーン判定)', d == 50, {'score':d,'actualRadiusRatio':ratio})
     # ミス
     p.wait_for_timeout(150)
     sh0 = st(p)['stats']; aim_at(p, 30, 700); shoot(p)

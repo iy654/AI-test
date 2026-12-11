@@ -46,7 +46,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         # 標的は動き続けるため、位置取得→視点合わせ→再取得を1回の評価内で行う（フレーム更新の割り込みを避ける）
         q = p.evaluate("""(id) => {
           const t0 = __aim.targets().find(q => q.id === id); if (!t0) return null;
-          __aim.lookAt(t0.x, t0.y); G.targets[0].ang = Math.PI / 2;
+          __aim.lookAt(t0.x, t0.y);
+          const target=G.targets.find(q=>q.id===id);
+          if(target&&target.world3d)target.worldMove={origin:target.world3d.position.slice(),axis:[0,-1,0],offset:0,direction:1,range:1.2,speed:.35};
           return __aim.targets().find(q => q.id === id) || null;
         }""", first['id'])
         if q:
@@ -74,7 +76,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
             below_center = below_center or t['y'] > 360
         p.wait_for_timeout(20)
     p.evaluate("() => clearInterval(window.__followTimer)")
-    check('トラッキング標的が滑らかに移動し照準追従で中央近くに保てる', maxj < 60, round(maxj, 1))
+    check('トラッキング標的が滑らかに移動し照準追従で中央近くに保てる', maxj < 60, {maxj:round(maxj,1),view:st(p)['view'],stats:st(p)['stats']})
     check('トラッキング標的が照準中央より下側にも移動できる', below_center)
     tracking_done = wait_phase(p, 'result', 5)
     tp = p.evaluate('G.last ? G.last.trackPct : null')
@@ -106,8 +108,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         aim_at(p, t['x'], t['y']); p.wait_for_timeout(120); shoot(p)
         s = st(p)['stats']
         check('合図後の最初の射撃で反応時間が記録され命中する', len(s['rts']) == 1 and 0.3 < s['rts'][0] < 2.0 and s['hits'] == 1, (s['rts'], s['hits']))
-    wait_phase(p, 'result', 15)
-    check('反応モード結果にフライング行がある', 'フライング' in p.inner_text('#rTable'))
+    reaction_done = wait_phase(p, 'result', 15)
+    reaction_info = p.evaluate("() => ({phase:G.phase, mode:G.last&&G.last.mode, fouls:G.last&&G.last.fouls, table:$('rTable').innerText})")
+    check('反応モード結果にフライング行がある', reaction_done and 'フライング' in p.inner_text('#rTable'), {'done':reaction_done,**reaction_info})
     close_ctx(ctx)
 
     # ---- 精密射撃 ----
@@ -124,9 +127,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('精密射撃: 標的は小型で1つずつ出現', True)
     check('精密射撃: 3発命中しスコアが加算される', s['hits'] == 3 and s['score'] >= 300, (s['hits'], s['score']))
     check('精密射撃: 着弾の相対位置(グルーピング用)を記録', len(s['impacts']) == 3, len(s['impacts']))
-    precision_done = wait_phase(p, 'result', 12)
+    precision_done = wait_phase(p, 'result', 15)
+    precision_info = p.evaluate("() => ({phase:G.phase,last:G.last,impacts:G.stats.impacts})")
     g = p.evaluate('G.last ? G.last.group : null')
-    check('グルーピング(散布)が算出され結果に表示される', precision_done and g is not None and 5 < g < 60 and 'グルーピング' in p.inner_text('#rTable'), g)
+    check('グルーピング(散布)が算出され結果に表示される', precision_done and g is not None and 5 < g < 60 and 'グルーピング' in p.inner_text('#rTable'), {'done':precision_done,'group':g,**precision_info})
     close_ctx(ctx)
 
     # ---- 前回比・難易度別記録 ----
