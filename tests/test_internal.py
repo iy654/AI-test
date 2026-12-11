@@ -766,7 +766,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       out.pickPosition = !!position && Number.isFinite(position.x) && Number.isFinite(position.y);
       const moving = {nx:.5,ny:.5,rn:.03,vx:.1,vy:.1,st:'on',a:1};
       C.mode = 'flick'; C.move = 'h'; moveTarget(moving,.1);
-      out.screenTargetMove = moving.nx !== .5 && moving.ny !== .5;
+      out.screenTargetMove = moving.nx !== .5 && moving.ny === .5;
       out.conditionKeyDefault = condKey({mode:'flick',diff:'normal',size:'M',move:'none',freq:'2',time:60}).endsWith('standard');
 
       const oldTestMode = window.__aimTestMode, oldFsEnabled = Object.getOwnPropertyDescriptor(document,'fullscreenEnabled');
@@ -791,7 +791,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       out.fireCooldownQueue = fire() === false && G.queued;
       G.cool = 0; G.queued = false; G.triggerHeld = false;
 
-      C.mode = 'tracking'; G.targets = [{id:701,nx:.5,ny:.5,rn:.04,st:'on',a:1,marks:[],kind:'sil',born:0,life:999,vx:0,vy:0}];
+      C.mode = 'tracking'; G.targets = [{id:701,nx:.5,ny:.5,rn:.04,st:'on',a:1,marks:[],kind:'sil',born:0,life:999,vx:0,vy:0,ang:0,spd:.2}];
       G.stats = newStats(); G.t = 1; update(.016);
       out.trackingMeasure = G.stats.trackTotal > 0;
       const emptySummary = summarize();
@@ -819,6 +819,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       buildBG(); render(); updateHUD(); out.normalRenderAndHud = true;
       G.reloadT = .5; updateHUD(); G.reloadT = 0; G.cool = .1; updateHUD(); G.cool = 0;
       S.lock = false; requestLock(); out.lockDisabled = G.lockWanted === false;
+      C.diff='normal'; C.size='M'; C.freq='2'; C.area='standard'; C.mode='flick'; C.move='none';
       refreshMenu(); out.menuRefresh = $('modeDesc').textContent.length > 0;
 
       if(Aim3D && Aim3D.supported){
