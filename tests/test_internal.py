@@ -924,7 +924,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
 
       C.mode='flick';G.phase='countdown';G.spawnQueued=0;Aim3D.isOccluded=()=>true;beginRun();
       out.failedSpawnRemainsQueued=G.phase==='running'&&G.spawnQueued>0;
-      Aim3D.isOccluded=()=>false;G.targets=[];C.mode='reaction';G.phase='running';G.rs='wait';G.rWait=.01;G.t=0;G.limit=999;update(.1);
+      Aim3D.isOccluded=()=>true;G.targets=[];C.mode='reaction';G.phase='running';G.rs='wait';G.rWait=.01;G.t=0;G.limit=999;update(.1);
       out.reactionSpawnRetry=G.rWait===.25;
       Aim3D.isOccluded=oldOccluded;
 
