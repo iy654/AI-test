@@ -975,26 +975,31 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       window.__textureUploadCount = 0;
       window.__coverageImageConstructed = 0;
       const NativeImage = window.Image;
-      window.Image = function() {
-        const img = new NativeImage();
-        window.__coverageImageConstructed++;
-        Object.defineProperty(img, 'src', {
-          configurable: true,
-          get() { return this.__coverageSrc || ''; },
-          set(value) {
-            this.__coverageSrc = value;
-            queueMicrotask(() => {
-              if (typeof this.onload === 'function') {
-                window.__textureUploadCount++;
-                this.onload();
-              }
-            });
-          }
-        });
-        return img;
-      };
-      window.Image.prototype = NativeImage.prototype;
+      window.Image = new Proxy(NativeImage, {
+        construct(target, args) {
+          const img = Reflect.construct(target, args);
+          window.__coverageImageConstructed++;
+          Object.defineProperty(img, 'src', {
+            configurable: true,
+            get() { return this.__coverageSrc || ''; },
+            set(value) {
+              this.__coverageSrc = value;
+              queueMicrotask(() => {
+                if (typeof this.onload === 'function') {
+                  window.__textureUploadCount++;
+                  this.onload();
+                }
+              });
+            }
+          });
+          return img;
+        }
+      });
       const glProto = window.WebGLRenderingContext && WebGLRenderingContext.prototype;
+      if (glProto) {
+        glProto.getShaderParameter = function() { return true; };
+        glProto.getProgramParameter = function() { return true; };
+      }
       if (glProto) {
         const original = glProto.texImage2D;
         glProto.texImage2D = function(...args) {
