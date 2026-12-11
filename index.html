@@ -374,12 +374,17 @@ const ANIM = 0.14;           // 標的の出現・退場アニメーション秒
 function newStats() { return { shots: 0, hits: 0, misses: 0, score: 0, fouls: 0, expired: 0, rts: [], errPct: [], errPx: [], impacts: [], trackT: 0, trackTotal: 0 }; }
 Object.assign(G, { stats: newStats(), t: 0, cd: 3, cool: 0, queued: false, rec: 0, recT: 0, shake: 0, flash: 0, spawnT: 0, rs: 'wait', rWait: 0, cueT: 0, rFirst: false, limit: 60, cueTimer: 0, lastSpawn: null });
 
+function normalizedFreq(value, fallback) {
+  const aliases = { low: '1', mid: '2', high: '3' };
+  const n = Number(aliases[String(value)] || value);
+  return Number.isInteger(n) && n >= 1 && n <= 5 ? String(n) : String(fallback);
+}
 function params() {
   const d = DIFFP[C.diff] || DIFFP.normal;
   let rn = (SIZER[C.size] || SIZER.M);
   if (C.mode === 'precision') rn *= 0.62;
-  const limit = Number(C.freq);
-  return { speed: d.speed, life: d.life, interval: d.interval, max: Number.isInteger(limit) && limit >= 1 && limit <= 5 ? limit : d.max, rn };
+  const limit = Number(normalizedFreq(C.freq, d.max));
+  return { speed: d.speed, life: d.life, interval: d.interval, max: limit, rn };
 }
 function rpx(t) { return t.rn * unitR() * 1.0; }                  // 標的の基準半径(px)
 function tScale(t) { return t.st === 'in' ? t.a : t.st === 'out' ? t.a : 1; }
@@ -419,13 +424,15 @@ function lookBy(dx, dy, hard) {
   clampView(); G.aim.x = W / 2; G.aim.y = H / 2;
 }
 function lookAtScreen(x, y) {
-  // Convert the target's current screen offset into a relative camera rotation.
-  // Keep the move relative to the current heading so targets can be centered after any turn.
-  const focal = W / (2 * Math.tan(clamp(S.fov, 60, 120) * Math.PI / 360));
+  // Match Aim3D.projectPoint's perspective: after yaw alignment, vertical depth changes with x offset.
+  const focal = W / (2 * Math.tan(cameraOpts().fov * Math.PI / 360));
   const dx = Number(x) - W / 2, dy = Number(y) - H / 2, L = lookLimits();
   if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
-  const yawPx = Math.abs(dx) > focal * 1e6 ? Math.sign(dx) * L.x : Math.atan(dx / focal) * 180 / Math.PI * pixelsPerDegree();
-  const pitchPx = Math.abs(dy) > focal * 1e6 ? Math.sign(dy) * (dy > 0 ? L.down : L.up) : Math.atan(dy / focal) * 180 / Math.PI * H / 55;
+  const yawAngle = Math.atan(dx / focal);
+  const yawPx = Math.abs(dx) > focal * 1e6 ? Math.sign(dx) * L.x : yawAngle * 180 / Math.PI * pixelsPerDegree();
+  const verticalDenominator = focal * Math.sqrt(1 + (dx / focal) * (dx / focal));
+  const pitchAngle = Math.atan(dy / verticalDenominator);
+  const pitchPx = Math.abs(dy) > focal * 1e6 ? Math.sign(dy) * (dy > 0 ? L.down : L.up) : pitchAngle * 180 / Math.PI * H / 55;
   lookBy(yawPx, pitchPx, true);
 } // 指定位置を中央へ（透視投影に合わせて相対角度へ変換）
 // 標的の中心を照準（画面中央）に合わせられる画面座標の範囲。視点の可動範囲の外にある位置へは標的を出さない
@@ -440,23 +447,30 @@ function reachBox(m) {
 function activeTargets() { return G.targets.filter(t => t.st !== 'out'); }
 
 function pickPos(rn) {
-  const r = rn * unitR(), m = r * 1.25, mv = C.mode !== 'tracking' ? C.move : 'none', f = reachBox(m);
-  if (f.x1 < f.x0 || f.y1 < f.y0) return null; // 現在の視点から標的レーンが見えない場合は出現させない
-  const act = activeTargets();
-  for (let i = 0; i < 40; i++) {
+  const r = rn * unitR(), m = r * 1.25, f = reachBox(m);
+  if (f.x1 < f.x0 || f.y1 < f.y0) return null;
+  const act = activeTargets(), w = weaponInfo(), cam = cameraOpts();
+  // Reserve space using the largest plausible projected radius at the weapon's nearest range.
+  const newRadius = window.Aim3D && Aim3D.projectPoint
+    ? .38 * w.targetSize * clamp(rn / .075, .65, 1.4) * W /
+      (2 * Math.tan(cam.fov * Math.PI / 360) * Math.max(.5, w.range[0]))
+    : r;
+  for (let i = 0; i < 80; i++) {
     const x = rand(f.x0, f.x1), y = rand(f.y0, f.y1);
     let ok = true;
     for (const t of act) {
-      const need = (rpx(t) + r) * 1.25;
-      if (Math.hypot(tx(t) - x, ty(t) - y) < need * 1.3) { ok = false; break; }
-      // 移動する標的同士は、移動方向に直交する軸で十分に離して、すれ違いで重ならないようにする
-      if (mv === 'h' && Math.abs(ty(t) - y) < need) { ok = false; break; }
-      if (mv === 'v' && Math.abs(tx(t) - x) < need) { ok = false; break; }
+      const oldX = tx(t), oldY = ty(t), oldRadius = curR(t);
+      if (!Number.isFinite(oldX) || !Number.isFinite(oldY) || !Number.isFinite(oldRadius)) continue;
+      const separation = oldRadius + newRadius + 3;
+      // Ground targets project into a narrow vertical band; reserve horizontal clearance
+      // even when the 2D placement candidate's y differs from its eventual 3D projection.
+      if (Math.abs(oldX - x) < separation * 1.35) { ok = false; break; }
+      if (Math.hypot(oldX - x, oldY - H * .52) < separation * 1.25) { ok = false; break; }
     }
-    if (ok && G.lastSpawn && Math.hypot(G.lastSpawn.x - x, G.lastSpawn.y - y) < r * 3) ok = false; // 同じ位置への連続出現を避ける
+    if (ok && G.lastSpawn && Math.hypot(G.lastSpawn.x - x, G.lastSpawn.y - y) < r * 3) ok = false;
     if (ok) { G.lastSpawn = { x, y }; return { x, y }; }
   }
-  if (act.length) return null; // 重ならない位置が無ければ今回は出現させない
+  if (act.length) return null;
   const x = rand(f.x0, f.x1), y = rand(f.y0, f.y1); G.lastSpawn = { x, y }; return { x, y };
 }
 function spawnTarget(opts) {
@@ -525,7 +539,15 @@ function startSession() {
 }
 function beginRun() {
   G.phase = 'running'; G.t = 0; SFX.start(); setCue('開始', 0.7);
-  if (C.mode === 'flick') { G.spawnT = 0; const p=params(); for(let i=0;i<p.max;i++)if(!spawnTarget({}))break; }
+  if (C.mode === 'flick') {
+    G.spawnT = 0;
+    const p = params();
+    G.spawnQueued = p.max;
+    while (G.spawnQueued > 0 && activeTargets().length < p.max) {
+      if (spawnTarget({})) G.spawnQueued--;
+      else break; // failed spawn remains queued and is retried by update()
+    }
+  }
   if (C.mode === 'tracking') { const t = spawnTarget({ pos: { x: W / 2, y: (field().y0 + field().y1) / 2 }, life: 1e9 }); if(t)t.kind = 'sil'; }
   if (C.mode === 'reaction') { G.rs = 'wait'; G.rWait = rand(1.0, 2.6); }
 }
@@ -787,7 +809,7 @@ document.addEventListener('mousemove', e => {
   else { const adsSens=G.adsWanted?(weaponInfo().adsFov<.4?.38:.65):1;lookBy(e.movementX * S.sensX*adsSens, e.movementY * S.sensY*adsSens); }
 });
 cv.addEventListener('mousedown', e => { if(e.button===2){e.preventDefault();G.adsWanted=true;return;} if (e.button !== 0) return; e.preventDefault(); audioInit(); if (G.phase === 'running' && !G.paused) { G.triggerHeld = true; fire(); } });
-document.addEventListener('mouseup', e => { if (e.button === 0) { G.triggerHeld = false; G.queued = false; } if(e.button===2)G.adsWanted=false; });
+document.addEventListener('mouseup', e => { if (e.button === 0) G.triggerHeld = false; if(e.button===2)G.adsWanted=false; });
 function clearInput() { G.keys=Object.create(null); G.triggerHeld=false; G.queued=false; G.adsWanted=false; }
 window.addEventListener('blur', clearInput);
 cv.addEventListener('contextmenu', e => e.preventDefault());
@@ -812,7 +834,10 @@ function refreshMenu() {
   const h = loadHist().filter(x => x.key === condKey(C));
   $('histInfo').innerHTML = h.length ? '記録 ' + h.length + ' 回 ／ 最高スコア <b>' + Math.max(...h.map(x => x.score)) + '</b> ／ 直近スコア <b>' + h[h.length - 1].score + '</b>（命中率 ' + h[h.length - 1].acc.toFixed(1) + '%）' : 'この条件の記録はまだありません。';
 }
-function setCfg(k, v) { C[k] = k === 'time' ? Number(v) : v; saveObj(KEY_C, C); refreshMenu(); }
+function setCfg(k, v) {
+  C[k] = k === 'time' ? Number(v) : k === 'freq' ? normalizedFreq(v, params().max) : v;
+  saveObj(KEY_C, C); refreshMenu();
+}
 document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', () => setCfg('mode', b.dataset.mode)));
 ['Time:time', 'Size:size', 'Move:move', 'Freq:freq', 'Weapon:weapon', 'Area:area'].forEach(s => { const [id, k] = s.split(':'); $('sel' + id).addEventListener('change', e => { setCfg(k, e.target.value); render(); updateHUD(); }); });
 $('selDiff').addEventListener('change', e => { const p = PRESET[e.target.value]; C.diff = e.target.value; Object.assign(C, p); saveObj(KEY_C, C); refreshMenu(); });
@@ -902,8 +927,7 @@ window.__aim = {
 (function init() {
   if (!['flick', 'tracking', 'reaction', 'precision'].includes(C.mode)) C.mode = DEF_CFG.mode;
   if (!MOVE_AREA[C.area]) C.area = DEF_CFG.area;
-  if ({low:'1',mid:'2',high:'3'}[C.freq]) C.freq = {low:'1',mid:'2',high:'3'}[C.freq];
-  if (!['1','2','3','4','5'].includes(String(C.freq))) C.freq = DEF_CFG.freq;
+  C.freq = normalizedFreq(C.freq, DEF_CFG.freq);
   resize(); refreshMenu(); render();
 })();
 </script>

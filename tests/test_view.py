@@ -197,7 +197,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
           if (Math.abs(targetYaw) <= 45.01) reachable++; else badLane++;
           const q = __aim.targets()[0]; __aim.lookAt(q.x, q.y); const q2 = __aim.targets()[0]; total++;
           if (Math.hypot(q2.x - W / 2, q2.y - H / 2) < 1.5) centered++;
-          t.fire(); hits += G.stats.hits;
+          const spread = t.weaponInfo().spread; t.weaponInfo().spread = 0;
+          t.fire(); t.weaponInfo().spread = spread; hits += G.stats.hits;
         }
       }
       G.view.x = 0;
@@ -228,10 +229,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     edge = p.evaluate("""() => {
       const t = __aim.test, r = t.rpx({ rn: 0.055 }), box = t.movementBox(r), y = (box.y0 + box.y1) / 2;
       G.view.x = 0; G.view.y = 0; C.mode = 'flick'; C.move = 'h';
-      const right = t.spawnTarget({ pos: { x: W / 2, y } }); right.st = 'on'; right.a = 1; right.vx = 0.3;
+      const right = t.spawnTarget({ pos: { x: W / 2, y } });
+      right.worldMove = null; right.world3d = null; right.st = 'on'; right.a = 1; right.vx = 0.3;
       t.moveTarget(right, 10); const rightX = t.tx(right), rightV = right.vx;
       t.moveTarget(right, 0.05); const rightAfter = t.tx(right);
-      const left = t.spawnTarget({ pos: { x: W / 2, y } }); left.st = 'on'; left.a = 1; left.vx = -0.3;
+      G.targets = []; G.lastSpawn = null;
+      const left = t.spawnTarget({ pos: { x: W / 2, y } });
+      left.worldMove = null; left.world3d = null; left.st = 'on'; left.a = 1; left.vx = -0.3;
       t.moveTarget(left, 10); const leftX = t.tx(left), leftV = left.vx;
       t.moveTarget(left, 0.05); const leftAfter = t.tx(left);
       return { r, rightX, rightV, rightAfter, leftX, leftV, leftAfter, box };

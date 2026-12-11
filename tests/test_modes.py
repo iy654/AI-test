@@ -44,7 +44,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('トラッキング開始時に標的が出現', first is not None)
     if first:
         # 下側への配置可否は乱数任せにせず、テスト対象を画面中央より下へ固定する
-        p.evaluate("""() => { const t = G.targets.find(x => x.st !== 'out'); if (t) { t.ny = 0.68; t.vy = 0; } }""")
+        p.evaluate("""() => {
+          const t = G.targets.find(x => x.st !== 'out');
+          if (t && t.world3d && Aim3D.offsetPointByScreen) {
+            const q = __aim.targets().find(x => x.id === t.id);
+            if (q) Aim3D.offsetPointByScreen(t.world3d.position, 0, H * 0.68 - q.y, t.world3d.distance, cameraOpts());
+          }
+        }""")
     if first:
         # 標的は動き続けるため、位置取得→視点合わせ→再取得を1回の評価内で行う（フレーム更新の割り込みを避ける）
         q = p.evaluate("""(id) => {
@@ -61,11 +67,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     p.evaluate("""() => {
       window.__followTimer = setInterval(() => {
         const t = G.targets.find(x => x.st !== 'out');
-        if (t) {
-          G.view.x = t.nx * W - W / 2;
-          G.view.y = t.ny * H - H / 2;
-        }
-      }, 1);
+        const q = t && __aim.targets().find(x => x.id === t.id);
+        if (q && Number.isFinite(q.x) && Number.isFinite(q.y)) __aim.lookAt(q.x, q.y);
+      }, 16);
     }""")
     p.wait_for_timeout(100)
     warm = st(p)['stats']
@@ -76,7 +80,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         if ts:
             t = ts[0]
             maxj = max(maxj, math.hypot(t['x'] - 640, t['y'] - 360))
-            below_center = below_center or p.evaluate('G.targets[0] && G.targets[0].ny * H > H / 2')
+            below_center = below_center or t['y'] > 360
         p.wait_for_timeout(20)
     p.evaluate("() => clearInterval(window.__followTimer)")
     check('トラッキング標的が滑らかに移動し照準追従で中央近くに保てる', maxj < 60, round(maxj, 1))
@@ -145,7 +149,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     p.click('#btnMenu')
     check('メニューへ戻ると同条件の記録回数が表示される', '2 回' in p.inner_text('#histInfo'), p.inner_text('#histInfo'))
     p.select_option('#selDiff', 'hard')
-    check('難易度変更でサイズ/移動/頻度の初期値が切り替わる', p.input_value('#selSize') == 'S' and p.input_value('#selMove') == 'h' and p.input_value('#selFreq') == 'high')
+    check('難易度変更でサイズ/移動/頻度の初期値が切り替わる', p.input_value('#selSize') == 'S' and p.input_value('#selMove') == 'h' and p.input_value('#selFreq') == '3')
     check('難易度ごとに記録が別々に扱われる', '記録はまだありません' in p.inner_text('#histInfo'), p.inner_text('#histInfo'))
     # ---- CSV(ローカルのみ)・削除確認 ----
     with p.expect_download() as dl: p.click('#btnCsv')

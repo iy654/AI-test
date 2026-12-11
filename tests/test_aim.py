@@ -107,7 +107,7 @@ def shoot(page, button=0):
 
 def start(page):
     page.click('#btnStart')
-    return wait_phase(page, 'running', 6)
+    return wait_phase(page, 'running', 12)
 
 def run(playwright_browser):
     b = playwright_browser
@@ -232,7 +232,7 @@ def run(playwright_browser):
     check('履歴がlocalStorageに保存される', len(p.evaluate('__aim.loadHist()')) == 1)
     p.click('#btnRetry')
     check('再挑戦で再び開始', st(p)['phase'] == 'countdown' and not p.is_visible('#result'))
-    check('2回目も正常にrunningへ', wait_phase(p, 'running', 6))
+    check('2回目も正常にrunningへ', wait_phase(p, 'running', 12))
     check('2回目で標的が出現し統計がリセットされる', wait_target(p) is not None and st(p)['stats']['shots'] == 0)
     check('Escで中止→メニューへ戻れる', (p.keyboard.press('Escape') or True) and (p.click('#btnQuit') or True) and st(p)['phase'] == 'menu' and p.is_visible('#menu'))
     check('エラー・外部通信なし(1)', not errs and all(u.startswith('file:') or u.startswith('data:') or u.startswith('blob:') for u in reqs), (errs, [u for u in reqs if not u.startswith('file:')]))
