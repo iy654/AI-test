@@ -366,7 +366,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.targets=[live]; const trackingHit=__aim.test.fire() && G.stats.hits===1 && live.st==='on';
       C.mode='flick'; G.stats=__aim.test.newStats(); G.cool=0;
       const midR=__aim.test.rpx({rn:.075}); G.targets=[{id:4,nx:(W/2+midR*.5)/W,ny:.5,rn:.075,st:'on',a:1,marks:[],kind:'sil',born:0}];
+      const weapon=__aim.test.weaponInfo(),oldSpread=weapon.spread; weapon.spread=0;
       const midFire=__aim.test.fire() && G.stats.score===100;
+      weapon.spread=oldSpread;
       C.mode='reaction'; G.stats=__aim.test.newStats(); G.cool=0; G.rs='live'; G.rFirst=false; G.cueT=0; G.t=1;
       const reactionTarget={id:5,nx:.5,ny:.5,rn:.075,st:'on',a:1,marks:[],kind:'steel',born:0,life:5};
       G.targets=[reactionTarget]; const reactionHit=__aim.test.fire() && G.stats.rts.length===1 && G.rs==='gap';
