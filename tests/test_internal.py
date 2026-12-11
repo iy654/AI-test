@@ -1283,9 +1283,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.player.height=saved.height;G.player.jumpY=saved.jumpY;
       return out;
     }""")
-    check('ゲーム修正: 視点が左右360度を連続旋回し、複数周回後も停止しない', r.full360 && r.moreThanOneTurn, r)
-    check('ゲーム修正: プレイヤー移動で静止標的のワールド座標が変化しない', r.stationaryWorldAnchor, r)
-    check('ゲーム修正: 移動標的のワールド軌道がプレイヤー位置に依存しない', r.movingWorldTrajectoryIndependent, r)
-    check('ゲーム修正: 横長・縦長を含む画面比率で3D投影と逆投影が一致する', r.viewportProjectionStable, r)
+    check('ゲーム修正: 視点が左右360度を連続旋回し、複数周回後も停止しない', r['full360'] and r['moreThanOneTurn'], r)
+    check('ゲーム修正: プレイヤー移動で静止標的のワールド座標が変化しない', r['stationaryWorldAnchor'], r)
+    check('ゲーム修正: 移動標的のワールド軌道がプレイヤー位置に依存しない', r['movingWorldTrajectoryIndependent'], r)
+    check('ゲーム修正: 横長・縦長を含む画面比率で3D投影と逆投影が一致する', r['viewportProjectionStable'], r)
     check('ゲーム修正: 視点・標的・画面比率の回帰検証で実行時エラーなし', not errs, errs)
     close_ctx(ctx)
