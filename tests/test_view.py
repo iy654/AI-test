@@ -197,7 +197,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         for (let i = 0; i < 12; i++) {
           G.targets = []; G.lastSpawn = null; G.stats = t.newStats(); G.cool = 0;
           const tt = t.spawnTarget({}); if (!tt) continue; spawned++; tt.st = 'on'; tt.a = 1;
-          const targetYaw = t.targetYawDegrees(tt);
+          const p=tt.world3d&&tt.world3d.position; const targetYaw=p?Math.atan2(p[0]-G.player.x,-(p[2]-(7+G.player.z)))*180/Math.PI:((tt.nx*W-W/2)/t.pixelsPerDegree());
           if (Math.abs(targetYaw) <= 45.01) reachable++; else badLane++;
           const q = __aim.targets()[0]; __aim.lookAt(q.x, q.y); const q2 = __aim.targets()[0]; total++;
           if (Math.hypot(q2.x - W / 2, q2.y - H / 2) < 1.5) centered++;
