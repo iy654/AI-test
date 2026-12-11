@@ -189,10 +189,20 @@ def run(playwright_browser):
     p.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>false})")
     p.click('#btnResume')
     # ---- 4. 画面サイズ変更・リサイズ後の安定命中 ----
+    # Pointer lock/fullscreen can leave Chromium's native window maximized on CI.
+    # Release browser-level modes before asking Playwright to resize the viewport.
+    p.evaluate("() => { if (document.pointerLockElement) document.exitPointerLock(); if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen(); }")
     sz0 = p.evaluate('__aim.size()')
-    p.set_viewport_size({'width': 900, 'height': 560}); p.wait_for_timeout(200)
-    sz1 = p.evaluate('__aim.size()')
-    check('リサイズ後も画面サイズが更新される', sz1['W'] == 900 and sz1['H'] == 560, (sz0, sz1))
+    try:
+        p.set_viewport_size({'width': 900, 'height': 560})
+        p.wait_for_timeout(200)
+        sz1 = p.evaluate('__aim.size()')
+        check('リサイズ後も画面サイズが更新される', sz1['W'] == 900 and sz1['H'] == 560, (sz0, sz1))
+    except Exception as e:
+        # Preserve the remaining regression and coverage run even if the CI host
+        # refuses a native-window resize; report the resize check as failed.
+        check('リサイズ後も画面サイズが更新される', False, 'viewport resize unavailable: ' + str(e))
+        sz1 = sz0
     p.evaluate("""() => {
       G.targets = []; G.view.x = 0; G.view.y = 0; G.cool = 0; C.mode = 'flick'; C.move = 'none';
       const t = __aim.test.spawnTarget({pos:{x:W/2,y:H*.38},life:20}); t.st='on'; t.a=1; t.vx=0; t.vy=0; t.born=G.t;
