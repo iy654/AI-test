@@ -527,9 +527,9 @@ function spawnTarget(opts) {
       const a=cam.yaw*Math.PI/180,ca=Math.cos(t.ang),sa=Math.sin(t.ang);
       const axis=C.move==='h'?[Math.cos(a),0,Math.sin(a)]:C.move==='v'?[0,1,0]:[Math.cos(a)*ca,sa,Math.sin(a)*ca];
       t.worldMove={origin:point.slice(),axis,offset:0,direction:1,range:Math.min(1.5,distance*.12),speed:Math.max(.25,p.speed*1.75)};
-    } else if(C.move==='h'){
+    } else if(C.move==='h'||C.move==='v'){
       const a=cam.yaw*Math.PI/180,speedTier=Math.floor(Math.random()*3),widthTier=Math.floor(Math.random()*3);
-      t.worldMove={origin:point.slice(),axis:[Math.cos(a),0,Math.sin(a)],offset:0,direction:Math.random()<.5?-1:1,range:distance*.1*[4,5,6][widthTier],widthTier,speed:[1.4,1.6,1.8][speedTier],speedTier};
+      t.worldMove={origin:point.slice(),axis:C.move==='h'?[Math.cos(a),0,Math.sin(a)]:[0,1,0],offset:0,direction:Math.random()<.5?-1:1,range:distance*.1*[4,5,6][widthTier],widthTier,speed:[1.4,1.6,1.8][speedTier],speedTier};
     }
     const projected=Aim3D.projectPoint(point,cam);if(projected&&projected.visible){t.nx=(projected.x+G.view.x)/W;t.ny=(projected.y+G.view.y)/H;}
   }
