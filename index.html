@@ -534,7 +534,8 @@ function spawnTarget(opts) {
     const projected=Aim3D.projectPoint(point,cam);if(projected&&projected.visible){t.nx=(projected.x+G.view.x)/W;t.ny=(projected.y+G.view.y)/H;}
   }
   const dir = Math.random() < 0.5 ? -1 : 1;
-  if (C.mode !== 'tracking') { if (C.move === 'h') t.vx = dir * p.speed; else if (C.move === 'v') t.vy = dir * p.speed; }
+  // Screen-space velocity is only used by the 2D fallback; 3D targets use worldMove.
+  if (!t.world3d && C.mode !== 'tracking') { if (C.move === 'h') t.vx = dir * p.speed; else if (C.move === 'v') t.vy = dir * p.speed; }
   G.targets.push(t); return t;
 }
 function killTarget(t) { if (t.st !== 'out') { t.st = 'out'; t.a = 1; if(C.mode==='flick')G.spawnQueued=(G.spawnQueued||0)+1; } }
@@ -567,28 +568,6 @@ function moveTarget(t, dt) {
       }
       if(projected&&projected.visible){t.nx=(projected.x+G.view.x)/W;t.ny=(projected.y+G.view.y)/H;}
     }
-    return;
-  }
-  if(t.world3d&&window.Aim3D&&Aim3D.projectPoint&&(t.vx||t.vy)){
-    const cam=cameraOpts(), projected=Aim3D.projectPoint(t.world3d.position,cam);
-    const depth=projected&&projected.visible?projected.depth:(t.world3d.distance||24);
-    let dx=t.vx*W*dt,dy=t.vy*H*dt;
-    if(projected&&projected.visible){
-      const radius=curR(t),bounds=movementBox(Math.max(rpx(t),Number.isFinite(radius)?radius:0));
-      let x=projected.x+dx,y=projected.y+dy;
-      if(x<bounds.x0){x=bounds.x0+(bounds.x0-x);t.vx=Math.abs(t.vx);}
-      else if(x>bounds.x1){x=bounds.x1-(x-bounds.x1);t.vx=-Math.abs(t.vx);}
-      if(y<bounds.y0){y=bounds.y0+(bounds.y0-y);t.vy=Math.abs(t.vy);}
-      else if(y>bounds.y1){y=bounds.y1-(y-bounds.y1);t.vy=-Math.abs(t.vy);}
-      dx=x-projected.x;dy=y-projected.y;
-    }
-    // Apply only this frame's authored target velocity in world space.
-    // Do not compensate for camera/player movement: that would move the target
-    // in the world merely because the player walked.
-    Aim3D.offsetPointByScreen(t.world3d.position,dx,dy,depth,cam);
-    t.world3d.distance=Math.hypot(t.world3d.position[0]-cam.player.x,t.world3d.position[2]-(7+cam.player.z));
-    const next=Aim3D.projectPoint(t.world3d.position,cameraOpts());
-    if(next&&next.visible){t.nx=(next.x+G.view.x)/W;t.ny=(next.y+G.view.y)/H;}
     return;
   }
   const projectedRadius=curR(t), r=Math.max(rpx(t),Number.isFinite(projectedRadius)?projectedRadius:0), f = movementBox(r);
