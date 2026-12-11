@@ -836,3 +836,132 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('内部: 残余する保存・音声・3D描画・移動・照準・射撃・UI分岐', all(r.values()), r)
     check('内部: 残余分岐追加テストでブラウザ実行時エラーなし', not errs, errs)
     close_ctx(ctx)
+
+    # Exercise the remaining explicit fallback, boundary, collision and renderer branches.
+    ctx, p, errs, reqs = new_page(b, settings={'lock': False, 'volume': 0})
+    r = p.evaluate("""async () => {
+      const out = {};
+      localStorage.setItem('__coverage_bad_obj','{');
+      out.objectParseFallback = loadObj('__coverage_bad_obj',{fallback:true}).fallback === true;
+      localStorage.setItem(KEY_H,'{');
+      out.historyParseFallback = loadHist().length === 0;
+
+      const oldAudio = __aim.test.getAudio();
+      __aim.test.setAudio(null); noise(.02,.1,250); out.noiseNoAudioGuard = true;
+      const oldAC = Object.getOwnPropertyDescriptor(window,'AudioContext');
+      const oldWebkit = Object.getOwnPropertyDescriptor(window,'webkitAudioContext');
+      window.AudioContext = undefined;
+      window.webkitAudioContext = function(){return {state:'running',destination:{},sampleRate:8000,createOscillator(){return {frequency:{value:0},connect(){return this;},start(){},stop(){}};},createGain(){return {gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){return this;}};},createBuffer(ch,n){return {getChannelData(){return new Float32Array(n);}};},createBufferSource(){return {connect(){return this;},start(){}};},createBiquadFilter(){return {frequency:{value:0},connect(){return this;}};}};};
+      audioInit(); out.webkitAudioFallback = !!__aim.test.getAudio();
+      __aim.test.setAudio(oldAudio);
+      if(oldAC)Object.defineProperty(window,'AudioContext',oldAC);else delete window.AudioContext;
+      if(oldWebkit)Object.defineProperty(window,'webkitAudioContext',oldWebkit);else delete window.webkitAudioContext;
+
+      const oldDpr = Object.getOwnPropertyDescriptor(window,'devicePixelRatio');
+      Object.defineProperty(window,'devicePixelRatio',{configurable:true,value:0});
+      resize(); out.dprFallback = __aim.size().DPR === 1;
+      if(oldDpr)Object.defineProperty(window,'devicePixelRatio',oldDpr);else delete window.devicePixelRatio;
+      const oldPlayer = G.player; G.player = null; buildBG();
+      const g0=SC.gravel.length,t0=SC.groundTufts.length;
+      SC.gravel.push({x:1e8,z:8,r:1,tone:0}); SC.groundTufts.push({x:1e8,z:8,h:1,lean:0,tone:0});
+      drawScene(); out.sceneFallbackAndClipping = SC.gravel.length===g0+1 && SC.groundTufts.length===t0+1;
+      SC.gravel.pop(); SC.groundTufts.pop(); G.player=oldPlayer;
+
+      C.size='invalid'; out.sizeFallback = __aim.test.params().rn === SIZER.M;
+      const p0=[1,1,7.1], moved=keepTargetOutsideMoveArea(p0,cameraOpts());
+      out.nonzeroMoveAreaVector = Number.isFinite(moved.x) && Number.isFinite(moved.z);
+
+      const oldBlocked = Aim3D.isPlayerBlocked;
+      G.player.x=0;G.player.z=0;G.player.originX=0;G.player.originZ=0;G.view.x=0;G.view.y=0;
+      Aim3D.isPlayerBlocked=(x,z)=>Math.abs(x)>1e-6 && Math.abs(z-7)>1e-6;
+      G.keys={w:true,d:true}; const x0=G.player.x,z0=G.player.z; updatePlayer(.1);
+      out.diagonalAxisSelection = G.player.x!==x0 && G.player.z===z0;
+      G.player.x=0;G.player.z=0;G.view.x=-30*pixelsPerDegree();G.keys={w:true,d:true};
+      const x1=G.player.x,z1=G.player.z;updatePlayer(.1);
+      out.diagonalOtherAxisSelection = G.player.z!==z1 && G.player.x===x1;
+      Aim3D.isPlayerBlocked=(x,z)=>Math.abs(x)>1e-6 && Math.abs(z-7)>1e-6;
+      G.player.x=0;G.player.z=0;G.view.x=0;G.keys={w:true};
+      const x2=G.player.x,z2=G.player.z;updatePlayer(.1);
+      out.singleAxisMovement = G.player.z!==z2 || G.player.x!==x2;
+      Aim3D.isPlayerBlocked=oldBlocked;G.keys={};
+
+      const L=lookLimits();G.view.x=L.x-1;lookBy(100,0,false);
+      const rightEdge=G.view.x<=L.x;G.view.x=-L.x+1;lookBy(-100,0,false);
+      out.softLookEdges=rightEdge&&G.view.x>=-L.x;
+
+      G.view.x=0;G.view.y=0;
+      const wp=Aim3D.pointFromScreen(W/2+20,H/2+10,25,cameraOpts());
+      const mt={id:901,nx:.5,ny:.5,rn:.03,st:'on',a:1,kind:'sil',marks:[],world3d:{position:wp,distance:25,radius:.3}};
+      G.targets=[mt];const sx=tx(mt),sy=ty(mt);lookAtScreen(sx,sy);
+      out.matchedWorldLook=Math.abs(tx(mt)-W/2)<1&&Math.abs(ty(mt)-H/2)<1;
+      G.targets=[];lookAtScreen(W/2+20,H/2+10);
+      out.rayLook=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
+      lookAtScreen(1e12,H/2);out.horizontalExtremeLook=Number.isFinite(G.view.x);
+
+      const oldRandom=Math.random;Math.random=()=>.5;G.lastSpawn=null;
+      G.targets=[{id:902,nx:.5,ny:.52,rn:.1,st:'on',a:1,marks:[]}];
+      out.fullPlacementFallback=pickPos(.03)===null;
+      G.targets=[{id:903,nx:NaN,ny:NaN,rn:.03,st:'on',a:1,marks:[]}];
+      out.invalidTargetPlacementSkip=!!pickPos(.03);
+      Math.random=oldRandom;G.targets=[];G.lastSpawn=null;
+
+      const oldOccluded=Aim3D.isOccluded;
+      Aim3D.isOccluded=()=>true;C.mode='flick';
+      out.spawnOcclusionGuard=spawnTarget({pos:{x:W/2,y:H*.52}})===null;
+      Aim3D.isOccluded=()=>false;C.mode='tracking';C.move='v';
+      const verticalSpawn=spawnTarget({pos:{x:W/2,y:H*.52},life:10});
+      out.verticalWorldMovement=!!verticalSpawn&&verticalSpawn.worldMove&&verticalSpawn.worldMove.axis[1]===1;
+      G.targets=[];C.move='h';C.mode='flick';
+      const horizontalSpawn=spawnTarget({pos:{x:W/2,y:H*.52},life:10});
+      out.horizontalWorldMovement=!!horizontalSpawn&&horizontalSpawn.worldMove&&Math.abs(horizontalSpawn.worldMove.axis[0])>.5;
+      G.targets=[];
+
+      const point=Aim3D.pointFromScreen(W/2,H*.52,20,cameraOpts());
+      const mover={id:904,nx:.5,ny:.5,rn:.03,st:'on',a:1,marks:[],world3d:{position:point.slice(),distance:20,radius:.3},worldMove:{origin:point.slice(),axis:[1,0,0],offset:0,direction:1,range:2,speed:1}};
+      G.targets=[mover];Aim3D.isOccluded=()=>true;moveTarget(mover,.1);
+      out.worldMoveOcclusionReverse=mover.worldMove.offset===0&&mover.worldMove.direction===-1;
+      Aim3D.isOccluded=oldOccluded;G.targets=[];
+
+      C.mode='flick';G.phase='countdown';G.spawnQueued=0;Aim3D.isOccluded=()=>true;beginRun();
+      out.failedSpawnRemainsQueued=G.phase==='running'&&G.spawnQueued>0;
+      Aim3D.isOccluded=()=>false;G.targets=[];C.mode='reaction';G.phase='running';G.rs='wait';G.rWait=.01;G.t=0;G.limit=999;update(.1);
+      out.reactionSpawnRetry=G.rWait===.25;
+      Aim3D.isOccluded=oldOccluded;
+
+      C.weapon='shotgun';C.mode='flick';S.reload=true;G.ammo=3;G.cool=0;G.phase='running';G.paused=false;G.view.x=0;G.view.y=0;G.stats=newStats();
+      const weapon=weaponInfo(),oldSpread=weapon.spread;weapon.spread=0;
+      G.targets=[{id:905,nx:.5,ny:.5,rn:.1,st:'on',a:1,born:0,life:10,marks:[],kind:'sil'}];
+      fire();weapon.spread=oldSpread;
+      out.pelletShot=G.stats.shots===1&&G.stats.hits===1&&G.ammo===2&&G.targets[0].marks.length>1;
+      C.weapon='assault';C.mode='reaction';S.reload=false;G.cool=0;G.targets=[];G.stats=newStats();G.rs='live';G.rFirst=false;G.cueT=0;G.t=1;fire();
+      out.reactionLiveTiming=G.stats.rts.length===1;
+      C.mode='precision';G.cool=0;G.targets=[];G.stats=newStats();fire();
+      out.precisionWithoutTarget=G.stats.shots===1&&G.stats.impacts.length===0;
+      C.area=null;out.summaryAreaFallback=summarize().area==='standard';C.area='standard';
+
+      const worldPoint=Aim3D.pointFromScreen(W/2,H/2,30,cameraOpts());
+      G.targets=[{id:906,nx:.5,ny:.5,rn:.03,st:'on',a:1,marks:[],world3d:{position:worldPoint,distance:30,radius:.3}}];
+      G.ads=.8;S.reload=true;updateHUD();
+      out.hudRangeAndAds=$('hAmmo').textContent.includes('30m')&&$('hAmmo').textContent.includes('ADS');
+      S.reload=false;G.ads=0;G.targets=[];
+
+      const oldRequest=cv.requestPointerLock;let requestCalls=0;
+      cv.requestPointerLock=()=>{requestCalls++;return Promise.reject(new Error('blocked by test'));};
+      S.lock=true;requestLock();await new Promise(resolve=>setTimeout(resolve,0));
+      out.pointerLockRejectedFallback=requestCalls===2&&!G.lockWanted;
+      S.lock=false;if(oldRequest)cv.requestPointerLock=oldRequest;else delete cv.requestPointerLock;
+
+      const result=summarize();result.freq='mid';result.mode='flick';result.area='standard';showResult(result,null);
+      out.resultFrequencyFallback=$('rCfg').textContent.includes('中');
+      const defaults=Aim3D.pointFromScreen(W/2,H/2,20,{});
+      const projected=Aim3D.projectPoint(defaults,{});
+      Aim3D.offsetPointByScreen(defaults,2,3,20,{});
+      const behind=Aim3D.projectPoint([0,1,100],{});
+      Aim3D.render({quality:'high',targets:[]});Aim3D.render({});
+      out.rendererDefaults=projected.visible&&!behind.visible;
+      out.rendererHighQuality=true;
+      return out;
+    }""")
+    check('内部: 追加した未カバー分岐（保存・音声・移動・照準・配置・射撃・3D投影）', all(r.values()), r)
+    check('内部: 追加分岐テストでブラウザ実行時エラーなし', not errs, errs)
+    close_ctx(ctx)
