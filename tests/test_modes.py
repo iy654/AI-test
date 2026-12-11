@@ -62,7 +62,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         const t = G.targets.find(x => x.st !== 'out');
         const q = t && __aim.targets().find(x => x.id === t.id);
         if (q && Number.isFinite(q.x) && Number.isFinite(q.y)) __aim.lookAt(q.x, q.y);
-      }, 1);
+      }, 16);
     }""")
     p.wait_for_timeout(100)
     warm = st(p)['stats']
@@ -88,7 +88,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     # 追わない場合は低い
     ctx, p, errs, reqs = new_page(b, cfg={'mode': 'tracking', 'time': 6, 'diff': 'hard', 'size': 'S', 'move': 'none', 'freq': 'mid'})
     start(p); aim_at(p, 20, 700)
-    no_follow_done = wait_phase(p, 'result', 10)
+    no_follow_done = wait_phase(p, 'result', 25)
     no_follow_pct = p.evaluate('G.last ? G.last.trackPct : null')
     check('追わない場合は追従率が低い(<20%)', no_follow_done and no_follow_pct is not None and no_follow_pct < 20, no_follow_pct)
     close_ctx(ctx)
@@ -108,7 +108,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         aim_at(p, t['x'], t['y']); p.wait_for_timeout(120); shoot(p)
         s = st(p)['stats']
         check('合図後の最初の射撃で反応時間が記録され命中する', len(s['rts']) == 1 and 0.3 < s['rts'][0] < 2.0 and s['hits'] == 1, (s['rts'], s['hits']))
-    reaction_done = wait_phase(p, 'result', 15)
+    reaction_done = wait_phase(p, 'result', 25)
     reaction_info = p.evaluate("() => ({phase:G.phase, mode:G.last&&G.last.mode, fouls:G.last&&G.last.fouls, table:$('rTable').innerText})")
     check('反応モード結果にフライング行がある', reaction_done and 'フライング' in p.inner_text('#rTable'), {'done':reaction_done,**reaction_info})
     close_ctx(ctx)

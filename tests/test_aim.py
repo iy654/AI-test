@@ -143,11 +143,13 @@ def run(playwright_browser):
     check('命中位置と標的中心の距離が記録される', len(s['errPx']) == 1 and s['errPx'][0] < 12, s['errPx'])
     p.wait_for_timeout(250)
     check('命中した標的が退場する', all(q['id'] != t['id'] for q in tg(p)))
-    # 外周ゾーンの判定: 半径の0.8倍位置 -> 50点
-    t = wait_target(p)
-    p.wait_for_timeout(200)
-    t = [q for q in tg(p) if q['id'] == t['id']][0]
-    p.evaluate('(id) => { G.targets = G.targets.filter(q => q.id === id); G.cool = 0; }', t['id'])
+    # 外周ゾーンの判定: 中央に単独標的を置き、視点限界や別標的の影響を除いて半径0.8倍を撃つ
+    t = p.evaluate("""() => {
+      G.targets=[]; G.view.x=0; G.view.y=0; G.lastSpawn=null; G.cool=0;
+      const q=__aim.test.spawnTarget({pos:{x:W/2,y:H*.38},life:20});
+      if(q){q.st='on';q.a=1;q.vx=0;q.vy=0;}
+      return q ? __aim.targets()[0] : null;
+    }""")
     aim_at(p, t['x'] + t['r'] * 0.8, t['y'])
     ratio = p.evaluate('(id) => { const q = __aim.targets().find(v => v.id === id); return q ? Math.hypot(q.x - W/2, q.y - H/2) / q.r : null; }', t['id'])
     sc0 = st(p)['stats']['score']; p.wait_for_timeout(120); p.evaluate('G.cool = 0')
