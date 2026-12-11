@@ -24,7 +24,7 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720)):
     s.update(settings or {})
     c = {'mode': 'flick', 'time': 8, 'diff': 'normal', 'size': 'M', 'move': 'none', 'freq': 'mid'}
     c.update(cfg or {})
-    page.add_init_script("if (!sessionStorage.getItem('__aim_test_seeded')) { localStorage.setItem('aimtrainer.settings.v1', %s); localStorage.setItem('aimtrainer.config.v1', %s); sessionStorage.setItem('__aim_test_seeded', '1'); }" % (json.dumps(json.dumps(s)), json.dumps(json.dumps(c))))
+    page.add_init_script("window.__aimTestMode = true; if (!sessionStorage.getItem('__aim_test_seeded')) { localStorage.setItem('aimtrainer.settings.v1', %s); localStorage.setItem('aimtrainer.config.v1', %s); sessionStorage.setItem('__aim_test_seeded', '1'); }" % (json.dumps(json.dumps(s)), json.dumps(json.dumps(c))))
     page.goto(URL)
     return ctx, page, errs, reqs
 
