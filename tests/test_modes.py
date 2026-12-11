@@ -57,6 +57,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         else:
             check('トラッキング照準を標的中心へ合わせられる', False, '標的が消失')
     # 理想追従カメラを1ms間隔で動かし、追従率計算自体を検証する
+    start_world_y = p.evaluate("(id) => { const t=G.targets.find(x=>x.id===id); return t&&t.world3d ? t.world3d.position[1] : null; }", first['id']) if first else None
     p.evaluate("""() => {
       window.__followTimer = setInterval(() => {
         const t = G.targets.find(x => x.st !== 'out');
@@ -73,11 +74,12 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         if ts:
             t = ts[0]
             maxj = max(maxj, math.hypot(t['x'] - 640, t['y'] - 360))
-            below_center = below_center or t['y'] > 360
+            world_y = p.evaluate("(id) => { const q=G.targets.find(x=>x.id===id); return q&&q.world3d ? q.world3d.position[1] : null; }", first['id']) if first else None
+            below_center = below_center or (start_world_y is not None and world_y is not None and world_y < start_world_y - .05)
         p.wait_for_timeout(20)
     p.evaluate("() => clearInterval(window.__followTimer)")
     check('トラッキング標的が滑らかに移動し照準追従で中央近くに保てる', maxj < 60, {'maxj':round(maxj,1),'view':st(p)['view'],'stats':st(p)['stats']})
-    check('トラッキング標的が照準中央より下側にも移動できる', below_center)
+    check('トラッキング標的は追従中もワールド座標で下方向へ移動できる', below_center, {'startWorldY':start_world_y})
     tracking_done = wait_phase(p, 'result', 5)
     tp = p.evaluate('G.last ? G.last.trackPct : null')
     check('トラッキング終了→結果に追従率が出る', tracking_done and tp is not None, tp)
