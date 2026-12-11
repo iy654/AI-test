@@ -1163,7 +1163,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       lookAtScreen(W/2+80,H/2+30);
       out.lookAtRay=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
       lookAtScreen(W*1e8,H*1e8);
-      out.lookAtExtreme=G.view.x===L.x&&G.view.y===L.down;
+      out.lookAtExtreme=Math.abs(Math.abs(G.view.x)-L.x)<1e-6&&G.view.y===L.down;
       G.player.x=0;G.player.z=0;G.player.height=1.7;G.player.jumpY=0;
       const point=Aim3D&&Aim3D.pointFromScreen?Aim3D.pointFromScreen(W/2+35,H/2-12,25,cameraOpts()):null;
       if(point){
@@ -1211,4 +1211,81 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('内部一括: Canvas描画の背景なし・標的3種・武器5種・ADS・被弾演出', all(r.get(k, False) for k in ['renderWithoutBackground','canvasTargetKinds','canvasWeaponMatrix','crosshairAdsHit','fullCanvasRender']), r)
     check('内部一括: HUDの通常・リロード・距離・ADS・追従・反応・範囲fallback', all(r.get(k, False) for k in ['hudBase','hudReloadRangeAds','hudTracking','hudReaction','hudAreaFallback']), r)
     check('内部一括: プレイヤー/描画/HUDの分岐マトリクスで実行時エラーなし', not errs, errs)
+    close_ctx(ctx)
+
+
+    # Gameplay regression checks: world-space targets must not be repositioned
+    # by player movement, yaw must wrap through a full revolution, and camera
+    # projection must remain self-consistent across viewport aspect ratios.
+    ctx, p, errs, reqs = new_page(b, settings={'lock': False, 'volume': 0})
+    r = p.evaluate("""() => {
+      const out = {};
+      const saved = {
+        viewX:G.view.x, viewY:G.view.y, targets:G.targets, mode:C.mode, move:C.move,
+        x:G.player.x,z:G.player.z,originX:G.player.originX,originZ:G.player.originZ,
+        height:G.player.height,jumpY:G.player.jumpY
+      };
+      G.view.x=0;G.view.y=0;
+      const initial=Aim3D.cameraInfo(cameraOpts()).direction;
+      const ppd=pixelsPerDegree();
+      lookBy(ppd*90,0,true);
+      const yaw90=viewYawDegrees();
+      lookBy(ppd*90,0,true);
+      const yaw180=viewYawDegrees();
+      lookBy(ppd*90,0,true);
+      const yaw270=viewYawDegrees();
+      lookBy(ppd*90,0,true);
+      const after=Aim3D.cameraInfo(cameraOpts()).direction;
+      out.full360 = Math.abs(yaw90-90)<1e-6 && Math.abs(Math.abs(yaw180)-180)<1e-6 &&
+        Math.abs(yaw270+90)<1e-6 && initial.every((v,i)=>Math.abs(v-after[i])<1e-6);
+      lookBy(ppd*450,0,true);
+      out.moreThanOneTurn = Math.abs(viewYawDegrees()-90)<1e-6;
+
+      G.view.x=0;G.view.y=0;G.player.x=0;G.player.z=0;
+      G.player.originX=0;G.player.originZ=0;G.player.height=1.7;G.player.jumpY=0;
+      C.mode='precision';C.move='none';
+      const fixed=[8,1.38,-30];
+      const stationary={st:'on',nx:.5,ny:.5,vx:0,vy:0,marks:[],world3d:{position:fixed.slice(),distance:30,radius:.38}};
+      G.targets=[stationary];
+      moveTarget(stationary,.1);
+      const fixedBefore=stationary.world3d.position.slice();
+      G.player.x=2;G.player.z=1;
+      moveTarget(stationary,.1);
+      out.stationaryWorldAnchor=fixedBefore.every((v,i)=>Math.abs(v-stationary.world3d.position[i])<1e-9);
+
+      const origin=[8,1.38,-30];
+      const moving={
+        st:'on',nx:.5,ny:.5,marks:[],
+        world3d:{position:origin.slice(),distance:30,radius:.38},
+        worldMove:{origin:origin.slice(),axis:[1,0,0],offset:0,direction:1,range:4,speed:1}
+      };
+      G.targets=[moving];G.player.x=0;G.player.z=0;
+      moveTarget(moving,.1);
+      const deltaA=moving.world3d.position.map((v,i)=>v-origin[i]);
+      moving.world3d.position=origin.slice();moving.worldMove.offset=0;moving.worldMove.direction=1;
+      G.player.x=2;G.player.z=1;
+      moveTarget(moving,.1);
+      const deltaB=moving.world3d.position.map((v,i)=>v-origin[i]);
+      out.movingWorldTrajectoryIndependent=deltaA.every((v,i)=>Math.abs(v-deltaB[i])<1e-9);
+
+      let maxProjectionError=0;
+      for(const [width,height] of [[1280,720],[1920,1080],[900,1600],[720,1280]]){
+        const camera={yaw:37,pitch:-9,fov:90,baseFov:90,width,height,player:G.player};
+        const screen={x:width*.5,y:height*.63};
+        const world=Aim3D.pointFromScreen(screen.x,screen.y,35,camera);
+        const projected=Aim3D.projectPoint(world,camera);
+        maxProjectionError=Math.max(maxProjectionError,Math.abs(projected.x-screen.x),Math.abs(projected.y-screen.y));
+      }
+      out.viewportProjectionStable=maxProjectionError<1e-6;
+
+      G.view.x=saved.viewX;G.view.y=saved.viewY;G.targets=saved.targets;C.mode=saved.mode;C.move=saved.move;
+      G.player.x=saved.x;G.player.z=saved.z;G.player.originX=saved.originX;G.player.originZ=saved.originZ;
+      G.player.height=saved.height;G.player.jumpY=saved.jumpY;
+      return out;
+    }""")
+    check('ゲーム修正: 視点が左右360度を連続旋回し、複数周回後も停止しない', r.full360 && r.moreThanOneTurn, r)
+    check('ゲーム修正: プレイヤー移動で静止標的のワールド座標が変化しない', r.stationaryWorldAnchor, r)
+    check('ゲーム修正: 移動標的のワールド軌道がプレイヤー位置に依存しない', r.movingWorldTrajectoryIndependent, r)
+    check('ゲーム修正: 横長・縦長を含む画面比率で3D投影と逆投影が一致する', r.viewportProjectionStable, r)
+    check('ゲーム修正: 視点・標的・画面比率の回帰検証で実行時エラーなし', not errs, errs)
     close_ctx(ctx)
