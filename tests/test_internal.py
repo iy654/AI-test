@@ -1040,7 +1040,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       let occluded = false;
       if (blocked) {
         const eye = [G.player.x, G.player.height + G.player.jumpY, 7 + G.player.z];
-        const endpoint = [blocked.x*2-eye[0], 5, 7+(blocked.z-7)*2];
+        const center = [blocked.x, 5, blocked.z];
+        const endpoint = eye.map((v,i) => v + (center[i]-v)*2);
         occluded = Aim3D.isOccluded(endpoint,camera);
       }
       out.lineOfSightBlocker = occluded;
@@ -1174,7 +1175,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.targets=[];
 
       const oldBG=BG;
-      setBackground(null);render();out.renderWithoutBackground=true;setBackground(oldBG);
+      __aim.test.setBackground(null);render();out.renderWithoutBackground=true;__aim.test.setBackground(oldBG);
       const oldPhase=G.phase,oldPaused=G.paused,oldShake=S.shake,oldFlash=S.flash,oldWeapon=C.weapon;
       G.phase='running';G.paused=false;S.shake=true;S.flash=true;G.shake=.8;G.flash=.8;G.rec=.5;
       G.pops=[{x:W/2,y:H/2,text:'matrix',life:.3}];G.marks=[{x:W/2,y:H/2,life:.4}];
