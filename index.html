@@ -226,7 +226,8 @@ function unitR() { return H * 0.62 * Math.pow(90 / clamp(S.fov, 60, 120), 0.9); 
 /* ============ カメラ視点：水平180度（左右各90度） ============ */
 /* view.x はパノラマ座標(px)。角度換算はFOVを基準にし、標的レーンは正面±45度のまま保つ。 */
 const LOOK = { yaw: 90, up: 0.35, down: 0.30, soft: 0.2, targetYaw: 45 };
-function pixelsPerDegree() { return W / clamp(S.fov, 60, 120); }
+function focalLengthPx() { return W / (2 * Math.tan(clamp(S.fov, 60, 120) * Math.PI / 360)); }
+function pixelsPerDegree() { return focalLengthPx() * Math.PI / 180; }
 function viewYawDegrees() { return G.view.x / pixelsPerDegree(); }
 function targetYawDegrees(t) { return ((t.nx * W - W / 2) / pixelsPerDegree()); }
 function lookLimits() { return { x: pixelsPerDegree() * LOOK.yaw, up: H * LOOK.up, down: H * LOOK.down }; }
@@ -364,7 +365,7 @@ function params() {
 function rpx(t) { return t.rn * unitR() * 1.0; }                  // 標的の基準半径(px)
 function tScale(t) { return t.st === 'in' ? t.a : t.st === 'out' ? t.a : 1; }
 function curR(t) { if(t.world3d&&window.Aim3D&&Aim3D.projectPoint){const p=Aim3D.projectPoint(t.world3d.position,cameraOpts());if(p&&p.visible)return t.world3d.radius*W/(2*Math.tan(cameraOpts().fov*Math.PI/360)*p.depth)*(0.35+0.65*tScale(t));} return rpx(t) * (0.35 + 0.65 * tScale(t)); }
-function cameraOpts() { const fov=S.fov*(1-(G.ads||0)*(1-weaponInfo().adsFov)); return {yaw:viewYawDegrees(),pitch:-(G.view.y/Math.max(1,H))*55,fov,baseFov:S.fov,width:W,height:H,player:G.player}; }
+function cameraOpts() { const fov=S.fov*(1-(G.ads||0)*(1-weaponInfo().adsFov)); return {yaw:viewYawDegrees(),pitch:-Math.atan(G.view.y/Math.max(1,focalLengthPx()))*180/Math.PI,fov,baseFov:S.fov,width:W,height:H,player:G.player}; }
 function areaBounds() { const a=MOVE_AREA[C.area]||MOVE_AREA.standard; return {x0:G.player.originX-a.width/2,x1:G.player.originX+a.width/2,z0:G.player.originZ-a.depth/2,z1:G.player.originZ+a.depth/2}; }
 function keepTargetOutsideMoveArea(point, cam) {
   const b=areaBounds(), margin=1.2, eyeX=cam.player.x, eyeZ=7+cam.player.z;
