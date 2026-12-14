@@ -25,7 +25,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const b=__make3DTestTarget(W/2,H/2,.05,{worldMove:{origin:null,axis:[1,0,0],offset:0,direction:1,range:2,speed:.4}});
       a.worldMove.origin=a.world3d.position.slice();b.worldMove.origin=b.world3d.position.slice();
       G.targets=[a,b];const before=Math.hypot(...a.world3d.position.map((v,i)=>v-b.world3d.position[i]));
-      moveTarget(a,.1);moveTarget(b,.1);
+      const oldOcclusion=Aim3D.isOccluded;Aim3D.isOccluded=()=>false;
+      moveTarget(a,.1);moveTarget(b,.1);Aim3D.isOccluded=oldOcclusion;
       return {before,after:Math.hypot(...a.world3d.position.map((v,i)=>v-b.world3d.position[i])),
         offsetA:a.worldMove.offset,offsetB:b.worldMove.offset,
         finite:a.world3d.position.every(Number.isFinite)&&b.world3d.position.every(Number.isFinite)};
