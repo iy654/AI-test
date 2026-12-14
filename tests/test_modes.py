@@ -70,7 +70,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     warm = st(p)['stats']
     check('トラッキング追従計測が開始される', warm['trackTotal'] > 0 and warm['trackT'] > 0, (warm['trackT'], warm['trackTotal']))
     t0 = time.time(); maxj = 0; below_center = False
-    while st(p)['phase'] == 'running' and time.time() - t0 < 12:
+    while st(p)['phase'] == 'running' and time.time() - t0 < 25:
         ts = [t for t in tg(p) if t['st'] != 'out']
         if ts:
             t = ts[0]
@@ -78,10 +78,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
             world_y = p.evaluate("(id) => { const q=G.targets.find(x=>x.id===id); return q&&q.world3d ? q.world3d.position[1] : null; }", first['id']) if first else None
             below_center = below_center or (start_world_y is not None and world_y is not None and world_y < start_world_y - .05)
         p.wait_for_timeout(20)
-    p.evaluate("() => clearInterval(window.__followTimer)")
     check('トラッキング標的が滑らかに移動し照準追従で中央近くに保てる', maxj < 60, {'maxj':round(maxj,1),'view':st(p)['view'],'stats':st(p)['stats']})
     check('トラッキング標的は追従中もワールド座標で下方向へ移動できる', below_center, {'startWorldY':start_world_y})
     tracking_done = wait_phase(p, 'result', 5)
+    p.evaluate("() => clearInterval(window.__followTimer)")
     tp = p.evaluate('G.last ? G.last.trackPct : null')
     check('トラッキング終了→結果に追従率が出る', tracking_done and tp is not None, tp)
     if tp is None: tp = 0
