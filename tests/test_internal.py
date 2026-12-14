@@ -1222,7 +1222,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
 
       const origin=[8,1.38,-30];
       const moving={
-        st:'on',nx:.5,ny:.5,marks:[],
+        st:'on',marks:[],
         world3d:{position:origin.slice(),distance:30,radius:.38},
         worldMove:{origin:origin.slice(),axis:[1,0,0],offset:0,direction:1,range:4,speed:1}
       };
