@@ -312,8 +312,11 @@ if __name__ == '__main__':
         if which in ('all', 'edge'): test_edge_cases.run(b, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
         if which in ('all', 'view'): test_view.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
         if which in ('all', 'internal'): test_internal.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
-        # Close any context left open by a test module and preserve its V8 data.
-        for remaining_ctx in list(COVERAGE_CONTEXTS.values()):
+        # Test modules must close their own contexts; the cleanup below is only a safety net.
+        leaked_contexts = list(COVERAGE_CONTEXTS.values())
+        check('各テストモジュールがブラウザコンテキストを明示的に閉じる', not leaked_contexts, len(leaked_contexts))
+        # Preserve V8 data even when a future test accidentally leaks a context.
+        for remaining_ctx in leaked_contexts:
             close_ctx(remaining_ctx)
         coverage_pct = coverage_report()
         check('V8カバレッジ計測セッションをすべて回収', not COVERAGE_ERRORS and not COVERAGE_SESSIONS,
