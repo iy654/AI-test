@@ -96,7 +96,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('内部: WebAudio生成失敗・ミュート・音量上下限・音声生成を処理', r == {'caught': True, 'webkitFallback': True, 'muted': True, 'capped': True, 'floored': True, 'created': True, 'resumed': True, 'defaults': True}, r)
     # Fallbacks and deterministic spawn-selection rejection branches.
     r = p.evaluate("""() => {
-      const old = Math.random; Math.random = () => .5;
+      const old = Math.random, oldOccluded = Aim3D.isOccluded; Math.random = () => .5; Aim3D.isOccluded = () => false;
       C.mode='precision'; C.diff='bad'; C.size='bad'; C.freq='bad';
       const pp = __aim.test.params();
       C.mode='flick'; C.move='none'; G.targets=[]; G.lastSpawn=null;
@@ -115,7 +115,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.targets=[]; G.lastSpawn=null; C.move=null;
       const moveFallback=!!__aim.test.pickPos(.03);
       const target=__aim.test.spawnTarget({pos:{x:W/2,y:H*.35},kind:'steel',life:5});
-      const lifeFallback=__aim.test.spawnTarget({pos:{x:W*.4,y:H*.35},life:0}).life===pp.life;
+      const lifeTarget=__aim.test.spawnTarget({pos:{x:W*.4,y:H*.35},life:0}); const lifeFallback=!!lifeTarget && lifeTarget.life===pp.life;
       G.targets=[]; G.lastSpawn=null; C.move='h'; const horizontal=__aim.test.spawnTarget({pos:{x:W*.3,y:H*.35}});
       G.targets=[]; G.lastSpawn=null; C.move='v'; const vertical=__aim.test.spawnTarget({pos:{x:W*.7,y:H*.35}});
       const spawnDirections=!!horizontal?.worldMove && Math.abs(horizontal.worldMove.axis[0])>.5 && Math.abs(horizontal.worldMove.axis[1])<1e-8 && !!vertical?.worldMove && vertical.worldMove.axis[1]===1 && !('vx' in horizontal) && !('vy' in horizontal);
