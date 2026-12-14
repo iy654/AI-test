@@ -161,8 +161,12 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       C.mode='reaction'; G.phase='running'; G.paused=false; G.t=0; G.limit=999; G.targets=[];
       G.rs='gap'; G.rWait=.01; __aim.test.update(.02); const gap=G.rs==='wait'; const gapState={phase:G.phase,paused:G.paused,rs:G.rs,rWait:G.rWait,mode:C.mode,targets:G.targets.length};
       G.rs='wait'; G.rWait=.01; G.targets=[]; __aim.test.update(.02); const live=G.rs==='live' && G.targets.length>0; const liveState={phase:G.phase,paused:G.paused,rs:G.rs,rWait:G.rWait,mode:C.mode,targets:G.targets.length};
-      G.targets=[__make3DTestTarget(W/2,H/2,.05,{id:77,kind:'steel',born:0,life:.001})];
-      G.t=0; G.rs='live'; __aim.test.update(.02); const reactionTargetGap=G.rs==='gap' && Math.abs(G.rWait-.58)<.001;
+      // 2026-12-14 09:00 JST: 標的の寿命切れでgapへ移行する旧仕様は廃止。実際の命中による撃破を検証する。
+      G.targets=[__make3DTestTarget(W/2,H/2,.05,{id:77,kind:'steel',born:0,life:Infinity})];
+      G.t=0; G.rs='live'; G.rFirst=false; G.cool=0; G.view.x=0; G.view.y=0;
+      const reactionWeapon=__aim.test.weaponInfo(),reactionSpread=reactionWeapon.spread;reactionWeapon.spread=0;
+      __aim.test.fire();reactionWeapon.spread=reactionSpread;__aim.test.update(.02);
+      const reactionTargetGap=G.rs==='gap' && Math.abs(G.rWait-.58)<.001;
       G.rs='wait'; G.targets=[]; G.stats=__aim.test.newStats(); G.cool=0; G.phase='running'; G.paused=false; C.mode='reaction';
       const foul=__aim.test.fire() && G.stats.fouls===1 && G.stats.shots===0; const foulState={phase:G.phase,paused:G.paused,rs:G.rs,mode:C.mode,cool:G.cool,fouls:G.stats.fouls,shots:G.stats.shots};
       C.mode='precision'; G.targets=[__make3DTestTarget(W/2+100,H/2,.05,{kind:'prec'}),__make3DTestTarget(W/2+200,H/2,.05,{kind:'prec'})];
@@ -190,7 +194,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     }""")
     check('内部: 設定値の数値変換と一時停止・再開の早期return', r == {'numericTime': True, 'stringConfig': True, 'menuNoop': True, 'alreadyPaused': True, 'resumed': True, 'resumeNoop': True}, r)
     r = p.evaluate("""() => {
-      G.phase='running'; G.paused=false; C.mode='reaction'; G.rs='wait'; G.cueTimer=.01;
+      G.phase='running'; G.paused=false; C.mode='reaction'; G.rs='wait'; G.rWait=10; G.cueTimer=.01;
       __aim.test.update(.02); const waitCue=$('cue').textContent.includes('待機');
       C.mode='flick'; G.cueTimer=.01; __aim.test.update(.02); const clearCue=$('cue').classList.contains('hidden');
       G.phase='menu'; const oldT=G.t; __aim.test.update(.1); const menuReturn=G.t===oldT;
@@ -358,7 +362,15 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.stats=__aim.test.newStats(); C.mode='flick'; G.t=0; G.limit=100; G.spawnT=100;
       G.targets=[__make3DTestTarget(W/2,H/2,.05,{id:999,born:0,life:.001,kind:'sil'})];
       __aim.test.update(.02); const expired=G.stats.expired===0 && G.targets.some(t=>t.id===999 && t.st!=='out');
-      C.mode='precision'; G.targets=[]; G.spawnT=0; G.spawnQueued=1; __aim.test.update(.02); const precisionSpawn=G.targets.length>0;
+      C.mode='precision'; C.move='none'; C.freq='1'; G.phase='running'; G.paused=false; G.t=0; G.limit=100;
+      G.targets=[]; G.lastSpawn=null; G.spawnT=0; G.spawnQueued=1; G.keys=Object.create(null);
+      const oldOcclusion=Aim3D.isOccluded, oldRandom=Math.random;
+      try {
+        // 2026-12-14 09:00 JST: update() は running 中のみ標的を生成する。頻度を1体に固定し、前段状態・遮蔽・乱数依存を排除して再出現経路を検証。
+        Aim3D.isOccluded=()=>false; Math.random=()=>.5;
+        __aim.test.update(.02);
+      } finally { Aim3D.isOccluded=oldOcclusion; Math.random=oldRandom; }
+      const precisionSpawn=G.targets.length>0&&G.spawnQueued===0;
       C.mode='flick'; G.stats=__aim.test.newStats(); G.cool=0;
       G.targets=[__make3DTestTarget(W/2,H/2,.05,{id:1,st:'out',a:1}),__make3DTestTarget(W/2,H/2,.05,{id:2,st:'in',a:.1})];
       const skippedTargets=__aim.test.fire() && G.stats.shots===1 && G.stats.misses===1;
@@ -605,10 +617,16 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.targets=[__make3DTestTarget(W/2,H/2,.04,{id:501,kind:'steel',born:0,life:999})];
       C.mode='reaction'; G.rs='gap'; G.rWait=.5;
       __aim.test.update(.01); out.reactionWaitBlocked=G.rs==='gap' && G.rWait===.5;
-      // Precision waits for existing targets, then spawns when clear.
-      C.mode='precision'; G.targets=[__make3DTestTarget(W/2,H/2,.04,{id:502,kind:'prec',born:0,life:999})];
-      G.spawnT=0; __aim.test.update(.01); out.precisionBlocked=G.targets.length===1;
-      G.targets=[]; G.spawnT=0; __aim.test.update(.01); out.precisionSpawn=G.targets.length===1 && G.spawnT===.25;
+      // 2026-12-14 09:00 JST: precisionBlocked は「1体存在し、上限も1体」の条件を検証する。既定上限2体のままでは2体目生成が仕様どおり発生するため、テスト条件を明示する。
+      const oldPrecisionFreq=C.freq; C.mode='precision'; C.freq='1';
+      G.targets=[__make3DTestTarget(W/2,H/2,.04,{id:502,kind:'prec',born:0,life:999})];
+      G.spawnQueued=1; G.spawnT=0; __aim.test.update(.01); out.precisionBlocked=G.targets.length===1 && G.spawnQueued===1;
+      G.targets=[]; G.lastSpawn=null; G.spawnQueued=1; G.spawnT=0;
+      const oldPrecisionOcclusion=Aim3D.isOccluded;
+      try { Aim3D.isOccluded=()=>false; __aim.test.update(.01); }
+      finally { Aim3D.isOccluded=oldPrecisionOcclusion; }
+      out.precisionSpawn=G.targets.length===1 && G.spawnQueued===0 && G.spawnT===.25;
+      C.freq=oldPrecisionFreq;
       // End timer path is exercised with a minimal state.
       G.targets=[]; G.phase='running'; G.paused=false; G.t=99.99; G.limit=100; C.mode='flick'; G.spawnT=10;
       __aim.test.update(.02); out.timerEnd=G.phase==='result';
@@ -768,7 +786,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const position = pickPos(.03); Math.random = oldRandom;
       out.pickPosition = !!position && Number.isFinite(position.x) && Number.isFinite(position.y);
       const moving = {st:'on',a:1,world3d:{position:[0,1.4,-20],distance:27,radius:.3},worldMove:{origin:[0,1.4,-20],axis:[1,0,0],offset:0,direction:1,range:4,speed:1}};
-      C.mode = 'tracking'; C.move = 'h'; moveTarget(moving,.1);
+      C.mode = 'tracking'; C.move = 'h';
+      const oldProject=Aim3D.projectPoint, oldSupport=Aim3D.supported;
+      try {
+        // 2026-12-14 09:00 JST: moveTarget() は3D投影APIが有効なときだけ移動する。fixtureにも必要なWebGL投影契約を与えてワールド移動自体を検証。
+        Aim3D.supported=true; Aim3D.projectPoint=()=>({x:W/2,y:H/2,depth:20,visible:true});
+        moveTarget(moving,.1);
+      } finally { Aim3D.projectPoint=oldProject; Aim3D.supported=oldSupport; }
       out.worldTargetMove = moving.world3d.position[0] > 0 && moving.nx === undefined && moving.ny === undefined;
       out.conditionKeyDefault = condKey({mode:'flick',diff:'normal',size:'M',move:'none',freq:'2',time:60}).endsWith('standard');
 
@@ -1021,8 +1045,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       out.textureLoads = window.__textureUploadCount >= 1 && window.__coverageImageConstructed >= 7;
       out.sceneBuilt = info.vertices > 0 && info.trees > 0;
 
-      // Find an actual generated tree collision, then aim through it to cover
-      // both the player blocker and line-of-sight occlusion paths deterministically.
+      // Find a real blocker and construct a ray through its 3D volume.
+      // Player collision uses a ground-plane radius; visibility uses a 3D sphere,
+      // so reusing the first collision point with an arbitrary fixed height is invalid.
       let blocked = null;
       for (let x=-90; x<=90 && !blocked; x+=1) {
         for (let z=-90; z<=90; z+=1) {
@@ -1033,9 +1058,18 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       let occluded = false;
       if (blocked) {
         const eye = [G.player.x, G.player.height + G.player.jumpY, 7 + G.player.z];
-        const center = [blocked.x, 5, blocked.z];
-        const endpoint = eye.map((v,i) => v + (center[i]-v)*2);
-        occluded = Aim3D.isOccluded(endpoint,camera);
+        // 2026-12-14 09:00 JST: 固定した中心高5では樹木の遮蔽物中心高と一致せず、
+        // 地上衝突点を3D球体の外側へ通す場合があるため、実際に遮蔽する高さを探索する。
+        for (let dx=-2; dx<=2 && !occluded; dx+=0.5) {
+          for (let dz=-2; dz<=2 && !occluded; dz+=0.5) {
+            const x=blocked.x+dx, z=blocked.z+dz;
+            if (!Aim3D.isPlayerBlocked(x,z)) continue;
+            for (let y=1.5; y<=22; y+=0.5) {
+              const endpoint=[eye[0]+(x-eye[0])*2, 2*y-eye[1], eye[2]+(z-eye[2])*2];
+              if (Aim3D.isOccluded(endpoint,camera)) { occluded=true; break; }
+            }
+          }
+        }
       }
       out.lineOfSightBlocker = occluded;
 

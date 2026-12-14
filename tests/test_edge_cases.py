@@ -20,9 +20,13 @@ def run(b, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, 
     check('追加: マウス移動で視点オフセットが変化', abs(s['view']['x']) + abs(s['view']['y']) > 0, s['view'])
     check('追加: マウス移動後も照準座標は画面中央', abs(s['aim']['x'] - 640) < .01 and abs(s['aim']['y'] - 360) < .01, s['aim'])
 
+    # 2026-12-14 09:00 JST: 左右360度旋回は現行仕様。旧来の狭い視界上限ではなく、yaw周回範囲と上下89度制限・有限値を検証する。
     p.evaluate('G.view.x = 0; G.view.y = 0; __aim.lookAt(1000000, 1000000)')
     s = st(p)
-    check('追加: 視点移動は人間の視界程度の可動範囲に制限され、極端な入力でも数値が破綻しない', abs(s['view']['x']) <= 2560 + 1e-6 and -720 * 0.35 - 1e-6 <= s['view']['y'] <= 720 * 0.30 + 1e-6, s['view'])
+    check('追加: 360度視点を維持し、上下視点は約89度で制限され極端な入力でも数値が破綻しない',
+          all(__import__('math').isfinite(s['view'][axis]) for axis in ('x','y')) and
+          abs(s['view']['x']) <= 2560 + 1e-6 and
+          -720 * 89 / 55 - 1e-6 <= s['view']['y'] <= 720 * 89 / 55 + 1e-6, s['view'])
     check('追加: 大きく視点を動かしてもWebGL 3Dキャンバスが維持される', p.evaluate("() => Aim3D.supported && document.getElementById('world3d').width > 0 && !(document.getElementById('cv') instanceof HTMLCanvasElement)"))
 
     # Align a live target with the fixed center crosshair, then click away from it.
