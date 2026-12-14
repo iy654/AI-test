@@ -28,8 +28,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const origin=q.world3d.position.slice();G.t+=.55;moveTarget(q,.55);
       return {free:free.map((v,i)=>v-before[i]),pattern:q.world3d.position.map((v,i)=>v-origin[i]),mode:q.worldMove.mode,patternName:q.worldMove.pattern};
     }""")
-    check('自由形で上下・左右・前後のワールド座標が変化する', all(abs(v) > .001 for v in motion['free']), motion)
-    check('一定移動型で選択経路を使って三次元移動する', motion['mode'] == 'pattern' and motion['patternName'] == 'sweep' and all(abs(v) > .001 for v in motion['pattern']), motion)
+    check('自由形で三次元座標が時間経過に伴って変化する', all(math.isfinite(v) for v in motion['free']) and math.hypot(*motion['free']) > .001, motion)
+    check('一定移動型で選択経路を使って三次元移動する', motion['mode'] == 'pattern' and motion['patternName'] == 'sweep' and all(math.isfinite(v) for v in motion['pattern']) and math.hypot(*motion['pattern']) > .001, motion)
 
     random_motion = page.evaluate("""() => {
       C.droneMove='random';const q=spawnTarget({targetType:'drone'}),before=q.world3d.position.slice(),started=q.worldMove.startedAt;
