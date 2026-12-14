@@ -1073,7 +1073,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('内部: シェーダー互換フォールバックで予期しない実行時エラーなし', not errs, errs)
     close_ctx(ctx)
 
-    # Total shader failure must degrade to the supported 2D fallback without
+    # Total shader failure must disable 3D safely without reviving any 2D renderer.
     # leaving a partially initialized WebGL renderer.
     failure_script = """(() => {
       const proto = WebGLRenderingContext.prototype;
@@ -1154,9 +1154,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.phase='running';G.paused=false;S.shake=true;S.flash=true;G.shake=.8;G.flash=.8;G.rec=.5;
       G.targets=[];
       for(const kind of ['sil','steel','prec'])G.targets.push(__make3DTestTarget(W/2,H*.45,.06,{id:G.targets.length+1,kind,marks:[{dx:0,dy:0}]}));
-      out.canvasTargetKinds=G.targets.every(t=>!!t.world3d);
+      out.worldTargetKinds=G.targets.every(t=>!!t.world3d);
       C.weapon='sniper';G.ads=.9;updateCrosshair();out.crosshairAdsHit=$('scope').classList.contains('active');G.ads=0;updateCrosshair();
-      render();out.fullCanvasRender=!!Aim3D.supported;
+      render();out.fullWebGLRender=!!Aim3D.supported;
       updateHUD();
       out.hudBase=$('hReady').textContent.length>0&&$('hAmmo').textContent.length>0;
       S.reload=true;G.ammo=3;G.reloadT=.5;G.cool=.2;G.ads=.8;
@@ -1175,7 +1175,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     }""")
     check('内部一括: プレイヤー移動・走行・しゃがみ・ジャンプ・着地・障害物', all(r.get(k, False) for k in ['walkForward','diagonalNormalized','sprint','crouch','jump','landing','collisionStopsForward']), r)
     check('内部一括: 視点操作の無効値・上下限・画面レイ・3D標的追従', all(r.get(k, False) for k in ['lookInvalidSafe','lookHardClamped','lookAtInvalidSafe','lookAtRay','lookAtExtreme','lookAtWorldTarget']), r)
-    check('内部一括: WebGL 3D描画の環境・標的3種・武器5種・ADS・被弾演出', all(r.get(k, False) for k in ['canvasTargetKinds','crosshairAdsHit','fullCanvasRender']), r)
+    check('内部一括: WebGL 3D描画の環境・標的3種・武器5種・ADS・被弾演出', all(r.get(k, False) for k in ['worldTargetKinds','crosshairAdsHit','fullWebGLRender']), r)
     check('内部一括: HUDの通常・リロード・距離・ADS・追従・反応・範囲fallback', all(r.get(k, False) for k in ['hudBase','hudReloadRangeAds','hudTracking','hudReaction','hudAreaFallback']), r)
     check('内部一括: プレイヤー/描画/HUDの分岐マトリクスで実行時エラーなし', not errs, errs)
     close_ctx(ctx)
