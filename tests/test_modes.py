@@ -32,7 +32,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         finite:a.world3d.position.every(Number.isFinite)&&b.world3d.position.every(Number.isFinite)};
     }""")
     check('同一座標に重なった標的が互いに押し出し・反転せず独立して移動する',
-      overlap.before<1e-8 && overlap.after<1e-8 && overlap.offsetA>0 && overlap.offsetB>0 && overlap.finite, overlap)
+      overlap['before']<1e-8 and overlap['after']<1e-8 and overlap['offsetA']>0 and overlap['offsetB']>0 and overlap['finite'], overlap)
     check('横移動の標的は上限速度(0.32*W px/s)を超えず瞬間移動しない', maxjump < 0.32 * 1280 * 1.15, round(maxjump, 1))
     check('3D移動標的がワールド移動範囲内で折り返す', okfield)
     expired_done = wait_phase(p, 'result', 8)
