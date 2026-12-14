@@ -404,28 +404,51 @@ function pickPos(rn) {
   if (act.length) return null;
   const x=rand(f.x0,f.x1), y=rand(f.y0,f.y1); G.lastSpawn={x,y}; return {x,y};
 }
+// 標的は視点ではなく、開始地点を基準にした前方の固定レーンから生成する。
+function pickWorldSpawn(cam, weapon, rn) {
+  const bounds=areaBounds(), laneHalf=bounds.x1-bounds.x0>0?(bounds.x1-bounds.x0)/2+6:14;
+  const distance=rand(Math.max(weapon.range[0],(bounds.z1-bounds.z0)/2+2),weapon.range[1]);
+  const x=G.player.originX+rand(-laneHalf,laneHalf);
+  const z=7+G.player.originZ-distance;
+  const point=[x,1.38+rand(-.12,.12),z];
+  return {point,distance:Math.hypot(x-cam.player.x,z-(7+cam.player.z))};
+}
+function horizontalTargetRange(point) {
+  const width=(MOVE_AREA[C.area]||MOVE_AREA.standard).width;
+  return 2*Math.max(0,(width+12)/2-Math.abs(point[0]-G.player.originX));
+}
+function verticalTargetBounds() {
+  const crouchCenter=1.1, jumpApex=5.5*5.5/(2*15);
+  return {min:crouchCenter,max:1.7+jumpApex};
+}
+function verticalTargetMove(point, direction, speed, extra={}) {
+  const bounds=verticalTargetBounds(), origin=point.slice(), center=(bounds.min+bounds.max)/2;
+  origin[1]=center;
+  return {origin,axis:[0,1,0],offset:point[1]-center,direction,range:bounds.max-bounds.min,speed,...extra};
+}
 function spawnTarget(opts) {
-  const p = params(); let pos = opts && opts.pos || pickPos(p.rn);
-  if (!pos) return null;
-  if(!Aim3D?.supported||!Aim3D.pointFromScreen)return null;
+  const p = params();
+  if(!Aim3D?.supported)return null;
   const t={id:++TID,rn:p.rn,kind:(opts&&opts.kind)||({reaction:'steel',precision:'prec'}[C.mode]||'sil'),st:'in',a:0,born:G.t,life:Infinity,marks:[],ang:rand(0,Math.PI*2),phase:rand(0,6),spd:p.speed};
   const w=weaponInfo(), cam=cameraOpts(); let distance,point;
   {
-    let clearLane=false;
-    for(let attempt=0;attempt<80;attempt++){
-      distance=rand(w.range[0],w.range[1]);point=Aim3D.pointFromScreen(pos.x,H*.52,distance,cam);point[1]=1.38+rand(-.12,.12);keepTargetOutsideMoveArea(point,cam);point[2]=Math.min(point[2],7+areaBounds().z0-1.2);distance=Math.hypot(point[0]-cam.player.x,point[2]-(7+cam.player.z));
-      if(!Aim3D.isOccluded||!Aim3D.isOccluded(point,cam)){clearLane=true;break;}
-      const candidate=pickPos(p.rn);if(candidate)pos=candidate;
-    }
-    if(!clearLane)return null;
+    ({point,distance}=pickWorldSpawn(cam,w,p.rn));
+    if(C.move==='v')point[1]=rand(verticalTargetBounds().min,verticalTargetBounds().max);
     t.world3d={position:point,distance,radius:.38*w.targetSize*clamp(p.rn/.075,.65,1.4)};
     if(C.mode==='tracking'){
-      const a=cam.yaw*Math.PI/180,ca=Math.cos(t.ang),sa=Math.sin(t.ang);
-      const axis=C.move==='h'?[Math.cos(a),0,Math.sin(a)]:C.move==='v'?[0,1,0]:[Math.cos(a)*ca,sa,Math.sin(a)*ca];
-      t.worldMove={origin:point.slice(),axis,offset:0,direction:1,range:Math.min(1.5,distance*.12),speed:Math.max(.25,p.speed*1.75)};
+      // 旧仕様: 視点yawに追従して移動軸を回転させていた。
+      // const a=cam.yaw*Math.PI/180,ca=Math.cos(t.ang),sa=Math.sin(t.ang);
+      // const axis=C.move==='h'?[Math.cos(a),0,Math.sin(a)]:C.move==='v'?[0,1,0]:[Math.cos(a)*ca,sa,Math.sin(a)*ca];
+      const axis=C.move==='v'?[0,1,0]:[1,0,0];
+      t.worldMove=C.move==='v'?verticalTargetMove(point,1,Math.max(.25,p.speed*1.75)):{origin:point.slice(),axis,offset:0,direction:1,range:C.move==='h'?horizontalTargetRange(point):Math.min(1.5,distance*.12),speed:Math.max(.25,p.speed*1.75)};
     } else if(C.move==='h'||C.move==='v'){
-      const a=cam.yaw*Math.PI/180,speedTier=Math.floor(Math.random()*3),widthTier=Math.floor(Math.random()*3);
-      t.worldMove={origin:point.slice(),axis:C.move==='h'?[Math.cos(a),0,Math.sin(a)]:[0,1,0],offset:0,direction:Math.random()<.5?-1:1,range:distance*.1*[4,5,6][widthTier],widthTier,speed:[1.4,1.6,1.8][speedTier],speedTier};
+      const speedTier=Math.floor(Math.random()*3),widthTier=Math.floor(Math.random()*3);
+      // 旧仕様: 横移動をカメラyawに結び付け、射程距離から幅を決めていた。
+      // const a=cam.yaw*Math.PI/180;
+      // const oldAxis=C.move==='h'?[Math.cos(a),0,Math.sin(a)]:[0,1,0];
+      // const oldRange=distance*.1*[4,5,6][widthTier];
+      const direction=Math.random()<.5?-1:1,speed=[1.4,1.6,1.8][speedTier];
+      t.worldMove=C.move==='v'?verticalTargetMove(point,direction,speed,{widthTier,speedTier}):{origin:point.slice(),axis:[1,0,0],offset:0,direction,range:horizontalTargetRange(point),widthTier,speed,speedTier};
     }
   }
   if(!t.world3d)return null;
