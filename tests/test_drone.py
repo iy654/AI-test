@@ -1,0 +1,56 @@
+def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot):
+    ctx, page, errs, reqs = new_page(
+        b,
+        cfg={
+            'mode': 'flick', 'time': 20, 'diff': 'normal', 'size': 'M',
+            'move': 'none', 'freq': '1', 'droneEnabled': True,
+            'droneMax': '2', 'droneMove': 'free', 'dronePattern': 'orbit'
+        },
+        settings={'lock': False, 'volume': 0}
+    )
+    page.evaluate("""() => {
+      stopLoop();G.phase='running';G.paused=false;G.t=1;G.limit=999;
+      C.mode='flick';C.freq='1';C.droneEnabled=true;C.droneMax='2';
+      C.droneMove='free';C.dronePattern='orbit';G.targets=[];
+      G.spawnQueued=1;G.stats=__aim.test.newStats();__aim.test.update(.016);
+    }""")
+    counts = page.evaluate("""() => ({ground:activeGroundTargets().length,drone:activeDroneTargets().length,
+      speed:activeDroneTargets()[0]?.worldMove.speed,rangeX:activeDroneTargets()[0]?.worldMove.rangeX,
+      baseRange:(MOVE_AREA[C.area]||MOVE_AREA.standard).width/2})""")
+    check('ドローンと地面標的の出現上限が独立', counts['ground'] == 1 and counts['drone'] == 2, counts)
+    check('ドローン速度は既存移動標的より速く移動範囲も広い', counts['speed'] > 1.8 and counts['rangeX'] > counts['baseRange'], counts)
+
+    motion = page.evaluate("""() => {
+      const t=activeDroneTargets()[0],before=t.world3d.position.slice();G.t+=.55;moveTarget(t,.55);
+      const free=t.world3d.position.slice();
+      C.droneMove='pattern';C.dronePattern='sweep';const q=spawnTarget({targetType:'drone'});
+      const origin=q.world3d.position.slice();G.t+=.55;moveTarget(q,.55);
+      return {free:free.map((v,i)=>v-before[i]),pattern:q.world3d.position.map((v,i)=>v-origin[i]),mode:q.worldMove.mode,patternName:q.worldMove.pattern};
+    }""")
+    check('自由形で上下・左右・前後のワールド座標が変化する', all(abs(v) > .001 for v in motion['free']), motion)
+    check('一定移動型で選択経路を使って三次元移動する', motion['mode'] == 'pattern' and motion['patternName'] == 'sweep' and all(abs(v) > .001 for v in motion['pattern']), motion)
+
+    random_motion = page.evaluate("""() => {
+      C.droneMove='random';const q=spawnTarget({targetType:'drone'}),before=q.world3d.position.slice();
+      G.t=q.worldMove.startedAt+.55;moveTarget(q,.55);
+      C.move='r';const original=Math.random;Math.random=()=>.99;
+      const ground=spawnTarget({});Math.random=original;
+      return {drone:q.world3d.position.map((v,i)=>v-before[i]),mode:q.worldMove.mode,
+        groundMove:ground.moveType,groundAxis:ground.worldMove.axis};
+    }""")
+    check('ドローンのランダム移動が三次元経路をたどる', random_motion['mode'] == 'random' and all(abs(v) > .001 for v in random_motion['drone']), random_motion)
+    check('通常標的のランダム移動で水平・垂直を組み合わせる', random_motion['groundMove'] == 'hv' and random_motion['groundAxis'][0] != 0 and random_motion['groundAxis'][1] != 0, random_motion)
+
+    score = page.evaluate("""() => {
+      G.targets=[];C.mode='flick';G.phase='running';G.paused=false;G.cool=0;G.stats=__aim.test.newStats();
+      const t=spawnTarget({targetType:'drone'});t.st='on';t.a=1;
+      const projected=Aim3D.projectPoint(t.world3d.position,cameraOpts());__aim.lookAt(projected.x,projected.y);
+      const w=__aim.test.weaponInfo(),spread=w.spread;w.spread=0;const result=fire();w.spread=spread;
+      return {result,hits:G.stats.hits,score:G.stats.score};
+    }""")
+    check('ドローン撃破で標的スコアより高いボーナスを一度加算', score['result'] and score['hits'] == 1 and score['score'] == 200, score)
+
+    page.evaluate("""() => {C.droneEnabled=false;G.targets=[];__aim.test.update(.016);}""")
+    check('ドローンを無効にすると新規出現しない', page.evaluate('activeDroneTargets().length === 0'))
+    check('ドローン機能テストで実行時エラーなし', not errs and not [u for u in reqs if not u.startswith(('file:', 'data:', 'blob:'))], errs)
+    close_ctx(ctx)

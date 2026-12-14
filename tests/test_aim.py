@@ -26,9 +26,9 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720), init_script=None)
     page.on('request', lambda r: reqs.append(r.url))
     s = {'lock': False, 'volume': 0}
     s.update(settings or {})
-    c = {'mode': 'flick', 'time': 8, 'diff': 'normal', 'size': 'M', 'move': 'none', 'freq': 'mid'}
+    c = {'mode': 'flick', 'time': 8, 'diff': 'normal', 'size': 'M', 'move': 'none', 'freq': 'mid', 'droneEnabled': False}
     c.update(cfg or {})
-    page.add_init_script("window.__aimTestMode = true; if (window.name !== '__aim_test_seeded') { localStorage.setItem('aimtrainer.settings.v1', %s); localStorage.setItem('aimtrainer.config.v1', %s); window.name = '__aim_test_seeded'; }" % (json.dumps(json.dumps(s)), json.dumps(json.dumps(c))))
+    page.add_init_script("window.__aimTestMode = true; if (window.name !== '__aim_test_seeded') { localStorage.setItem('aimtrainer.settings.v1', %s); localStorage.setItem('aimtrainer.config.v1', %s); localStorage.setItem('aimtrainer.drone-visible-v2','1'); window.name = '__aim_test_seeded'; }" % (json.dumps(json.dumps(s)), json.dumps(json.dumps(c))))
     if init_script: page.add_init_script(init_script)
     # Keep test-only helpers available after page.reload(); the helper resolves
     # game functions at call time, after the application scripts have loaded.
@@ -308,11 +308,13 @@ if __name__ == '__main__':
         import test_edge_cases
         import test_internal
         import test_view
+        import test_drone
         if which in ('all', 'core'): run(b)
         if which in ('all', 'modes'): test_modes.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
         if which in ('all', 'edge'): test_edge_cases.run(b, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
         if which in ('all', 'view'): test_view.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
         if which in ('all', 'internal'): test_internal.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
+        if which in ('all', 'drone'): test_drone.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
         # Test modules must close their own contexts; the cleanup below is only a safety net.
         leaked_contexts = list(COVERAGE_CONTEXTS.values())
         check('各テストモジュールがブラウザコンテキストを明示的に閉じる', not leaked_contexts, len(leaked_contexts))

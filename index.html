@@ -35,6 +35,8 @@ select,input[type=number]{font:inherit;background:var(--panel2);color:var(--ink)
 #hud .box{position:absolute;background:rgba(10,12,7,.62);border:1px solid var(--line);padding:6px 10px;font-size:13px;line-height:1.55;border-radius:3px}
 #hL{left:10px;top:10px}#hR{right:10px;top:10px;text-align:right}#hB{left:10px;bottom:10px;font-size:11px;color:var(--dim)}
 #hR .big{font-size:22px;font-weight:700}
+/* 2026-12-14: 上部HUDの追従HP表示は不要との要望で無効化。HPバーは各標的の真上に表示する。 */
+/* .trackStatus{display:none;align-items:center;gap:5px;color:#e8ecd0}.trackStatus.active{display:flex}.trackBar{display:inline-block;width:76px;height:7px;background:#34372c;border:1px solid #7c8068;border-radius:5px;overflow:hidden}.trackBar i{display:block;width:100%;height:100%;background:#91cf66;transition:width .08s linear} */
 #ready{right:10px;bottom:10px;font-size:12px}
 #cue{position:fixed;left:50%;top:30%;transform:translateX(-50%);font-size:34px;letter-spacing:.2em;color:#e8ecd0;text-shadow:0 2px 8px #000;z-index:11;pointer-events:none}
 #cue.sm{font-size:20px}
@@ -52,7 +54,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 <div id="cv" tabindex="0" aria-label="射撃場の操作領域"></div><div id="crosshair" class="hidden" aria-hidden="true"><i class="left"></i><i class="right"></i><i class="top"></i><i class="bottom"></i><i class="dot"></i><i class="ring"></i><i class="square"></i></div><div id="scope" aria-hidden="true"></div><div id="feedback" aria-live="polite"></div>
 
 <div id="hud" class="hidden">
-  <div id="hL" class="box">スコア <b id="hScore">0</b><br>命中 <b id="hHit">0</b> / 射撃 <b id="hShots">0</b><br>命中率 <b id="hAcc">-</b></div>
+  <div id="hL" class="box">スコア <b id="hScore">0</b><br><span id="hShotStats">命中 <b id="hHit">0</b> / 射撃 <b id="hShots">0</b><br>命中率 <b id="hAcc">-</b></span><!-- 2026-12-14: 上部追従HP表示を無効化。旧UI: <span id="hTrack" class="trackStatus">追従HP / 撃破数</span> --></div>
   <div id="hR" class="box">残り時間<br><span class="big" id="hTime">60.0</span> 秒</div>
   <div id="hB" class="box"><span id="hCfg"></span></div>
   <div id="ready" class="box">射撃: <b id="hReady">READY</b> <span id="hAmmo" style="opacity:.85"></span><span id="hControls" style="opacity:.75"></span></div>
@@ -78,9 +80,17 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
    <label class="f">制限時間<select id="selTime"><option value="30">30 秒</option><option value="60">60 秒</option><option value="90">90 秒</option></select></label>
    <label class="f">難易度<select id="selDiff"><option value="easy">初級</option><option value="normal">標準</option><option value="hard">上級</option></select></label>
    <label class="f">標的サイズ<select id="selSize"><option value="L">大</option><option value="M">中</option><option value="S">小</option></select></label>
-   <label class="f">標的移動<select id="selMove"><option value="none">固定</option><option value="h">横移動</option><option value="v">縦移動</option></select></label>
+   <label class="f">標的移動<select id="selMove"><option value="none">固定</option><option value="h">横移動</option><option value="v">縦移動</option><option value="r">ランダム</option></select></label>
    <label class="f">標的の上限数<select id="selFreq"><option value="1">1体</option><option value="2">2体</option><option value="3">3体</option><option value="4">4体</option><option value="5">5体</option></select></label>
   </div>
+  <h2>ドローン型標的</h2>
+  <div class="chk"><input type="checkbox" id="sDroneEnabled"><label for="sDroneEnabled">ドローン標的を有効にする</label></div>
+  <div class="grid">
+   <label class="f">ドローン同時出現数<select id="sDroneMax"><option value="1">1体</option><option value="2">2体</option><option value="3">3体</option><option value="4">4体</option><option value="5">5体</option></select></label>
+   <label class="f">ドローン移動種類<select id="sDroneMove"><option value="free">自由形</option><option value="pattern">一定移動型</option><option value="random">ランダム</option></select></label>
+   <label class="f">一定移動パターン<select id="sDronePattern"><option value="orbit">立体周回</option><option value="sweep">左右・高度往復</option></select></label>
+  </div>
+  <div class="note">ドローン数は地面標的数と別に管理します。ドローン移動設定は次回出現から反映されます。</div>
   <div class="note" id="lockNote">マウスで左右を連続360度回転・上下は約89度まで、WASDで移動、Shiftで低速移動、Spaceでジャンプ、Ctrl/Cでしゃがみます。床のシアン線が移動範囲です。訓練開始時にポインターロックと全画面化を試みます。<b>Esc</b>キーで一時停止できます。</div>
   <div class="row">
    <button class="primary" id="btnStart">訓練開始</button>
@@ -96,6 +106,13 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 <div id="settings" class="screen hidden">
  <div class="card">
   <h1>設定</h1>
+  <!-- 2026-12-14: ドローン設定はメインメニューへ移動。旧設定位置のUIは操作対象から外した理由を記録して保持。 -->
+  <!--
+  <h2>ドローン型標的（旧配置）</h2>
+  <div class="chk"><input type="checkbox" id="sDroneEnabledLegacy"><label for="sDroneEnabledLegacy">ドローン標的を有効にする</label></div>
+  <label>ドローン数<select><option>1体</option><option>2体</option><option>3体</option></select></label>
+  <label>ドローン移動<select><option>自由形</option><option>一定移動型</option></select></label>
+  -->
   <h2>マウス・視野</h2>
   <div class="slider"><span>水平感度</span><input type="range" id="sSensX" min="0.2" max="3" step="0.05"><output id="oSensX"></output></div>
   <div class="slider"><span>垂直感度</span><input type="range" id="sSensY" min="0.2" max="3" step="0.05"><output id="oSensY"></output></div>
@@ -157,7 +174,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const KEY_S = 'aimtrainer.settings.v1', KEY_C = 'aimtrainer.config.v1', KEY_H = 'aimtrainer.history.v1';
 // lock is retained for test fixtures and old saves; live FPS play always uses relative pointer input.
 const DEF_SET = { sensX: 1, sensY: 1, fov: 90, recoil: true, recoilAmt: 1, shake: true, flash: true, reload: true, volume: 0.6, mute: false, crossColor: '#e8f06a', crossType: 'cross', crossSize: 10, crossThickness: 2, lock: true, quality: 'standard' };
-const DEF_CFG = { mode: 'flick', time: 60, diff: 'normal', size: 'M', move: 'none', freq: '2', weapon: 'assault', area: 'standard' };
+const DEF_CFG = { mode: 'flick', time: 60, diff: 'normal', size: 'M', move: 'none', freq: '2', weapon: 'assault', area: 'standard', droneEnabled: true, droneMax: '1', droneMove: 'free', dronePattern: 'orbit' };
 const MOVE_AREA = { standard: { width: 16, depth: 12 } };
 const WEAPONS = { handgun:{name:'ハンドガン',cooldown:.28,recoil:.72,automatic:false,mag:12,reload:1.25,spread:0.42,adsFov:.68,range:[5,20],targetSize:.82}, shotgun:{name:'ショットガン',cooldown:.82,recoil:1.9,automatic:false,mag:6,reload:2.1,spread:1.6,pellets:8,adsFov:.76,range:[5,15],targetSize:1.25}, sniper:{name:'スナイパーライフル',cooldown:1.05,recoil:2.2,automatic:false,mag:5,reload:2.25,spread:0.12,adsFov:.34,range:[20,30],targetSize:.7}, assault:{name:'アサルトライフル',cooldown:.105,recoil:1,automatic:true,mag:30,reload:1.8,spread:0.30,adsFov:.62,range:[10,30],targetSize:.9}, smg:{name:'SMG',cooldown:.065,recoil:1.35,automatic:true,mag:30,reload:1.55,spread:0.58,adsFov:.72,range:[5,20],targetSize:1.05} };
 function weaponInfo(){ return WEAPONS[C.weapon] || WEAPONS.assault; }
@@ -170,17 +187,19 @@ function loadHist() { try { const v = JSON.parse(localStorage.getItem(KEY_H)); r
 function saveHist(h) { try { localStorage.setItem(KEY_H, JSON.stringify(h.slice(-500))); } catch (e) { } }
 let S = loadObj(KEY_S, DEF_SET);
 let C = loadObj(KEY_C, DEF_CFG);
+// 2026-12-14: 以前の初期値(false)で保存済みの利用者にも、表示改善を一度だけ反映する。
+try { if(localStorage.getItem('aimtrainer.drone-visible-v2')!=='1'){C.droneEnabled=true;saveObj(KEY_C,C);localStorage.setItem('aimtrainer.drone-visible-v2','1');} } catch(e) { C.droneEnabled=true; }
 
 const MODE_NAME = { flick: 'フリック', tracking: 'トラッキング', reaction: '反応速度', precision: '精密射撃' };
 const MODE_DESC = {
   flick: '画面内のランダムな位置に出現する標的へ素早く照準を移して撃ちます。出現から命中までの時間と精度を測ります。',
-  tracking: '動き続ける標的に照準を合わせ続けます。照準が標的内にあった時間(追従率)も評価します。「固定」は縦横自由に移動します。',
-  reaction: '「待機」のあと合図とともに標的が出現します。合図前に撃つとフライングです。合図から最初の射撃までの時間を測ります。',
+  tracking: '標的を1秒間追い続けると撃破して次の標的が出現します。追従率と撃破数も記録します。',
+  reaction: '「待機」のあと合図とともに標的が1体出現します。ドローン有効時は地面標的かドローンのどちらか一方です。合図から最初の射撃までを測ります。',
   precision: '小型の標的を1つずつ撃ちます。時間より精度重視で、中心からの距離とグルーピング(散布)を表示します。'
 };
 const DIFF_NAME = { easy: '初級', normal: '標準', hard: '上級' };
 const SIZE_NAME = { L: '大', M: '中', S: '小' };
-const MOVE_NAME = { none: '固定', h: '横移動', v: '縦移動' };
+const MOVE_NAME = { none: '固定', h: '横移動', v: '縦移動', r: 'ランダム' };
 const FREQ_NAME = { 1: '1体', 2: '2体', 3: '3体', 4: '4体', 5: '5体' };
 // 難易度プリセット（標的サイズ・移動・出現頻度の初期値と、速度・表示時間・間隔・同時数）
 const PRESET = { easy: { size: 'L', move: 'none', freq: '1' }, normal: { size: 'M', move: 'none', freq: '2' }, hard: { size: 'S', move: 'h', freq: '3' } };
@@ -243,9 +262,10 @@ function resize(){
 /* ============ ゲームロジック（描画と分離。dt基準で更新） ============ */
 let TID = 0, raf = 0, lastTs = 0;
 const ANIM = 0.14;           // 標的の出現・退場アニメーション秒
+const TRACKING_HP = 100, TRACKING_DAMAGE_PER_SEC = 100, TRACKING_SCORE_PER_SEC = 50, TRACKING_RESPAWN_SEC = .35;
 // 射撃間隔は選択中の武器ごとに変化する
-function newStats() { return { shots: 0, hits: 0, misses: 0, score: 0, fouls: 0, expired: 0, rts: [], errPct: [], errPx: [], impacts: [], trackT: 0, trackTotal: 0 }; }
-Object.assign(G, { stats: newStats(), t: 0, cd: 3, cool: 0, rec: 0, recT: 0, shake: 0, flash: 0, spawnT: 0, rs: 'wait', rWait: 0, cueT: 0, rFirst: false, limit: 60, cueTimer: 0, lastSpawn: null });
+function newStats() { return { shots: 0, hits: 0, misses: 0, score: 0, fouls: 0, expired: 0, rts: [], errPct: [], errPx: [], impacts: [], trackT: 0, trackTotal: 0, trackingKills: 0 }; }
+Object.assign(G, { stats: newStats(), t: 0, cd: 3, cool: 0, rec: 0, recT: 0, shake: 0, flash: 0, spawnT: 0, trackSpawnT: 0, droneSpawnT: 0, rs: 'wait', rWait: 0, cueT: 0, rFirst: false, limit: 60, cueTimer: 0, lastSpawn: null });
 
 function normalizedFreq(value, fallback) {
   const aliases = { low: '1', mid: '2', high: '3' };
@@ -257,7 +277,8 @@ function params() {
   let rn = (SIZER[C.size] || SIZER.M);
   if (C.mode === 'precision') rn *= 0.62;
   const limit = Number(normalizedFreq(C.freq, d.max));
-  return { speed: d.speed, interval: d.interval, max: limit, rn };
+  // 2026-12-14: 精密射撃は1標的ずつ完了する設計へ変更。旧 max:limit は複数標的を同時に出し、精度測定を混在させていた。
+  return { speed: d.speed, interval: d.interval, max: C.mode === 'precision' ? 1 : limit, rn };
 }
 function rpx(t) { return t.rn * unitR() * 1.0; }                  // 標的の基準半径(px)
 function tScale(t) { return t.st === 'in' ? t.a : t.st === 'out' ? t.a : 1; }
@@ -367,6 +388,8 @@ function reachBox(m) {
   return { x0, x1, y0, y1 };
 }
 function activeTargets() { return G.targets.filter(t => t.st !== 'out'); }
+function activeGroundTargets() { return activeTargets().filter(t=>t.targetType!=='drone'); }
+function activeDroneTargets() { return activeTargets().filter(t=>t.targetType==='drone'); }
 
 function pickPos(rn) {
   const r = rn * unitR(), m = r * 1.25, f = reachBox(m);
@@ -417,6 +440,11 @@ function horizontalTargetRange(point) {
   const width=(MOVE_AREA[C.area]||MOVE_AREA.standard).width;
   return 2*Math.max(0,(width+12)/2-Math.abs(point[0]-G.player.originX));
 }
+function targetMoveRange(point,type) {
+  const horizontal=horizontalTargetRange(point);
+  if(type==='hv')return Math.min(horizontal,(verticalTargetBounds().max-verticalTargetBounds().min)*Math.SQRT2);
+  return type==='h'?horizontal:Math.min(1.5,Math.hypot(point[0]-G.player.originX,point[2]-(7+G.player.originZ))*.12);
+}
 function verticalTargetBounds() {
   const crouchCenter=1.1, jumpApex=5.5*5.5/(2*15);
   return {min:crouchCenter,max:1.7+jumpApex};
@@ -429,35 +457,73 @@ function verticalTargetMove(point, direction, speed, extra={}) {
 function spawnTarget(opts) {
   const p = params();
   if(!Aim3D?.supported)return null;
-  const t={id:++TID,rn:p.rn,kind:(opts&&opts.kind)||({reaction:'steel',precision:'prec'}[C.mode]||'sil'),st:'in',a:0,born:G.t,life:Infinity,marks:[],ang:rand(0,Math.PI*2),phase:rand(0,6),spd:p.speed};
+  const isDrone=opts?.targetType==='drone';
+  const selectedMove=!isDrone&&C.move==='r'?['h','v','hv'][Math.floor(Math.random()*3)]:C.move;
+  const droneSpeed=Math.max(2.1,p.speed*4);
+  const t={id:++TID,targetType:isDrone?'drone':'ground',moveType:isDrone?null:selectedMove,trackHp:C.mode==='tracking'?TRACKING_HP:null,trackHpMax:C.mode==='tracking'?TRACKING_HP:null,rn:p.rn,kind:isDrone?'drone':(opts&&opts.kind)||({reaction:'steel',precision:'prec'}[C.mode]||'sil'),st:'in',a:0,born:G.t,life:Infinity,marks:[],ang:rand(0,Math.PI*2),phase:rand(0,6),spd:isDrone?droneSpeed:p.speed};
   const w=weaponInfo(), cam=cameraOpts(); let distance,point;
   {
     ({point,distance}=pickWorldSpawn(cam,w,p.rn));
-    if(C.move==='v')point[1]=rand(verticalTargetBounds().min,verticalTargetBounds().max);
+    if(isDrone){
+      const b=areaBounds(),halfX=(b.x1-b.x0+12)/2,halfZ=(b.z1-b.z0+12)/2;
+      const visibleHalfX=Math.min(halfX,distance*.48);
+      point[0]=clamp(point[0],G.player.originX-visibleHalfX,G.player.originX+visibleHalfX);
+      distance=Math.hypot(point[0]-cam.player.x,point[2]-(7+cam.player.z));
+      point[1]=rand(3.8,5.0);
+      t.world3d={position:point,distance,radius:.43*w.targetSize*clamp(p.rn/.075,.65,1.4)};
+      const droneMode=['free','pattern','random'].includes(C.droneMove)?C.droneMove:'free';
+      const path=droneMode==='random'?Array.from({length:7},(_,i)=>i===0?point.slice():[
+        clamp(point[0]+rand(-halfX*.65,halfX*.65),b.x0-6,b.x1+6),rand(3.8,6.8),rand(point[2]-halfZ*.5,point[2]+halfZ*.5)
+      ]):null;
+      t.worldMove={mode:droneMode,pattern:C.dronePattern==='sweep'?'sweep':'orbit',origin:point.slice(),path,startedAt:G.t,phase:t.phase,phase2:rand(0,Math.PI*2),yaw:rand(0,Math.PI*2),speed:droneSpeed,rangeX:halfX,rangeZ:halfZ,rangeY:1.6};
+    } else {
+    if(selectedMove==='v'||selectedMove==='hv')point[1]=rand(verticalTargetBounds().min,verticalTargetBounds().max);
     t.world3d={position:point,distance,radius:.38*w.targetSize*clamp(p.rn/.075,.65,1.4)};
     if(C.mode==='tracking'){
       // 旧仕様: 視点yawに追従して移動軸を回転させていた。
       // const a=cam.yaw*Math.PI/180,ca=Math.cos(t.ang),sa=Math.sin(t.ang);
       // const axis=C.move==='h'?[Math.cos(a),0,Math.sin(a)]:C.move==='v'?[0,1,0]:[Math.cos(a)*ca,sa,Math.sin(a)*ca];
-      const axis=C.move==='v'?[0,1,0]:[1,0,0];
-      t.worldMove=C.move==='v'?verticalTargetMove(point,1,Math.max(.25,p.speed*1.75)):{origin:point.slice(),axis,offset:0,direction:1,range:C.move==='h'?horizontalTargetRange(point):Math.min(1.5,distance*.12),speed:Math.max(.25,p.speed*1.75)};
-    } else if(C.move==='h'||C.move==='v'){
+      // 2026-12-14: tracking used p.speed*1.75 (about 0.35 m/s on normal); raised to keep ground targets just behind drone pace.
+      // const trackingSpeed=Math.max(.25,p.speed*1.75);
+      const trackingSpeed=Math.max(3.4,droneSpeed*1.6),axis=selectedMove==='v'?[0,1,0]:selectedMove==='hv'?[Math.SQRT1_2,Math.SQRT1_2,0]:[1,0,0];
+      const trackingRange=selectedMove==='none'?Math.min(8,distance*.3):targetMoveRange(point,selectedMove);
+      t.worldMove=selectedMove==='v'?verticalTargetMove(point,1,trackingSpeed):{origin:point.slice(),axis,offset:0,direction:1,range:trackingRange,speed:trackingSpeed};
+    } else if(selectedMove==='h'||selectedMove==='v'||selectedMove==='hv'){
       const speedTier=Math.floor(Math.random()*3),widthTier=Math.floor(Math.random()*3);
       // 旧仕様: 横移動をカメラyawに結び付け、射程距離から幅を決めていた。
       // const a=cam.yaw*Math.PI/180;
       // const oldAxis=C.move==='h'?[Math.cos(a),0,Math.sin(a)]:[0,1,0];
       // const oldRange=distance*.1*[4,5,6][widthTier];
       const direction=Math.random()<.5?-1:1,speed=[1.4,1.6,1.8][speedTier];
-      t.worldMove=C.move==='v'?verticalTargetMove(point,direction,speed,{widthTier,speedTier}):{origin:point.slice(),axis:[1,0,0],offset:0,direction,range:horizontalTargetRange(point),widthTier,speed,speedTier};
+      t.worldMove=selectedMove==='v'?verticalTargetMove(point,direction,speed,{widthTier,speedTier}):{origin:point.slice(),axis:selectedMove==='hv'?[Math.SQRT1_2,Math.SQRT1_2,0]:[1,0,0],offset:0,direction,range:targetMoveRange(point,selectedMove),widthTier,speed,speedTier};
+    }
     }
   }
   if(!t.world3d)return null;
   G.targets.push(t);return t;
 }
-function killTarget(t) { if (t.st !== 'out') { t.st = 'out'; t.a = 1; if(C.mode==='flick'||C.mode==='precision')G.spawnQueued=(G.spawnQueued||0)+1; } }
+function killTarget(t) { if (t.st !== 'out') { t.st = 'out'; t.a = 1; if(t.targetType!=='drone'&&(C.mode==='flick'||C.mode==='precision'))G.spawnQueued=(G.spawnQueued||0)+1; if(C.mode==='precision')G.spawnT=Math.max(G.spawnT,.2); if(C.mode==='tracking'){if(t.targetType==='drone')G.droneSpawnT=TRACKING_RESPAWN_SEC;else G.trackSpawnT=TRACKING_RESPAWN_SEC;} } }
 
 function moveTarget(t, dt) {
   if(!t.world3d||!Aim3D?.supported)return;
+  if(t.targetType==='drone'){
+    const m=t.worldMove,now=G.t,phase=m.phase+now*m.speed*.24,phase2=m.phase2+now*m.speed*.16,p=t.world3d.position;
+    if(m.mode==='random'){
+      const segmentDuration=2.4,elapsed=Math.max(0,now-m.startedAt),segment=Math.floor(elapsed/segmentDuration)%m.path.length;
+      const fraction=(elapsed%segmentDuration)/segmentDuration,eased=fraction*fraction*(3-2*fraction),from=m.path[segment],to=m.path[(segment+1)%m.path.length];
+      for(let i=0;i<3;i++)p[i]=from[i]+(to[i]-from[i])*eased;
+    }else if(m.mode==='pattern'&&m.pattern==='sweep'){
+      p[0]=m.origin[0]+Math.sin(phase)*m.rangeX;
+      p[2]=m.origin[2]+Math.sin(phase*.5)*m.rangeZ*.45;
+      p[1]=m.origin[1]+Math.sin(phase*.5)*m.rangeY;
+    }else{
+      p[0]=m.origin[0]+Math.sin(phase)*m.rangeX*.72;
+      p[2]=m.origin[2]+Math.sin(phase2)*m.rangeZ*.52;
+      p[1]=m.origin[1]+Math.sin(phase*.63)+Math.sin(phase2*.7)*.45;
+    }
+    const b=areaBounds();p[0]=clamp(p[0],b.x0-6,b.x1+6);p[2]=clamp(p[2],m.origin[2]-m.rangeZ,m.origin[2]+m.rangeZ);p[1]=clamp(p[1],3.8,9.2);
+    t.world3d.distance=Math.hypot(p[0]-G.player.x,p[2]-(7+G.player.z));return;
+  }
   if(t.worldMove&&t.world3d&&Aim3D.projectPoint){
     const m=t.worldMove,limit=m.range/2,oldOffset=m.offset,oldDirection=m.direction;m.offset+=m.direction*m.speed*dt;
     if(m.offset>limit){m.offset=limit-(m.offset-limit);m.direction=-1;}else if(m.offset< -limit){m.offset=-limit+(-limit-m.offset);m.direction=1;}
@@ -501,7 +567,7 @@ function requestFullscreen() {
 function startSession() {
   audioInit();
   G.keys=Object.create(null); G.player.x=G.player.originX=0; G.player.z=G.player.originZ=0; G.player.height=1.7; G.player.jumpY=0; G.player.vy=0; G.player.grounded=true;
-  G.stats = newStats(); G.targets = []; G.t = 0; G.cd = 3; G.cool = 0; G.triggerHeld = false; G.ads = 0; G.adsWanted = false; G.reloadT = 0; G.ammo = weaponInfo().mag; G.rec = 0; G.shake = 0; G.flash = 0; G.spawnT = 0; G.spawnQueued=0; G.lastSpawn = null;
+  G.stats = newStats(); G.targets = []; G.t = 0; G.cd = 3; G.cool = 0; G.triggerHeld = false; G.ads = 0; G.adsWanted = false; G.reloadT = 0; G.ammo = weaponInfo().mag; G.rec = 0; G.shake = 0; G.flash = 0; G.spawnT = 0; G.trackSpawnT=0; G.droneSpawnT=0; G.spawnQueued=0; G.lastSpawn = null;
   G.limit = Number(C.time) || 60; G.paused = false; G.phase = 'countdown'; G.rs = 'wait'; G.rWait = 0; G.cueTimer = 0; G.lastCount = 4;
   G.aim.x = W / 2; G.aim.y = H / 2; G.view.x = 0; G.view.y = 0;
   ['menu', 'settings', 'pause', 'result'].forEach(id => $(id).classList.add('hidden'));
@@ -516,7 +582,7 @@ function beginRun() {
     G.spawnT = 0;
     const p = params();
     G.spawnQueued = p.max;
-    while (G.spawnQueued > 0 && activeTargets().length < p.max) {
+    while (G.spawnQueued > 0 && activeGroundTargets().length < p.max) {
       if (spawnTarget({})) G.spawnQueued--;
       else break; // failed spawn remains queued and is retried by update()
     }
@@ -544,6 +610,7 @@ function update(dt) {
   }
   if (G.phase !== 'running') return;
   G.t += dt;
+  if(G.droneSpawnT>0)G.droneSpawnT=Math.max(0,G.droneSpawnT-dt);
   if (G.cool > 0) { G.cool -= dt; if (G.cool <= 0) { G.cool = 0; if (G.triggerHeld && weaponInfo().automatic && G.fireMode === 'auto') fire(); } }
   animTargets(dt);
   const p = params();
@@ -552,22 +619,36 @@ function update(dt) {
     if (t.st !== 'out') moveTarget(t, dt);
   }
   if (C.mode === 'flick') {
-    while(G.spawnQueued>0&&activeTargets().length<p.max){if(spawnTarget({}))G.spawnQueued--;else break;}
+    while(G.spawnQueued>0&&activeGroundTargets().length<p.max){if(spawnTarget({}))G.spawnQueued--;else break;}
   } else if (C.mode === 'tracking') {
-    const t = G.targets[0], e = effAim();
-    G.stats.trackTotal += dt;
-    if (t && Math.hypot(e.x - tx(t), e.y - ty(t)) <= curR(t)) G.stats.trackT += dt;
+    // 2026-12-14: old tracking only accumulated aim time and never retired its target; replaced by HP, scoring, and a respawn cycle.
+    // const t=G.targets[0]; G.stats.trackTotal+=dt; if(Math.hypot(e.x-tx(t),e.y-ty(t))<=curR(t))G.stats.trackT+=dt;
+    const e=effAim(),trackingTargets=activeTargets().filter(t=>t.st==='on'&&t.trackHp!=null);
+    if(trackingTargets.length)G.stats.trackTotal+=dt;
+    const aimed=trackingTargets.map(t=>({t,x:tx(t),y:ty(t),radius:curR(t)})).filter(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)&&Number.isFinite(q.radius)&&q.radius>0&&Math.hypot(e.x-q.x,e.y-q.y)<=q.radius).sort((a,b)=>Math.hypot(e.x-a.x,e.y-a.y)/a.radius-Math.hypot(e.x-b.x,e.y-b.y)/b.radius)[0];
+    if(aimed){const t=aimed.t,scoredDt=Math.min(dt,(t.trackHp??TRACKING_HP)/TRACKING_DAMAGE_PER_SEC);G.stats.trackT+=scoredDt;t.trackHp=Math.max(0,(t.trackHp??TRACKING_HP)-dt*TRACKING_DAMAGE_PER_SEC);
+      if(t.trackHp<=0){G.stats.trackingKills++;killTarget(t);}
+    }
+    if(activeGroundTargets().length===0){
+      G.trackSpawnT=Math.max(0,G.trackSpawnT-dt);
+      if(G.trackSpawnT===0&&!spawnTarget({}))G.trackSpawnT=.25;
+    }
   } else if (C.mode === 'reaction') {
     if (G.rs === 'gap' || G.rs === 'wait') {
       if (activeTargets().length === 0) {
         G.rWait -= dt;
         if (G.rs === 'gap' && G.rWait <= 0) { G.rs = 'wait'; G.rWait = rand(1.0, 2.6); setCue('待機…', 0, true); }
-        else if (G.rs === 'wait' && G.rWait <= 0) { const t=spawnTarget({}); if(t){G.rs = 'live'; G.cueT = G.t; G.rFirst = false; SFX.start(); setCue('撃て！', 0.5);}else G.rWait=.25; }
+        // 2026-12-14: old reaction always spawned a ground board and the drone pool added a second target; choose one class for this round.
+        // const t=spawnTarget({});
+        else if (G.rs === 'wait' && G.rWait <= 0) { const drone=C.droneEnabled&&Math.random()<.5,t=spawnTarget(drone?{targetType:'drone'}:{}); if(t){G.rs = 'live'; G.cueT = G.t; G.rFirst = false; SFX.start(); setCue('撃て！', 0.5);}else G.rWait=.25; }
       }
     }
   } else if (C.mode === 'precision') {
-    if (activeTargets().length < p.max && G.spawnQueued > 0) { G.spawnT -= dt; if (G.spawnT <= 0) { if(spawnTarget({}))G.spawnQueued--; G.spawnT = 0.25; } }
+    if (activeGroundTargets().length < p.max && G.spawnQueued > 0) { G.spawnT -= dt; if (G.spawnT <= 0) { if(spawnTarget({}))G.spawnQueued--; G.spawnT = 0.25; } }
   }
+  const droneMax=clamp(Number(C.droneMax)||1,1,5);
+  // Reaction rounds choose exactly one target class at the cue; the normal drone pool stays disabled in that mode.
+  if(C.droneEnabled&&C.mode!=='reaction'&&G.droneSpawnT===0)while(activeDroneTargets().length<droneMax){if(!spawnTarget({targetType:'drone'}))break;}
   if (G.t >= G.limit) endSession();
 }
 function animTargets(dt) {
@@ -598,8 +679,8 @@ function fire() {
     for(const pellet of pellets){const d=Math.hypot(pellet.x-x,pellet.y-y);if(d<=curR(t)){pelletContacts.push({t,d,x:pellet.x,y:pellet.y});if(!hit||d<hit.d)hit={t,d,x:pellet.x,y:pellet.y};}}
   }
   if (C.mode === 'reaction' && G.rs === 'live' && !G.rFirst) { G.rFirst = true; st.rts.push(G.t - G.cueT); }
-  if (C.mode === 'precision') { // 最も近い標的からのずれを記録（グルーピング用）
-    let best = null; for (const t of activeTargets()) { const x=tx(t),y=ty(t);if(!Number.isFinite(x)||!Number.isFinite(y))continue;const d = Math.hypot(e.x - x, e.y - y); if (!best || d < best.d) best = { t, d }; }
+  if (C.mode === 'precision') { // 精密標的に対する着弾だけをグルーピングへ記録
+    let best = null; for (const t of activeGroundTargets()) { const x=tx(t),y=ty(t);if(!Number.isFinite(x)||!Number.isFinite(y))continue;const d = Math.hypot(e.x - x, e.y - y); if (!best || d < best.d) best = { t, d }; }
     if (best) {
       const radius=curR(best.t),dx=e.x-tx(best.t),dy=e.y-ty(best.t);
       if(Number.isFinite(radius)&&radius>0&&Number.isFinite(dx)&&Number.isFinite(dy))st.impacts.push({dx:dx/radius,dy:dy/radius});
@@ -607,12 +688,16 @@ function fire() {
   }
   if (hit) {
     const t = hit.t, r = curR(t), q = hit.d / r;
-    const pts = q <= 0.33 ? 150 : q <= 0.66 ? 100 : 50, zone = pts === 150 ? '中心' : pts === 100 ? '有効' : '外周';
-    st.hits++; st.score += pts; st.errPct.push(q * 100); st.errPx.push(hit.d);
+    const basePts = q <= 0.33 ? 150 : q <= 0.66 ? 100 : 50, pts=basePts+(t.targetType==='drone'?50:0), zone = basePts === 150 ? '中心' : basePts === 100 ? '有効' : '外周';
+    st.hits++;
+    // 2026-12-14: Tracking boards score from sustained aim time; old per-shot points double-counted score against tracking damage.
+    // const oldShotScore = q <= 0.33 ? 150 : q <= 0.66 ? 100 : 50; st.score += oldShotScore;
+    if(C.mode!=='tracking'||t.targetType==='drone')st.score+=pts;
+    st.errPct.push(q * 100); st.errPx.push(hit.d);
     const contacts=pelletContacts.filter(c=>c.t===t);for(const c of contacts.length?contacts:[hit])t.marks.push({dx:((c.x??e.x)-tx(t))/r,dy:((c.y??e.y)-ty(t))/r});
     if (C.mode === 'flick' || C.mode === 'precision') st.rts.push(G.t - t.born);
-    addPop(e.x,e.y-14,zone+' +'+pts);SFX.hit();
-    if (C.mode !== 'tracking') { killTarget(t); if (C.mode === 'reaction') { G.rs = 'gap'; G.rWait = 0.6; } }
+    addPop(e.x,e.y-14,C.mode==='tracking'&&t.targetType!=='drone'?'命中（追従時間で加点）':zone+' +'+pts);SFX.hit();
+    if (C.mode !== 'tracking'||t.targetType==='drone') { killTarget(t); if (C.mode === 'reaction') { G.rs = 'gap'; G.rWait = 0.6; } }
   } else {
     st.misses++; addPop(e.x, e.y - 14, 'ミス'); SFX.impact();
   }
@@ -625,12 +710,12 @@ function summarize() {
   let group = null;
   const validImpacts = s.impacts.filter(i => i && Number.isFinite(i.dx) && Number.isFinite(i.dy));
   if (validImpacts.length >= 2) { const cx = avg(validImpacts.map(i => i.dx)), cy = avg(validImpacts.map(i => i.dy)); group = avg(validImpacts.map(i => Math.hypot(i.dx - cx, i.dy - cy))) * 100; }
-  const score = s.score + (C.mode === 'tracking' ? Math.round(s.trackT * 50) : 0);
+  const score = s.score + (C.mode === 'tracking' ? Math.round(s.trackT * TRACKING_SCORE_PER_SEC) : 0);
   return {
     ts: new Date().toISOString(), key: condKey(C), mode: C.mode, diff: C.diff, time: Number(C.time), size: C.size, move: C.move, freq: C.freq, area: C.area || 'standard',
     shots: s.shots, hits: s.hits, misses: s.misses, acc: s.shots ? s.hits / s.shots * 100 : 0,
     avgRt: avg(s.rts), bestRt: s.rts.length ? Math.min(...s.rts) : null, avgErrPct: avg(s.errPct), avgErrPx: avg(s.errPx),
-    score, fouls: s.fouls, expired: s.expired, trackPct: s.trackTotal ? s.trackT / s.trackTotal * 100 : null, group
+    score, fouls: s.fouls, expired: s.expired, trackT:s.trackT, trackPct: s.trackTotal ? s.trackT / s.trackTotal * 100 : null, trackingKills:s.trackingKills||0, group
   };
 }
 function endSession() {
@@ -683,16 +768,19 @@ function render(){
   Aim3D.render({...cam,quality:S.quality||'standard',boundary:areaBounds(),weapon:C.weapon||'assault',
     kick:S.recoil?G.rec*S.recoilAmt:0,flash:S.flash?G.flash:0,shake:S.shake?G.shake:0,
     ads:G.ads,reload:G.reloadT>0?1-G.reloadT/G.reloadDuration:0,
-    targets:G.targets.filter(t=>t.world3d).map(t=>({position:t.world3d.position,radius:t.world3d.radius,kind:t.kind,alpha:tScale(t),marks:t.marks}))});
+    targets:G.targets.filter(t=>t.world3d).map(t=>({position:t.world3d.position,radius:t.world3d.radius,kind:t.kind,targetType:t.targetType,yaw:t.worldMove?.yaw,trackHp:t.trackHp,trackHpMax:t.trackHpMax,alpha:tScale(t),marks:t.marks}))});
   updateCrosshair();return true;
 }
 
 /* ============ HUD ============ */
 function pct(v) { return v == null ? '-' : v.toFixed(1) + '%'; }
 function updateHUD() {
-  const s = G.stats, sc = s.score + (C.mode === 'tracking' ? Math.round(s.trackT * 50) : 0);
+  const s = G.stats, sc = s.score + (C.mode === 'tracking' ? Math.round(s.trackT * TRACKING_SCORE_PER_SEC) : 0);
   $('hScore').textContent = sc; $('hHit').textContent = s.hits; $('hShots').textContent = s.shots;
   $('hAcc').textContent = s.shots ? (s.hits / s.shots * 100).toFixed(1) + '%' : '-';
+  $('hShotStats').style.display=C.mode==='tracking'?'none':'';
+  // 2026-12-14: 左上に追従HPを重ねていたHUD更新は無効化。標的上部の3Dバーを使用。
+  // const trackTarget=activeTargets().find(t=>t.trackHp!=null); $('hTrackHp').textContent=trackTarget?Math.ceil(trackTarget.trackHp)+'%':'次の標的';
   const left = G.phase === 'countdown' ? G.limit : Math.max(0, G.limit - G.t); $('hTime').textContent = left.toFixed(1);
   $('hReady').textContent = G.reloadT>0 ? 'リロード '+G.reloadT.toFixed(1)+'s' : G.cool > 0 ? '射撃間隔' : (weaponInfo().automatic ? (G.fireMode === 'auto' ? 'AUTO' : 'SEMI') : 'SEMI');
   const rangeTarget=G.targets.find(t=>t.world3d&&Number.isFinite(tx(t)));$('hAmmo').textContent=(S.reload?'／ '+G.ammo+' / '+weaponInfo().mag:'／ 弾数無制限')+(rangeTarget?' ／ '+rangeTarget.world3d.distance.toFixed(0)+'m':'')+(G.ads>0.5?' ／ ADS':'');
@@ -769,6 +857,7 @@ function setCfg(k, v) {
   saveObj(KEY_C, C); refreshMenu();
 }
 document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', () => setCfg('mode', b.dataset.mode)));
+[['sDroneEnabled','droneEnabled','checked'],['sDroneMax','droneMax','value'],['sDroneMove','droneMove','value'],['sDronePattern','dronePattern','value']].forEach(([id,key,prop])=>{const el=$(id);el[prop]=C[key]??DEF_CFG[key];el.addEventListener('change',e=>{setCfg(key,prop==='checked'?e.target.checked:e.target.value);if(key==='droneEnabled'&&!C.droneEnabled)for(const t of activeDroneTargets())killTarget(t);if(key==='droneMax')for(const t of activeDroneTargets().slice(Number(C.droneMax)))killTarget(t);render();});});
 ['Time:time', 'Size:size', 'Move:move', 'Freq:freq', 'Weapon:weapon'].forEach(s => { const [id, k] = s.split(':'); $('sel' + id).addEventListener('change', e => { setCfg(k, e.target.value); render(); updateHUD(); }); });
 $('selDiff').addEventListener('change', e => { const p = PRESET[e.target.value]; C.diff = e.target.value; Object.assign(C, p); saveObj(KEY_C, C); refreshMenu(); });
 $('btnStart').addEventListener('click', startSession);
@@ -784,7 +873,7 @@ $('btnReset').addEventListener('click', () => $('confirm').classList.remove('hid
 $('btnConfirmNo').addEventListener('click', () => $('confirm').classList.add('hidden'));
 $('btnConfirmYes').addEventListener('click', () => { try { localStorage.removeItem(KEY_H); } catch (e) { } $('confirm').classList.add('hidden'); refreshMenu(); });
 $('btnCsv').addEventListener('click', () => {
-  const h = loadHist(), cols = ['ts', 'mode', 'diff', 'time', 'size', 'move', 'freq', 'area', 'shots', 'hits', 'misses', 'acc', 'avgRt', 'bestRt', 'avgErrPct', 'avgErrPx', 'score', 'fouls', 'expired', 'trackPct', 'group'];
+  const h = loadHist(), cols = ['ts', 'mode', 'diff', 'time', 'size', 'move', 'freq', 'area', 'shots', 'hits', 'misses', 'acc', 'avgRt', 'bestRt', 'avgErrPct', 'avgErrPx', 'score', 'fouls', 'expired', 'trackPct', 'trackingKills', 'group'];
   const csv = '﻿' + cols.join(',') + '\n' + h.map(r => cols.map(c => r[c] == null ? '' : r[c]).join(',')).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'aim-records.csv'; document.body.appendChild(a); a.click(); a.remove(); // ローカル保存のみ（外部送信なし）
 });
@@ -805,29 +894,34 @@ function delta(cur, prev, unit, lowerBetter, digits) {
 }
 function showResult(r, prev) {
   $('rCfg').textContent = '条件: ' + MODE_NAME[r.mode] + '／' + DIFF_NAME[r.diff] + '／標的' + SIZE_NAME[r.size] + '／' + MOVE_NAME[r.move] + '／範囲 ' + ({narrow:'狭',standard:'標準',wide:'広'}[r.area]||'標準') + '／上限' + (FREQ_NAME[r.freq] || FREQ_NAME[{low:1,mid:2,high:3}[r.freq]]) + '／' + r.time + '秒';
-  const rows = [
-    ['合計スコア', r.score, prev && prev.score, '', false, 0, String(r.score)],
-    ['命中数', r.hits, prev && prev.hits, '', false, 0, String(r.hits)],
-    ['射撃数', r.shots, null, '', false, 0, String(r.shots)],
-    ['ミス数', r.misses, prev && prev.misses, '', true, 0, String(r.misses)],
-    ['命中率', r.acc, prev && prev.acc, '%', false, 1, r.acc.toFixed(1) + '%'],
-    ['平均反応時間', r.avgRt, prev && prev.avgRt, 'ms', true, 0, fmtMs(r.avgRt)],
-    ['最速反応時間', r.bestRt, prev && prev.bestRt, 'ms', true, 0, fmtMs(r.bestRt)],
-    ['平均命中誤差(標的半径比)', r.avgErrPct, prev && prev.avgErrPct, '%', true, 1, r.avgErrPct == null ? '-' : r.avgErrPct.toFixed(1) + '%（' + r.avgErrPx.toFixed(1) + ' px）'],
+  const rows = [['合計スコア', r.score, prev && prev.score, '', false, 0, String(r.score)]];
+  if(r.mode==='tracking'){
+    rows.push(['照準追従時間',r.trackT||0,prev&&prev.trackT,'秒',false,1,(r.trackT||0).toFixed(1)+'秒']);
+    rows.push(['追従率', r.trackPct, prev && prev.trackPct, '%', false, 1, pct(r.trackPct)]);
+    rows.push(['撃破標的数',r.trackingKills||0,prev&&prev.trackingKills,'',false,0,String(r.trackingKills||0)]);
+  }else{
+    rows.push(['命中数', r.hits, prev && prev.hits, '', false, 0, String(r.hits)]);
+    rows.push(['射撃数', r.shots, null, '', false, 0, String(r.shots)]);
+    rows.push(['ミス数', r.misses, prev && prev.misses, '', true, 0, String(r.misses)]);
+    rows.push(['命中率', r.acc, prev && prev.acc, '%', false, 1, r.acc.toFixed(1) + '%']);
+    rows.push(['平均反応時間', r.avgRt, prev && prev.avgRt, 'ms', true, 0, fmtMs(r.avgRt)]);
+    rows.push(['最速反応時間', r.bestRt, prev && prev.bestRt, 'ms', true, 0, fmtMs(r.bestRt)]);
+    rows.push(['平均命中誤差(標的半径比)', r.avgErrPct, prev && prev.avgErrPct, '%', true, 1, r.avgErrPct == null ? '-' : r.avgErrPct.toFixed(1) + '%（' + r.avgErrPx.toFixed(1) + ' px）']);
     // 旧仕様の時間切れ標的統計行は、標的が自動消滅しなくなったため廃止。
-  ];
+  }
   if (r.mode === 'reaction' || Number(r.fouls) > 0) rows.push(['フライング', r.fouls, prev && prev.fouls, '', true, 0, String(r.fouls)]);
-  if (r.mode === 'tracking') rows.push(['追従率', r.trackPct, prev && prev.trackPct, '%', false, 1, pct(r.trackPct)]);
   if (r.mode === 'precision') rows.push(['グルーピング(平均散布)', r.group, prev && prev.group, '%', true, 1, r.group == null ? '-' : r.group.toFixed(1) + '%']);
   $('rTable').innerHTML = '<tr><th>項目</th><th class="n">今回</th><th class="n">前回比（同条件）</th></tr>' + rows.map(x => '<tr><td>' + x[0] + '</td><td class="n"><b>' + x[6] + '</b></td>' + (prev ? delta(x[1], x[2], x[3], x[4], x[5]) : '<td class="n">-</td>') + '</tr>').join('');
   const adv = [];
-  if (r.shots === 0) adv.push('射撃がありませんでした。標的が出たら、まず1発撃つところから始めましょう。');
+  if (r.mode === 'tracking') {
+    if(r.trackPct!=null&&r.trackPct<55)adv.push('追従率は '+r.trackPct.toFixed(0)+'% です。照準を標的の進行方向へ少し先行させて追いましょう。');
+    else if(r.trackPct!=null)adv.push('安定して標的を追えています。さらに撃破数を伸ばすには、照準を標的の中央へ保ち続けましょう。');
+  }else if (r.shots === 0) adv.push('射撃がありませんでした。標的が出たら、まず1発撃つところから始めましょう。');
   else {
     if (r.acc < 60) adv.push('命中率が ' + r.acc.toFixed(0) + '% です。速さより先に、照準を標的の内側に収めてから撃つことを意識しましょう。');
     if (r.avgErrPct != null && r.avgErrPct > 55) adv.push('着弾が外周寄りです（平均 ' + r.avgErrPct.toFixed(0) + '%）。感度を少し下げるか、標的手前で減速する練習が有効です。');
     if (r.avgRt != null && r.avgRt > 0.8 && r.mode !== 'precision') adv.push('平均反応時間は ' + Math.round(r.avgRt * 1000) + ' ms です。標的が出る位置を事前に予測せず、画面中央から素早く視線を動かす練習をしましょう。');
     if (r.mode === 'reaction' && r.fouls > 0) adv.push('フライングが ' + r.fouls + ' 回ありました。合図を見てから撃つ、という順序を保ちましょう。');
-    if (r.mode === 'tracking' && r.trackPct != null && r.trackPct < 55) adv.push('追従率は ' + r.trackPct.toFixed(0) + '% です。標的の進行方向を少し先読みして、一定の速さで照準を動かしてみましょう。');
     if (r.mode === 'precision' && r.group != null && r.group > 40) adv.push('散布が標的半径の ' + r.group.toFixed(0) + '% あります。撃つたびに呼吸とリズムをそろえ、反動後は照準が戻ってから撃つと安定します。');
     // 旧仕様の時間切れアドバイスは、標的の自動消滅を廃止したため無効化。
   }
@@ -858,6 +952,11 @@ window.__aim = {
 (function init() {
   if (!['flick', 'tracking', 'reaction', 'precision'].includes(C.mode)) C.mode = DEF_CFG.mode;
   if (!MOVE_AREA[C.area]) C.area = DEF_CFG.area;
+  C.droneEnabled=typeof C.droneEnabled==='boolean'?C.droneEnabled:DEF_CFG.droneEnabled;
+  C.droneMax=['1','2','3','4','5'].includes(String(C.droneMax))?String(C.droneMax):DEF_CFG.droneMax;
+  if(!['free','pattern','random'].includes(C.droneMove))C.droneMove=DEF_CFG.droneMove;
+  if(!['orbit','sweep'].includes(C.dronePattern))C.dronePattern=DEF_CFG.dronePattern;
+  $('sDroneEnabled').checked=C.droneEnabled;$('sDroneMax').value=C.droneMax;$('sDroneMove').value=C.droneMove;$('sDronePattern').value=C.dronePattern;
   C.freq = normalizedFreq(C.freq, DEF_CFG.freq);
   resize();refreshMenu();if(!window.Aim3D||!Aim3D.supported){$('graphicsError').classList.remove('hidden');$('btnStart').disabled=true;}else{$('btnStart').disabled=false;render();}
 })();
