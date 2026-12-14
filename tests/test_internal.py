@@ -21,6 +21,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     }""")
     p.reload()
     check('内部: 壊れたJSONを読み込んでも設定・履歴が既定値へ復旧', p.evaluate("S.sensX===1 && C.mode==='flick' && __aim.loadHist().length===0"))
+    helper_after_reload = p.evaluate("() => { const t=__make3DTestTarget(W/2,H/2,.05); return !!t.world3d && Number.isFinite(t.world3d.position[2]) && !('nx' in t) && !('ny' in t); }")
+    check('内部: ページ再読込後も3Dテスト標的生成ヘルパーが再登録される', helper_after_reload, helper_after_reload)
     r = p.evaluate("""() => {
       localStorage.removeItem('__missing_after_reload');
       const missing=__aim.test.loadObj('__missing_after_reload',{v:9});
