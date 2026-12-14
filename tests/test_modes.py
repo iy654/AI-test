@@ -20,7 +20,18 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
                 maxjump = max(maxjump, abs(t['x'] - prev[t['id']][0]) / ((now - prev[t['id']][1]) / 1000)); prev[t['id']] = (t['x'], now)
         p.wait_for_timeout(50)
     check('設定した上限数まで標的が初回出現する', maxn == 3, maxn)
-    check('標的同士の重なりを許容し、重なりによる異常な瞬間移動がない', maxjump < 0.32 * 1280 * 1.15, round(maxjump, 1))
+    overlap = p.evaluate("""() => {
+      const a=__make3DTestTarget(W/2,H/2,.05,{worldMove:{origin:null,axis:[1,0,0],offset:0,direction:1,range:2,speed:.4}});
+      const b=__make3DTestTarget(W/2,H/2,.05,{worldMove:{origin:null,axis:[1,0,0],offset:0,direction:1,range:2,speed:.4}});
+      a.worldMove.origin=a.world3d.position.slice();b.worldMove.origin=b.world3d.position.slice();
+      G.targets=[a,b];const before=Math.hypot(...a.world3d.position.map((v,i)=>v-b.world3d.position[i]));
+      moveTarget(a,.1);moveTarget(b,.1);
+      return {before,after:Math.hypot(...a.world3d.position.map((v,i)=>v-b.world3d.position[i])),
+        offsetA:a.worldMove.offset,offsetB:b.worldMove.offset,
+        finite:a.world3d.position.every(Number.isFinite)&&b.world3d.position.every(Number.isFinite)};
+    }""")
+    check('同一座標に重なった標的が互いに押し出し・反転せず独立して移動する',
+      overlap.before<1e-8 && overlap.after<1e-8 && overlap.offsetA>0 && overlap.offsetB>0 && overlap.finite, overlap)
     check('横移動の標的は上限速度(0.32*W px/s)を超えず瞬間移動しない', maxjump < 0.32 * 1280 * 1.15, round(maxjump, 1))
     check('3D移動標的がワールド移動範囲内で折り返す', okfield)
     expired_done = wait_phase(p, 'result', 8)
