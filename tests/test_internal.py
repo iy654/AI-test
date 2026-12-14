@@ -125,29 +125,23 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     }""")
     check('内部: 難易度・サイズ・頻度の不正値と標的配置の全分岐', r == {'fallbacks': True, 'horizontalBlocked': True, 'verticalBlocked': True, 'full': True, 'target': True, 'lifeFallback': True, 'spawnDirections': True}, r)
 
-    # Movement boundaries in horizontal, vertical and tracking modes.
+    # 3D world movement boundaries: targets reflect at their world-space range.
     r = p.evaluate("""() => {
-      const f=__aim.field(), rn=.075, rr=rn*__aim.test.unitR();
-      const mk=(x,y,vx,vy)=>({nx:x/W,ny:y/H,rn,vx,vy,st:'on',spd:1,phase:0,ang:0});
-      C.mode='flick'; C.move='h'; G.view.x=0; G.view.y=0;
-      let right=mk(f.x1-rr+5,(f.y0+f.y1)/2,1,0); __aim.test.moveTarget(right,.1);
-      let left=mk(f.x0+rr-5,(f.y0+f.y1)/2,-1,0); __aim.test.moveTarget(left,.1);
+      const make=(axis,offset,direction=1)=>({st:'on',a:1,world3d:{position:[0,1.4,-20],distance:27,radius:.3},worldMove:{origin:[0,1.4,-20],axis,offset,direction,range:2,speed:2}});
+      const run=(axis,offset,direction=1)=>{const q=make(axis,offset,direction);__aim.test.moveTarget(q,.2);return q;};
+      C.mode='flick';C.move='h';
+      const right=run([1,0,0],.95),left=run([1,0,0],-.95,-1);
       C.move='v';
-      let bottom=mk((f.x0+f.x1)/2,f.y1-rr+5,0,1); __aim.test.moveTarget(bottom,.1);
-      let top=mk((f.x0+f.x1)/2,f.y0+rr-5,0,-1); __aim.test.moveTarget(top,.1);
-      C.mode='tracking'; C.move='none';
-      let tracking=mk(f.x1-rr+5,(f.y0+f.y1)/2,0,0); __aim.test.moveTarget(tracking,.5);
-      let trackingLeft=mk(f.x0+rr-5,(f.y0+f.y1)/2,0,0); trackingLeft.ang=Math.PI; trackingLeft.phase=-.45; __aim.test.moveTarget(trackingLeft,.5);
-      let trackingTop=mk((f.x0+f.x1)/2,f.y0+rr-5,0,0); trackingTop.ang=-Math.PI/2; trackingTop.phase=-.45; __aim.test.moveTarget(trackingTop,.5);
-      C.move='h'; let trackingH=mk((f.x0+f.x1)/2,(f.y0+f.y1)/2,0,0); trackingH.ang=Math.PI/4;
-      const hy=__aim.test.ty(trackingH); __aim.test.moveTarget(trackingH,.1);
-      C.move='v'; let trackingV=mk((f.x0+f.x1)/2,(f.y0+f.y1)/2,0,0); trackingV.ang=Math.PI/4;
-      const vx=__aim.test.tx(trackingV); __aim.test.moveTarget(trackingV,.1);
-      return {right:right.vx<0,left:left.vx>0,bottom:bottom.vy<0,top:top.vy>0,tracking:tracking.ang!==0,
-        trackingLeft:Math.abs(trackingLeft.ang)<.01,trackingTop:trackingTop.ang>0,
-        trackingH:Math.abs(__aim.test.ty(trackingH)-hy)<.01,trackingV:Math.abs(__aim.test.tx(trackingV)-vx)<.01};
-    }""")
-    check('内部: 標的が上下左右の境界で反転しトラッキング方向も更新', r == {'right': True, 'left': True, 'bottom': True, 'top': True, 'tracking': True, 'trackingLeft': True, 'trackingTop': True, 'trackingH': True, 'trackingV': True}, r)
+      const top=run([0,1,0],.95),bottom=run([0,1,0],-.95,-1);
+      C.mode='tracking';C.move='none';
+      const tracking=run([1,0,0],.95),trackingLeft=run([1,0,0],-.95,-1);
+      const bounded=q=>Math.abs(q.worldMove.offset)<=q.worldMove.range/2+1e-8;
+      return {right:bounded(right)&&right.worldMove.direction===-1,left:bounded(left)&&left.worldMove.direction===1,
+        bottom:bounded(bottom)&&bottom.worldMove.direction===1,top:bounded(top)&&top.worldMove.direction===-1,
+        tracking:tracking.worldMove.direction===-1,trackingLeft:trackingLeft.worldMove.direction===1,
+        trackingH:right.world3d.position[0]!==0,trackingV:top.world3d.position[1]!==1.4};
+    }""");
+    check('内部: 3D標的が水平・垂直・追従のワールド境界で反転', r == {'right': True, 'left': True, 'bottom': True, 'top': True, 'tracking': True, 'trackingLeft': True, 'trackingH': True, 'trackingV': True}, r)
 
     # Session state, update modes, animation removal and early returns.
     r = p.evaluate("""() => {
@@ -508,9 +502,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       if(oldDpr) Object.defineProperty(window,'devicePixelRatio',oldDpr); else delete window.devicePixelRatio;
 
       C.mode='flick'; C.move='h'; C.diff='normal';
-      const moving={nx:.5,ny:.5,rn:.03,vx:.1,vy:.1,st:'on',a:1};
-      const before={x:moving.nx,y:moving.ny}; __aim.test.moveTarget(moving,.1);
-      const linearMove=moving.nx!==before.x && moving.ny!==before.y;
+      const moving={st:'on',a:1,world3d:{position:[0,1.4,-20],distance:27,radius:.3},worldMove:{origin:[0,1.4,-20],axis:[1,0,0],offset:0,direction:1,range:4,speed:1}};
+      const before=moving.world3d.position.slice(); __aim.test.moveTarget(moving,.1);
+      const linearMove=moving.world3d.position[0]!==before[0] && moving.nx===undefined && moving.ny===undefined;
 
       G.phase='result'; const previous=G.last; __aim.endSession(); const endEarly=G.last===previous;
       let renderCalls=0;const oldRender=Aim3D.render;Aim3D.render=function(o){renderCalls++;return oldRender(o);};
