@@ -683,41 +683,48 @@ function fire() {
   const kick = () => { const w=weaponInfo(); G.rec=w.recoil; if(S.shake) G.shake=Math.min(2,w.recoil); if(S.flash) G.flash=1; SFX.shot(); };
   if (C.mode === 'reaction' && G.rs === 'wait') { st.fouls++; SFX.foul(); setCue('フライング', 0.8, true); kick(); return true; } // 合図前は無効射撃
   st.shots++;
-  let hit = null;const pelletContacts=[],shotCamera=cameraOpts();
-  for (let i = G.targets.length - 1; i >= 0; i--) {
-    const t = G.targets[i]; if (t.st === 'out' || t.a < 0.55 || !t.world3d) continue;
-    const x=tx(t),y=ty(t);if(!Number.isFinite(x)||!Number.isFinite(y))continue;
-    const projection=Aim3D.projectPoint(t.world3d.position,shotCamera),depth=projection&&Number.isFinite(projection.depth)?projection.depth:Infinity;
-    for(const pellet of pellets){
-      const d=Math.hypot(pellet.x-x,pellet.y-y);
-      if(d<=curR(t)){
-        pelletContacts.push({t,d,x:pellet.x,y:pellet.y,depth});
-        // One shot cannot pass through a nearer target to hit a farther one.
-        if(!hit||depth<hit.depth||(depth===hit.depth&&d<hit.d))hit={t,d,x:pellet.x,y:pellet.y,depth};
-      }
+  const shotCamera=cameraOpts(),targets=G.targets.filter(t=>t.st!=='out'&&t.a>=.55&&t.world3d).map(t=>{
+    const x=tx(t),y=ty(t),projection=Aim3D.projectPoint(t.world3d.position,shotCamera);
+    return Number.isFinite(x)&&Number.isFinite(y)&&projection&&Number.isFinite(projection.depth)&&projection.depth>.05
+      ?{t,x,y,depth:projection.depth,radius:curR(t)}:null;
+  }).filter(Boolean);
+  // Each pellet independently stops at the nearest target along its ray.
+  const pelletContacts=[];
+  for(const pellet of pellets){
+    let first=null;
+    for(const candidate of targets){
+      const d=Math.hypot(pellet.x-candidate.x,pellet.y-candidate.y);
+      if(d<=candidate.radius&&(!first||candidate.depth<first.depth||(candidate.depth===first.depth&&d<first.d)))
+        first={...candidate,d,pelletX:pellet.x,pelletY:pellet.y};
     }
+    if(first)pelletContacts.push(first);
   }
+  const hitTargets=[...new Map(pelletContacts.map(c=>[c.t.id,c])).values()];
+  const hit=hitTargets[0]||null;
   if (C.mode === 'reaction' && G.rs === 'live' && !G.rFirst) { G.rFirst = true; st.rts.push(G.t - G.cueT); }
-  if (C.mode === 'precision') { // 精密標的に対する着弾だけをグルーピングへ記録
-    // Use the same depth-resolved hit as scoring; do not record a rear overlapping target.
-    const best = hit&&hit.t.targetType!=='drone'?{t:hit.t,d:hit.d}:null;
-    if (best) {
-      const radius=curR(best.t),dx=e.x-tx(best.t),dy=e.y-ty(best.t);
-      if(Number.isFinite(radius)&&radius>0&&Number.isFinite(dx)&&Number.isFinite(dy))st.impacts.push({dx:dx/radius,dy:dy/radius});
-    }
+  if (C.mode === 'precision') { // 散弾ごとの着弾を精密グルーピングへ記録
+    for(const c of pelletContacts){if(c.t.targetType==='drone')continue;const radius=c.radius,dx=c.pelletX-c.x,dy=c.pelletY-c.y;
+      if(Number.isFinite(radius)&&radius>0&&Number.isFinite(dx)&&Number.isFinite(dy))st.impacts.push({dx:dx/radius,dy:dy/radius});}
   }
   if (hit) {
-    const t = hit.t, r = curR(t), q = hit.d / r;
-    const basePts = q <= 0.33 ? 150 : q <= 0.66 ? 100 : 50, pts=basePts+(t.targetType==='drone'?50:0), zone = basePts === 150 ? '中心' : basePts === 100 ? '有効' : '外周';
-    st.hits++;
-    // 2026-12-14: Tracking boards score from sustained aim time; old per-shot points double-counted score against tracking damage.
-    // const oldShotScore = q <= 0.33 ? 150 : q <= 0.66 ? 100 : 50; st.score += oldShotScore;
-    if(C.mode!=='tracking'||t.targetType==='drone')st.score+=pts;
-    st.errPct.push(q * 100); st.errPx.push(hit.d);
-    const contacts=pelletContacts.filter(c=>c.t===t);for(const c of contacts.length?contacts:[hit])t.marks.push({dx:((c.x??e.x)-tx(t))/r,dy:((c.y??e.y)-ty(t))/r});
-    if (C.mode === 'flick' || C.mode === 'precision') st.rts.push(G.t - t.born);
-    addPop(e.x,e.y-14,C.mode==='tracking'&&t.targetType!=='drone'?'命中（追従時間で加点）':zone+' +'+pts);SFX.hit();
-    if (C.mode !== 'tracking'||t.targetType==='drone') { killTarget(t); if (C.mode === 'reaction') { G.rs = 'gap'; G.rWait = 0.6; } }
+    st.hits++; // 命中数は命中した弾数ではなく、命中した射撃回数。
+    let firstZone=null;
+    for(const contact of hitTargets){
+      const t=contact.t,r=contact.radius,q=contact.d/r;
+      const basePts=q<=.33?150:q<=.66?100:50,pts=basePts+(t.targetType==='drone'?50:0);
+      const zone=basePts===150?'中心':basePts===100?'有効':'外周';
+      if(!firstZone)firstZone={zone,pts};
+      if(C.mode!=='tracking'||t.targetType==='drone')st.score+=pts;
+      st.errPct.push(q*100);st.errPx.push(contact.d);
+      for(const c of pelletContacts.filter(v=>v.t===t))t.marks.push({dx:(c.pelletX-c.x)/r,dy:(c.pelletY-c.y)/r});
+      if(C.mode==='flick'||C.mode==='precision')st.rts.push(G.t-t.born);
+      if(C.mode!=='tracking'||t.targetType==='drone'){
+        killTarget(t);
+        if(C.mode==='reaction'){G.rs='gap';G.rWait=.6;}
+      }
+    }
+    const message=C.mode==='tracking'&&hit.t.targetType!=='drone'?'命中（追従時間で加点）':firstZone.zone+' +'+firstZone.pts;
+    addPop(e.x,e.y-14,message);SFX.hit();
   } else {
     st.misses++; addPop(e.x, e.y - 14, 'ミス'); SFX.impact();
   }
