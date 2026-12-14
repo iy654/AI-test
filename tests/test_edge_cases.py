@@ -90,7 +90,7 @@ def run(b, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, 
     r = p.evaluate('G.last')
     check('追加: 0発終了時の命中率は0で平均値はnull', r['shots'] == 0 and r['acc'] == 0 and r['avgRt'] is None and r['avgErrPx'] is None, r)
     check('追加: 終了処理を2回呼んでも履歴は重複しない', len(p.evaluate('__aim.loadHist()')) == 1, len(p.evaluate('__aim.loadHist()')))
-    ctx.close()
+    close_ctx(ctx)
 
     # History retention is capped at 500 entries.
     ctx, p, errs, reqs = new_page(b, settings={'lock': False})
@@ -104,4 +104,4 @@ def run(b, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, 
     check('追加: 履歴保存件数は最大500件', len(p.evaluate('__aim.loadHist()')) == 500, len(p.evaluate('__aim.loadHist()')))
     check('追加: 履歴上限到達後も最新記録を保持', p.evaluate("__aim.loadHist().slice(-1)[0].key === G.last.key"))
     check('追加: 履歴上限処理で実行時エラーなし', not errs, errs)
-    ctx.close()
+    close_ctx(ctx)
