@@ -362,9 +362,14 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.stats=__aim.test.newStats(); C.mode='flick'; G.t=0; G.limit=100; G.spawnT=100;
       G.targets=[__make3DTestTarget(W/2,H/2,.05,{id:999,born:0,life:.001,kind:'sil'})];
       __aim.test.update(.02); const expired=G.stats.expired===0 && G.targets.some(t=>t.id===999 && t.st!=='out');
-      C.mode='precision'; G.targets=[]; G.spawnT=0; G.spawnQueued=1;
-      const oldOcclusion=Aim3D.isOccluded;Aim3D.isOccluded=()=>false;
-      __aim.test.update(.02);Aim3D.isOccluded=oldOcclusion;
+      C.mode='precision'; C.move='none'; G.phase='running'; G.paused=false; G.t=0; G.limit=100;
+      G.targets=[]; G.lastSpawn=null; G.spawnT=0; G.spawnQueued=1; G.keys=Object.create(null);
+      const oldOcclusion=Aim3D.isOccluded, oldRandom=Math.random;
+      try {
+        // 2026-12-14 09:00 JST: update() は running 中のみ標的を生成する。前段テストの menu 状態を持ち越さず、遮蔽と乱数を固定して精密射撃の再出現経路を検証。
+        Aim3D.isOccluded=()=>false; Math.random=()=>.5;
+        __aim.test.update(.02);
+      } finally { Aim3D.isOccluded=oldOcclusion; Math.random=oldRandom; }
       const precisionSpawn=G.targets.length>0&&G.spawnQueued===0;
       C.mode='flick'; G.stats=__aim.test.newStats(); G.cool=0;
       G.targets=[__make3DTestTarget(W/2,H/2,.05,{id:1,st:'out',a:1}),__make3DTestTarget(W/2,H/2,.05,{id:2,st:'in',a:.1})];
