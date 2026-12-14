@@ -110,8 +110,15 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.targets=[__make3DTestTarget(midX,H*.52,.075,{worldMove:{axis:[0,1,0],range:20}})];
       C.move='v'; const verticalBlocked = __aim.test.pickPos(.075) === null;
       C.move='none';
-      const fullBlocker=__make3DTestTarget(W/2,H*.52,.075); fullBlocker.world3d.radius=1000; G.targets=[fullBlocker];
-      const full = __aim.test.pickPos(.075) === null;
+      const fullBlocker=__make3DTestTarget(W/2,H*.52,.075); fullBlocker.world3d.radius=1e6; G.targets=[fullBlocker];
+      const oldProjectPoint=Aim3D.projectPoint;
+      let full=false;
+      try {
+        // Force a deterministic, visible projection so every candidate intersects this blocker.
+        Aim3D.projectPoint=()=>({x:W/2,y:H*.52,depth:1,visible:true});
+        full=__aim.test.pickPos(.075)===null;
+      } finally { Aim3D.projectPoint=oldProjectPoint; }
+
       G.targets=[]; G.lastSpawn=null; C.move=null;
       const moveFallback=!!__aim.test.pickPos(.03);
       const target=__aim.test.spawnTarget({pos:{x:W/2,y:H*.35},kind:'steel',life:5});
@@ -119,7 +126,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.targets=[]; G.lastSpawn=null; C.move='h'; const horizontal=__aim.test.spawnTarget({pos:{x:W*.3,y:H*.35}});
       G.targets=[]; G.lastSpawn=null; C.move='v'; const vertical=__aim.test.spawnTarget({pos:{x:W*.7,y:H*.35}});
       const spawnDirections=!!horizontal?.worldMove && Math.abs(horizontal.worldMove.axis[0])>.5 && Math.abs(horizontal.worldMove.axis[1])<1e-8 && !!vertical?.worldMove && vertical.worldMove.axis[1]===1 && !('vx' in horizontal) && !('vy' in horizontal);
-      Math.random=old;
+      Math.random=old; Aim3D.isOccluded=oldOccluded;
       return {fallbacks:pp.speed===.2 && pp.rn===.055*.62 && pp.interval===.7 && !!basic && !!repeatFallback && moveFallback,
         horizontalBlocked,verticalBlocked,full,target:!!target && target.kind==='steel' && target.life===5,lifeFallback,spawnDirections};
     }""")
