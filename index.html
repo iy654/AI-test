@@ -491,9 +491,9 @@ function spawnTarget(opts) {
       // 旧仕様: 視点yawに追従して移動軸を回転させていた。
       // const a=cam.yaw*Math.PI/180,ca=Math.cos(t.ang),sa=Math.sin(t.ang);
       // const axis=C.move==='h'?[Math.cos(a),0,Math.sin(a)]:C.move==='v'?[0,1,0]:[Math.cos(a)*ca,sa,Math.sin(a)*ca];
-      // 2026-12-14: tracking used p.speed*1.75 (about 0.35 m/s on normal); raised to keep ground targets just behind drone pace.
-      // const trackingSpeed=Math.max(.25,p.speed*1.75);
-      const trackingSpeed=Math.max(3.4,droneSpeed*1.6),axis=selectedMove==='v'?[0,1,0]:selectedMove==='hv'?[Math.SQRT1_2,Math.SQRT1_2,0]:[1,0,0];
+      // 2026-12-14: Reverted the over-speed change; ground tracking targets must remain slower than the faster drone class.
+      // Previous over-speed expression (removed from active logic): Math.max(3.4,droneSpeed*1.6).
+      const trackingSpeed=Math.max(.25,p.speed*1.75),axis=selectedMove==='v'?[0,1,0]:selectedMove==='hv'?[Math.SQRT1_2,Math.SQRT1_2,0]:[1,0,0];
       const trackingRange=selectedMove==='none'?Math.min(8,distance*.3):targetMoveRange(point,selectedMove);
       t.worldMove=selectedMove==='v'?verticalTargetMove(point,1,trackingSpeed):{origin:point.slice(),axis,offset:0,direction:1,range:trackingRange,speed:trackingSpeed};
     } else if(selectedMove==='h'||selectedMove==='v'||selectedMove==='hv'){
@@ -702,9 +702,16 @@ function fire() {
   const hitTargets=[...new Map(pelletContacts.map(c=>[c.t.id,c])).values()];
   const hit=hitTargets[0]||null;
   if (C.mode === 'reaction' && G.rs === 'live' && !G.rFirst) { G.rFirst = true; st.rts.push(G.t - G.cueT); }
-  if (C.mode === 'precision') { // 散弾ごとの着弾を精密グルーピングへ記録
-    for(const c of pelletContacts){if(c.t.targetType==='drone')continue;const radius=c.radius,dx=c.pelletX-c.x,dy=c.pelletY-c.y;
-      if(Number.isFinite(radius)&&radius>0&&Number.isFinite(dx)&&Number.isFinite(dy))st.impacts.push({dx:dx/radius,dy:dy/radius});}
+  if (C.mode === 'precision') { // 射撃位置を最も近い地上標的に対する相対位置として記録（命中/ミス双方）
+    let best=null;
+    for(const candidate of targets){if(candidate.t.targetType==='drone')continue;
+      const d=Math.hypot(e.x-candidate.x,e.y-candidate.y);
+      if(!best||d<best.d||(d===best.d&&candidate.depth<best.depth))best={...candidate,d};
+    }
+    if(best&&Number.isFinite(best.radius)&&best.radius>0){
+      const dx=e.x-best.x,dy=e.y-best.y;
+      if(Number.isFinite(dx)&&Number.isFinite(dy))st.impacts.push({dx:dx/best.radius,dy:dy/best.radius});
+    }
   }
   if (hit) {
     st.hits++; // 命中数は命中した弾数ではなく、命中した射撃回数。
