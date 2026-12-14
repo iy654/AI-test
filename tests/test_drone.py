@@ -32,14 +32,19 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('一定移動型で選択経路を使って三次元移動する', motion['mode'] == 'pattern' and motion['patternName'] == 'sweep' and all(abs(v) > .001 for v in motion['pattern']), motion)
 
     random_motion = page.evaluate("""() => {
-      C.droneMove='random';const q=spawnTarget({targetType:'drone'}),before=q.world3d.position.slice();
-      G.t=q.worldMove.startedAt+.55;moveTarget(q,.55);
+      C.droneMove='random';const q=spawnTarget({targetType:'drone'}),before=q.world3d.position.slice(),started=q.worldMove.startedAt;
+      G.t=started+.55;moveTarget(q,.55);const halfway=q.world3d.position.slice();
+      G.t=started+1.10;moveTarget(q,.55);const later=q.world3d.position.slice();
       C.move='r';const original=Math.random;Math.random=()=>.99;
       const ground=spawnTarget({});Math.random=original;
-      return {drone:q.world3d.position.map((v,i)=>v-before[i]),mode:q.worldMove.mode,
+      return {first:halfway.map((v,i)=>v-before[i]),progress:later.map((v,i)=>v-halfway[i]),
+        mode:q.worldMove.mode,pathLength:q.worldMove.path.length,segmentDuration:2.4,elapsed:G.t-started,
         groundMove:ground.moveType,groundAxis:ground.worldMove.axis};
     }""")
-    check('ドローンのランダム移動が三次元経路をたどる', random_motion['mode'] == 'random' and all(abs(v) > .001 for v in random_motion['drone']), random_motion)
+    check('ドローンのランダム移動が時間経過に沿って三次元経路を進む',
+      random_motion['mode']=='random' and random_motion['pathLength']>=2 &&
+      random_motion['first'].every(Number.isFinite) && random_motion['progress'].every(Number.isFinite) &&
+      Math.hypot(*random_motion['first'])>.001 && Math.hypot(*random_motion['progress'])>.001, random_motion)
     check('通常標的のランダム移動で水平・垂直を組み合わせる', random_motion['groundMove'] == 'hv' and random_motion['groundAxis'][0] != 0 and random_motion['groundAxis'][1] != 0, random_motion)
 
     score = page.evaluate("""() => {
