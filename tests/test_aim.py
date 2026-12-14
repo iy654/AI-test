@@ -1,5 +1,7 @@
-import json, sys, time, math
+import json, sys, time, math, os
 from playwright.sync_api import sync_playwright
+import coverage_tools
+from coverage_exclusions import EXCLUSIONS
 
 URL = 'file://' + __import__('os').path.abspath(__import__('os').path.join(__import__('os').path.dirname(__file__), '..', 'index.html')) + ''
 RESULTS = []
@@ -8,6 +10,7 @@ COVERAGE_SESSIONS = {}
 COVERAGE_CONTEXTS = {}
 COVERAGE_ERRORS = []
 COVERAGE_REPORT_ERRORS = []
+COVERAGE_RESULT = {}
 def check(name, cond, info=''):
     RESULTS.append((name, bool(cond), info))
     print(('PASS ' if cond else 'FAIL ') + name + ((' | ' + str(info)) if info != '' else ''), flush=True)
@@ -20,6 +23,15 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720), init_script=None)
     cdp.send('Profiler.startPreciseCoverage', {'callCount': True, 'detailed': True})
     COVERAGE_SESSIONS[id(ctx)] = cdp
     COVERAGE_CONTEXTS[id(ctx)] = ctx
+    # page.reload() は旧ドキュメントのスクリプトを破棄するため、直前にカバレッジを回収する。
+    original_reload = page.reload
+    def reload_with_coverage(*args, **kwargs):
+        try:
+            COVERAGE_DATA.extend(cdp.send('Profiler.takePreciseCoverage').get('result', []))
+        except Exception as e:
+            COVERAGE_ERRORS.append('reload snapshot: ' + str(e))
+        return original_reload(*args, **kwargs)
+    page.reload = reload_with_coverage
     errs, reqs = [], []
     page.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     page.on('console', lambda m: errs.append('console.error: ' + m.text) if m.type == 'error' else None)
@@ -61,39 +73,20 @@ def close_ctx(ctx):
     ctx.close()
 
 def coverage_report():
-    ranges, names = {}, {}
-    for script in COVERAGE_DATA:
-        url = script.get('url', '')
-        if not (url.endswith('index.html') or url.endswith('renderer3d.js')):
-            continue
-        source_name = 'renderer3d.js' if url.endswith('renderer3d.js') else 'index.html'
-        for fn in script.get('functions', []):
-            for r in fn.get('ranges', []):
-                key = (source_name, r['startOffset'], r['endOffset'])
-                ranges[key] = max(r['count'], ranges.get(key, 0))
-                names[key] = fn.get('functionName') or '<anonymous>'
-    total = len(ranges)
-    covered = sum(1 for count in ranges.values() if count > 0)
-    pct = 100.0 * covered / total if total else 0.0
-    print('JS V8 block/function coverage: %d/%d (%.2f%%)' % (covered, total, pct), flush=True)
+    """全コンテキストの V8 カバレッジをバイト単位の和集合で集計して表示する。"""
+    dump = os.environ.get('AIM_COVERAGE_DUMP')
+    if dump:
+        with open(dump, 'w', encoding='utf-8') as f:
+            json.dump(COVERAGE_DATA, f)
     try:
-        root = __import__('os').path.dirname(__file__)
-        index_html = open(__import__('os').path.join(root, '..', 'index.html'), encoding='utf-8').read()
-        sources = {
-            'index.html': index_html.split('<script>', 1)[1].split('</script>', 1)[0],
-            'renderer3d.js': open(__import__('os').path.join(root, '..', 'renderer3d.js'), encoding='utf-8').read()
-        }
-        uncovered = sorted((name, a, b, names[(name, a, b)]) for (name, a, b), count in ranges.items() if count == 0)
-        print('UNCOVERED JS BLOCKS (%d):' % len(uncovered), flush=True)
-        for name, a, b, fn_name in uncovered:
-            source = sources[name]
-            line = source.count('\n', 0, a) + 1
-            end_line = source.count('\n', 0, b) + 1
-            print('  %s lines %d-%d function=%s offsets=%d-%d' % (name, line, end_line, fn_name, a, b), flush=True)
+        result = coverage_tools.analyze(COVERAGE_DATA, EXCLUSIONS)
+        coverage_tools.print_report(result)
+        COVERAGE_RESULT.clear(); COVERAGE_RESULT.update(result)
+        return result['pct']
     except Exception as e:
         COVERAGE_REPORT_ERRORS.append(str(e))
         print('COVERAGE_DETAIL_WARNING:', str(e), flush=True)
-    return pct
+        return 0.0
 
 def st(page): return page.evaluate('__aim.state()')
 def tg(page): return page.evaluate('__aim.targets()')
@@ -308,10 +301,12 @@ if __name__ == '__main__':
         import test_edge_cases
         import test_internal
         import test_view
+        import test_coverage_gaps
         if which in ('all', 'core'): run(b)
         if which in ('all', 'modes'): test_modes.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
         if which in ('all', 'edge'): test_edge_cases.run(b, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
         if which in ('all', 'view'): test_view.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
+        if which in ('all', 'gaps'): test_coverage_gaps.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
         if which in ('all', 'internal'): test_internal.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
         # Test modules must close their own contexts; the cleanup below is only a safety net.
         leaked_contexts = list(COVERAGE_CONTEXTS.values())
@@ -324,6 +319,14 @@ if __name__ == '__main__':
               {'captureErrors': COVERAGE_ERRORS, 'openSessions': len(COVERAGE_SESSIONS)})
         check('V8カバレッジ集計を正常完了', coverage_pct > 0 and not COVERAGE_REPORT_ERRORS,
               {'coverage': coverage_pct, 'reportErrors': COVERAGE_REPORT_ERRORS})
+        if which == 'all':
+            # 全テスト実行時のみ判定する(単一グループ実行では到達しない範囲が残るため)。
+            check('V8カバレッジ100%(到達不能コードの除外定義を除く)',
+                  COVERAGE_RESULT and COVERAGE_RESULT['pct'] == 100.0 and COVERAGE_RESULT['byte_pct'] == 100.0 and not COVERAGE_RESULT['runs'],
+                  {'block': COVERAGE_RESULT.get('pct'), 'byte': COVERAGE_RESULT.get('byte_pct'), 'uncoveredRegions': len(COVERAGE_RESULT.get('runs', []))})
+            check('カバレッジ除外定義がすべて未実行コードを指している',
+                  COVERAGE_RESULT and not COVERAGE_RESULT['stale_exclusions'],
+                  [e['reason'] for e in COVERAGE_RESULT.get('stale_exclusions', [])])
         b.close()
     bad = [r for r in RESULTS if not r[1]]
     print('\n===== %d/%d passed =====' % (len(RESULTS) - len(bad), len(RESULTS)))

@@ -125,6 +125,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     # aim_at(p, t['x'] + off[0] * t['r'], t['y'] + off[1] * t['r'])
     # 現行の命中・集計回帰では標的中心を狙い、散布計算自体は内部テストの既知座標データでも検証する。
     for k in range(3):
+        # 標的は正面左右45度のレーン内にランダム配置される。前の標的へ向けた視点のままだと
+        # 次の標的が視界外(投影NaN)になり得るため、毎回視点を正面へ戻して決定的にする。
+        p.evaluate('G.view.x = 0; G.view.y = 0')
         t = wait_target(p, 4); p.wait_for_timeout(250)
         t = [q for q in tg(p) if q['id'] == t['id']][0]
         aim_at(p, t['x'], t['y']); p.wait_for_timeout(120)
