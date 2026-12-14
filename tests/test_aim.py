@@ -209,12 +209,13 @@ def run(playwright_browser):
     check('見た目の縁の外側(1.15r)はミス=見た目と当たり判定が一致',
           ratio is not None and ratio['finite'] and ratio['ratio'] > 1.1 and ratio['renderedRatio'] > 1.1 and st(p)['stats']['misses'] == m0 + 1,
           {'projection':ratio,'stats':st(p)['stats']})
-    # 連打で入力を取りこぼさない
+    # 2026-12-14 09:00 JST: 射撃間隔中の入力は保留せず無視する仕様。先行入力を期待していた旧検証を置換。
     p.wait_for_timeout(200)
     sh0 = st(p)['stats']['shots']; aim_at(p, 30, 700)
     shoot(p); shoot(p)
-    p.wait_for_timeout(300)
-    check('極短間隔の連打でも2発とも処理される(先行入力)', st(p)['stats']['shots'] == sh0 + 2, st(p)['stats']['shots'] - sh0)
+    p.wait_for_timeout(80)
+    check('射撃間隔中の2回目入力は受け付けず、先行入力として保留しない',
+          st(p)['stats']['shots'] == sh0 + 1, st(p)['stats']['shots'] - sh0)
     # 反動
     p.wait_for_timeout(300)
     shoot(p)
