@@ -5,6 +5,8 @@ URL = 'file://' + __import__('os').path.abspath(__import__('os').path.join(__imp
 RESULTS = []
 COVERAGE_DATA = []
 COVERAGE_SESSIONS = {}
+COVERAGE_ERRORS = []
+COVERAGE_REPORT_ERRORS = []
 def check(name, cond, info=''):
     RESULTS.append((name, bool(cond), info))
     print(('PASS ' if cond else 'FAIL ') + name + ((' | ' + str(info)) if info != '' else ''), flush=True)
@@ -49,6 +51,7 @@ def close_ctx(ctx):
             COVERAGE_DATA.extend(cdp.send('Profiler.takePreciseCoverage').get('result', []))
             cdp.send('Profiler.stopPreciseCoverage')
         except Exception as e:
+            COVERAGE_ERRORS.append(str(e))
             print('COVERAGE_CAPTURE_WARNING:', str(e), flush=True)
         try: cdp.detach()
         except Exception: pass
@@ -85,6 +88,7 @@ def coverage_report():
             end_line = source.count('\n', 0, b) + 1
             print('  %s lines %d-%d function=%s offsets=%d-%d' % (name, line, end_line, fn_name, a, b), flush=True)
     except Exception as e:
+        COVERAGE_REPORT_ERRORS.append(str(e))
         print('COVERAGE_DETAIL_WARNING:', str(e), flush=True)
     return pct
 
@@ -302,7 +306,11 @@ if __name__ == '__main__':
         if which in ('all', 'edge'): test_edge_cases.run(b, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
         if which in ('all', 'view'): test_view.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
         if which in ('all', 'internal'): test_internal.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
-        coverage_report()
+        coverage_pct = coverage_report()
+        check('V8カバレッジ計測セッションをすべて回収', not COVERAGE_ERRORS and not COVERAGE_SESSIONS,
+              {'captureErrors': COVERAGE_ERRORS, 'openSessions': len(COVERAGE_SESSIONS)})
+        check('V8カバレッジ集計を正常完了', coverage_pct > 0 and not COVERAGE_REPORT_ERRORS,
+              {'coverage': coverage_pct, 'reportErrors': COVERAGE_REPORT_ERRORS})
         b.close()
     bad = [r for r in RESULTS if not r[1]]
     print('\n===== %d/%d passed =====' % (len(RESULTS) - len(bad), len(RESULTS)))
