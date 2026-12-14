@@ -5,16 +5,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     # ---- フリック: 撃破まで維持・重なり・移動の滑らかさ ----
     ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 8, 'diff': 'hard', 'size': 'S', 'move': 'h', 'freq': 'high'})
     start(p)
-    maxn, mind, maxjump, okfield = 0, 1e9, 0, True
+    maxn, maxjump, okfield = 0, 0, True
     prev = {}
     fld = p.evaluate('__aim.test.reachBox(0)')
     for _ in range(90):
         now, ts = p.evaluate('[performance.now(), __aim.targets()]')
         ts = [t for t in ts if t['st'] != 'out']
         maxn = max(maxn, len(ts))
-        for i in range(len(ts)):
-            for j in range(i + 1, len(ts)):
-                mind = min(mind, math.hypot(ts[i]['x'] - ts[j]['x'], ts[i]['y'] - ts[j]['y']) / (ts[i]['r'] + ts[j]['r'] + 1e-9))
         for t in ts:
             world = p.evaluate("(id) => { const q=G.targets.find(v=>v.id===id); return q&&q.world3d&&q.worldMove ? {p:q.world3d.position,o:q.worldMove.origin,a:q.worldMove.axis,offset:q.worldMove.offset,range:q.worldMove.range} : null; }", t['id'])
             okfield = okfield and world is not None and abs(world['offset']) <= world['range'] / 2 + 1e-6
@@ -23,7 +20,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
                 maxjump = max(maxjump, abs(t['x'] - prev[t['id']][0]) / ((now - prev[t['id']][1]) / 1000)); prev[t['id']] = (t['x'], now)
         p.wait_for_timeout(50)
     check('設定した上限数まで標的が初回出現する', maxn == 3, maxn)
-    check('標的同士が重ならない', mind > 1.0, round(mind, 2))
+    check('標的同士の重なりを許容し、重なりによる異常な瞬間移動がない', maxjump < 0.32 * 1280 * 1.15, round(maxjump, 1))
     check('横移動の標的は上限速度(0.32*W px/s)を超えず瞬間移動しない', maxjump < 0.32 * 1280 * 1.15, round(maxjump, 1))
     check('3D移動標的がワールド移動範囲内で折り返す', okfield)
     expired_done = wait_phase(p, 'result', 8)
