@@ -189,15 +189,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.phase='running'; C.mode='tracking'; G.view.x=0; G.view.y=0; G.stats=__aim.test.newStats();
       G.targets=[__make3DTestTarget(W/2,H/2,.075)];
       __aim.test.update(.02); const trackingUpdate=G.stats.trackTotal>0 && G.stats.trackT>0;
-      const oldMax=DIFFP.normal.max; DIFFP.normal.max=1000; C.diff='normal'; C.mode='flick'; C.move='none'; G.t=0; G.spawnT=0;
-      const f=__aim.field(); G.targets=[];
-      for(let x=f.x0+10;x<f.x1;x+=30) for(let y=f.y0+10;y<f.y1;y+=30)
-        G.targets.push({id:Math.random(),nx:x/W,ny:y/H,rn:.075,st:'on',a:1,marks:[],born:0,life:1000,vx:0,vy:0,kind:'sil'});
+      C.diff='normal'; C.mode='flick'; C.move='none'; G.t=0; G.spawnT=0;
+      const oldFreq=C.freq; C.freq='1'; G.targets=[__make3DTestTarget(W/2,H*.52,.075)];
       G.spawnQueued=1;
       const fullCount=G.targets.length;
       __aim.test.update(.02);
       const spawnRetry=G.spawnQueued===1 && G.targets.length===fullCount;
-      DIFFP.normal.max=oldMax; G.targets=[]; G.phase='menu'; C.diff='hard';
+      C.freq=oldFreq; G.targets=[]; G.phase='menu'; C.diff='hard';
       return {waitCue,clearCue,menuReturn,trackingUpdate,spawnRetry};
     }""")
     check('内部: 合図タイマー・メニュー中更新停止・追従計測・出現再試行', r == {'waitCue': True, 'clearCue': True, 'menuReturn': True, 'trackingUpdate': True, 'spawnRetry': True}, r)
@@ -1179,7 +1177,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     }""")
     check('内部一括: プレイヤー移動・走行・しゃがみ・ジャンプ・着地・障害物', all(r.get(k, False) for k in ['walkForward','diagonalNormalized','sprint','crouch','jump','landing','collisionStopsForward']), r)
     check('内部一括: 視点操作の無効値・上下限・画面レイ・3D標的追従', all(r.get(k, False) for k in ['lookInvalidSafe','lookHardClamped','lookAtInvalidSafe','lookAtRay','lookAtExtreme','lookAtWorldTarget']), r)
-    check('内部一括: Canvas描画の背景なし・標的3種・武器5種・ADS・被弾演出', all(r.get(k, False) for k in ['canvasTargetKinds','crosshairAdsHit','fullCanvasRender']), r)
+    check('内部一括: WebGL 3D描画の環境・標的3種・武器5種・ADS・被弾演出', all(r.get(k, False) for k in ['canvasTargetKinds','crosshairAdsHit','fullCanvasRender']), r)
     check('内部一括: HUDの通常・リロード・距離・ADS・追従・反応・範囲fallback', all(r.get(k, False) for k in ['hudBase','hudReloadRangeAds','hudTracking','hudReaction','hudAreaFallback']), r)
     check('内部一括: プレイヤー/描画/HUDの分岐マトリクスで実行時エラーなし', not errs, errs)
     close_ctx(ctx)
