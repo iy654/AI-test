@@ -620,7 +620,11 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       // Precision waits for existing targets, then spawns when clear.
       C.mode='precision'; G.targets=[__make3DTestTarget(W/2,H/2,.04,{id:502,kind:'prec',born:0,life:999})];
       G.spawnQueued=1; G.spawnT=0; __aim.test.update(.01); out.precisionBlocked=G.targets.length===1 && G.spawnQueued===1;
-      G.targets=[]; G.lastSpawn=null; G.spawnQueued=1; G.spawnT=0; __aim.test.update(.01); out.precisionSpawn=G.targets.length===1 && G.spawnQueued===0 && G.spawnT===.25;
+      G.targets=[]; G.lastSpawn=null; G.spawnQueued=1; G.spawnT=0;
+      const oldPrecisionOcclusion=Aim3D.isOccluded;
+      try { Aim3D.isOccluded=()=>false; __aim.test.update(.01); }
+      finally { Aim3D.isOccluded=oldPrecisionOcclusion; }
+      out.precisionSpawn=G.targets.length===1 && G.spawnQueued===0 && G.spawnT===.25;
       // End timer path is exercised with a minimal state.
       G.targets=[]; G.phase='running'; G.paused=false; G.t=99.99; G.limit=100; C.mode='flick'; G.spawnT=10;
       __aim.test.update(.02); out.timerEnd=G.phase==='result';
