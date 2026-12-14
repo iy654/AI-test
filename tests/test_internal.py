@@ -103,9 +103,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.lastSpawn={x:midX,y:midY};
       const repeatFallback = __aim.test.pickPos(.055);
       G.lastSpawn=null;
-      G.targets=[{st:'on',nx:(f.x0+20)/W,ny:midY/H,rn:.075}];
+      G.targets=[__make3DTestTarget(midX,H*.52,.075,{worldMove:{axis:[1,0,0],range:20}})];
       C.move='h'; const horizontalBlocked = __aim.test.pickPos(.075) === null;
-      G.targets=[{st:'on',nx:midX/W,ny:(f.y0+20)/H,rn:.075}];
+      G.targets=[__make3DTestTarget(midX,H*.52,.075,{worldMove:{axis:[0,1,0],range:20}})];
       C.move='v'; const verticalBlocked = __aim.test.pickPos(.075) === null;
       C.move='none';
       G.targets=[];
@@ -116,9 +116,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const moveFallback=!!__aim.test.pickPos(.03);
       const target=__aim.test.spawnTarget({pos:{x:W/2,y:H*.35},kind:'steel',life:5});
       const lifeFallback=__aim.test.spawnTarget({pos:{x:W*.4,y:H*.35},life:0}).life===pp.life;
-      C.move='h'; const horizontal=__aim.test.spawnTarget({pos:{x:W*.3,y:H*.35}});
-      C.move='v'; const vertical=__aim.test.spawnTarget({pos:{x:W*.7,y:H*.35}});
-      const spawnDirections=!!horizontal.worldMove && Math.abs(horizontal.worldMove.axis[0])>.5 && !!vertical.worldMove && vertical.worldMove.axis[1]===1 && horizontal.vx===0 && horizontal.vy===0 && vertical.vx===0 && vertical.vy===0;
+      G.targets=[]; G.lastSpawn=null; C.move='h'; const horizontal=__aim.test.spawnTarget({pos:{x:W*.3,y:H*.35}});
+      G.targets=[]; G.lastSpawn=null; C.move='v'; const vertical=__aim.test.spawnTarget({pos:{x:W*.7,y:H*.35}});
+      const spawnDirections=!!horizontal?.worldMove && Math.abs(horizontal.worldMove.axis[0])>.5 && Math.abs(horizontal.worldMove.axis[1])<1e-8 && !!vertical?.worldMove && vertical.worldMove.axis[1]===1 && !('vx' in horizontal) && !('vy' in horizontal);
       Math.random=old;
       return {fallbacks:pp.speed===.2 && pp.rn===.055*.62 && pp.interval===.7 && !!basic && !!repeatFallback && moveFallback,
         horizontalBlocked,verticalBlocked,full,target:!!target && target.kind==='steel' && target.life===5,lifeFallback,spawnDirections};
@@ -157,8 +157,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.t=0; G.rs='live'; __aim.test.update(.02); const reactionTargetGap=G.rs==='gap' && Math.abs(G.rWait-.58)<.001;
       G.rs='wait'; G.targets=[]; G.stats=__aim.test.newStats(); G.cool=0; G.phase='running'; G.paused=false; C.mode='reaction';
       const foul=__aim.test.fire() && G.stats.fouls===1 && G.stats.shots===0; const foulState={phase:G.phase,paused:G.paused,rs:G.rs,mode:C.mode,cool:G.cool,fouls:G.stats.fouls,shots:G.stats.shots};
-      C.mode='precision'; G.targets=[{id:78,nx:.5+100/W,ny:.5,rn:.05,st:'on',a:1,marks:[],kind:'prec',born:0,life:5},{id:79,nx:.5+200/W,ny:.5,rn:.05,st:'on',a:1,marks:[],kind:'prec',born:0,life:5}];
-      G.stats=__aim.test.newStats(); G.cool=0; G.view.x=0; G.view.y=0; __aim.test.fire();
+      C.mode='precision'; G.targets=[__make3DTestTarget(W/2+100,H/2,.05,{kind:'prec'}),__make3DTestTarget(W/2+200,H/2,.05,{kind:'prec'})];
+      G.stats=__aim.test.newStats(); G.cool=0; G.view.x=0; G.view.y=0; const precisionWeapon=__aim.test.weaponInfo(),precisionSpread=precisionWeapon.spread;precisionWeapon.spread=0;__aim.test.fire();precisionWeapon.spread=precisionSpread;
       const precisionBest=G.stats.impacts.length===1 && G.stats.impacts[0].dx<0;
       G.phase='menu'; const blocked=__aim.test.fire()===false;
       G.paused=true; G.phase='running'; const paused=__aim.test.fire()===false;
@@ -187,7 +187,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       C.mode='flick'; G.cueTimer=.01; __aim.test.update(.02); const clearCue=$('cue').classList.contains('hidden');
       G.phase='menu'; const oldT=G.t; __aim.test.update(.1); const menuReturn=G.t===oldT;
       G.phase='running'; C.mode='tracking'; G.view.x=0; G.view.y=0; G.stats=__aim.test.newStats();
-      G.targets=[{id:81,nx:.5,ny:.5,rn:.075,st:'on',a:1,marks:[],kind:'sil',spd:1,phase:0,ang:0}];
+      G.targets=[__make3DTestTarget(W/2,H/2,.075)];
       __aim.test.update(.02); const trackingUpdate=G.stats.trackTotal>0 && G.stats.trackT>0;
       const oldMax=DIFFP.normal.max; DIFFP.normal.max=1000; C.diff='normal'; C.mode='flick'; C.move='none'; G.t=0; G.spawnT=0;
       const f=__aim.field(); G.targets=[];
@@ -355,16 +355,16 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.targets=[{id:1,nx:.5,ny:.5,rn:.05,st:'out',a:1},{id:2,nx:.5,ny:.5,rn:.05,st:'in',a:.1}];
       const skippedTargets=__aim.test.fire() && G.stats.shots===1 && G.stats.misses===1;
       C.mode='tracking'; G.stats=__aim.test.newStats(); G.cool=0; G.view.x=0; G.view.y=0;
-      const live={id:3,nx:.5,ny:.5,rn:.075,st:'on',a:1,marks:[],kind:'sil'};
-      G.targets=[live]; const trackingHit=__aim.test.fire() && G.stats.hits===1 && live.st==='on';
+      const live=__make3DTestTarget(W/2,H/2,.075);
+      G.targets=[live]; const trackingWeapon=__aim.test.weaponInfo(),trackingSpread=trackingWeapon.spread;trackingWeapon.spread=0;const trackingHit=__aim.test.fire() && G.stats.hits===1 && live.st==='on';trackingWeapon.spread=trackingSpread;
       C.mode='flick'; G.stats=__aim.test.newStats(); G.cool=0;
-      const midR=__aim.test.rpx({rn:.075}); G.targets=[{id:4,nx:(W/2+midR*.5)/W,ny:.5,rn:.075,st:'on',a:1,marks:[],kind:'sil',born:0}];
+      const midR=__aim.test.rpx({rn:.075}); G.targets=[__make3DTestTarget(W/2+midR*.5,H/2,.075)];
       const weapon=__aim.test.weaponInfo(),oldSpread=weapon.spread; weapon.spread=0;
       const midFire=__aim.test.fire() && G.stats.score===100;
       weapon.spread=oldSpread;
       C.mode='reaction'; G.stats=__aim.test.newStats(); G.cool=0; G.rs='live'; G.rFirst=false; G.cueT=0; G.t=1;
-      const reactionTarget={id:5,nx:.5,ny:.5,rn:.075,st:'on',a:1,marks:[],kind:'steel',born:0,life:5};
-      G.targets=[reactionTarget]; const reactionHit=__aim.test.fire() && G.stats.rts.length===1 && G.rs==='gap';
+      const reactionTarget=__make3DTestTarget(W/2,H/2,.075,{kind:'steel'});
+      G.targets=[reactionTarget]; const reactionWeapon=__aim.test.weaponInfo(),reactionSpread=reactionWeapon.spread;reactionWeapon.spread=0;const reactionHit=__aim.test.fire() && G.stats.rts.length===1 && G.rs==='gap';reactionWeapon.spread=reactionSpread;
       const dead={st:'on',a:.2}; __aim.test.killTarget(dead); __aim.test.killTarget(dead);
       const killIdempotent=dead.st==='out' && dead.a===1;
       const f=__aim.field(), old=Math.random; Math.random=()=>.5;
@@ -461,7 +461,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       __aim.test.update(.02); const spawnSuccess=G.targets.length===1 && G.spawnQueued===0;
       Math.random=oldSpawnRandom;
 
-      const hitZone=(ratio,points)=>{G.phase='running';G.paused=false;G.cool=0;G.view.x=0;G.view.y=0;G.stats=__aim.test.newStats();const rad=__aim.test.rpx({rn:.075}),weapon=__aim.test.weaponInfo(),spread=__aim.test.weaponInfo().spread;weapon.spread=0;G.targets=[{id:1,nx:(W/2+rad*ratio)/W,ny:.5,rn:.075,st:'on',a:1,born:0,life:5,marks:[],kind:'sil'}];__aim.test.fire();weapon.spread=spread;return G.stats.score===points;};
+      const hitZone=(ratio,points)=>{G.phase='running';G.paused=false;G.cool=0;G.view.x=0;G.view.y=0;G.stats=__aim.test.newStats();const rad=__aim.test.rpx({rn:.075}),weapon=__aim.test.weaponInfo(),spread=weapon.spread;weapon.spread=0;G.targets=[__make3DTestTarget(W/2+rad*ratio,H/2,.075)];__aim.test.fire();weapon.spread=spread;return G.stats.score===points;};
       C.mode='flick'; const zone100=hitZone(.5,100), zone50=hitZone(.8,50);
 
       G.phase='running';G.paused=false;G.cool=.01;G.queued=true;G.stats=__aim.test.newStats();G.targets=[];
@@ -805,7 +805,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       out.worldTargets=G.targets.every(t=>!!t.world3d);
       const oldWeaponForRender=C.weapon;
       out.allWeaponDrawPaths=['handgun','shotgun','sniper','smg','assault'].every(weapon=>{C.weapon=weapon;render();return Aim3D.info().weaponParts>0;});
-      C.weapon='sniper';G.ads=.8;updateCrosshair();out.sniperCross=$('scope').classList.contains('active');G.ads=0;
+      const oldPhaseForScope=G.phase;G.phase='running';C.weapon='sniper';G.ads=.8;updateCrosshair();out.sniperCross=$('scope').classList.contains('active');G.ads=0;G.phase=oldPhaseForScope;updateCrosshair();
       render();updateHUD();out.normalRenderAndHud=true;C.weapon=oldWeaponForRender;
       G.reloadT = .5; updateHUD(); G.reloadT = 0; G.cool = .1; updateHUD(); G.cool = 0;
       S.lock = false; requestLock(); out.lockDisabled = G.lockWanted === false;
