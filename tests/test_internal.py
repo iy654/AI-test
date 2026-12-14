@@ -1045,8 +1045,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       out.textureLoads = window.__textureUploadCount >= 1 && window.__coverageImageConstructed >= 7;
       out.sceneBuilt = info.vertices > 0 && info.trees > 0;
 
-      // Find an actual generated tree collision, then aim through it to cover
-      // both the player blocker and line-of-sight occlusion paths deterministically.
+      // Find a real blocker and construct a ray through its 3D volume.
+      // Player collision uses a ground-plane radius; visibility uses a 3D sphere,
+      // so reusing the first collision point with an arbitrary fixed height is invalid.
       let blocked = null;
       for (let x=-90; x<=90 && !blocked; x+=1) {
         for (let z=-90; z<=90; z+=1) {
@@ -1057,9 +1058,18 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       let occluded = false;
       if (blocked) {
         const eye = [G.player.x, G.player.height + G.player.jumpY, 7 + G.player.z];
-        const center = [blocked.x, 5, blocked.z];
-        const endpoint = eye.map((v,i) => v + (center[i]-v)*2);
-        occluded = Aim3D.isOccluded(endpoint,camera);
+        // 2026-12-14 09:00 JST: 固定した中心高5では樹木の遮蔽物中心高と一致せず、
+        // 地上衝突点を3D球体の外側へ通す場合があるため、実際に遮蔽する高さを探索する。
+        for (let dx=-2; dx<=2 && !occluded; dx+=0.5) {
+          for (let dz=-2; dz<=2 && !occluded; dz+=0.5) {
+            const x=blocked.x+dx, z=blocked.z+dz;
+            if (!Aim3D.isPlayerBlocked(x,z)) continue;
+            for (let y=1.5; y<=22; y+=0.5) {
+              const endpoint=[eye[0]+(x-eye[0])*2, 2*y-eye[1], eye[2]+(z-eye[2])*2];
+              if (Aim3D.isOccluded(endpoint,camera)) { occluded=true; break; }
+            }
+          }
+        }
       }
       out.lineOfSightBlocker = occluded;
 
