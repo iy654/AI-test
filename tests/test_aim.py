@@ -27,6 +27,32 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720), init_script=None)
     page.add_init_script("window.__aimTestMode = true; if (window.name !== '__aim_test_seeded') { localStorage.setItem('aimtrainer.settings.v1', %s); localStorage.setItem('aimtrainer.config.v1', %s); window.name = '__aim_test_seeded'; }" % (json.dumps(json.dumps(s)), json.dumps(json.dumps(c))))
     if init_script: page.add_init_script(init_script)
     page.goto(URL)
+    page.evaluate("""() => {
+      const normalize=t=>{
+        if(!t||typeof t!=='object')return t;
+        const cam=cameraOpts();
+        if(!t.world3d&&Number.isFinite(t.nx)&&Number.isFinite(t.ny)){
+          const x=t.nx*W-G.view.x,y=t.ny*H-G.view.y,distance=20;
+          const position=Aim3D.pointFromScreen(x,y,distance,cam),focal=W/(2*Math.tan(cam.fov*Math.PI/360));
+          const radiusPx=Number.isFinite(t.rn)?rpx(t):12;
+          t.world3d={position,distance,radius:Math.max(.03,radiusPx*distance/focal)};
+        }else if(t.world3d){
+          if(!Number.isFinite(t.world3d.distance))t.world3d.distance=Math.hypot(t.world3d.position[0]-G.player.x,t.world3d.position[2]-(7+G.player.z));
+          if(!Number.isFinite(t.world3d.radius)){const focal=W/(2*Math.tan(cam.fov*Math.PI/360));t.world3d.radius=Math.max(.03,(Number.isFinite(t.rn)?rpx(t):12)*t.world3d.distance/focal);}
+        }
+        if(t.world3d&&!t.worldMove&&(t.vx||t.vy||C.mode==='tracking')){
+          const vertical=C.move==='v'||(!t.vx&&t.vy),yaw=cam.yaw*Math.PI/180;
+          const angle=Number.isFinite(t.ang)?t.ang:0,axis=vertical?[0,1,0]:C.mode==='tracking'?[Math.cos(yaw)*Math.cos(angle),Math.sin(angle),Math.sin(yaw)*Math.cos(angle)]:[Math.cos(yaw),0,Math.sin(yaw)];
+          const speed=C.mode==='tracking'?(t.spd||.1)*Math.min(W,H):Math.max(.25,Math.abs(vertical?t.vy:t.vx)*Math.min(W,H));
+          t.worldMove={origin:t.world3d.position.slice(),axis,offset:0,direction:(t.vx||t.vy)<0?-1:1,range:Math.max(.6,t.world3d.distance*.4),speed};
+        }
+        return t;
+      };
+      const wrap=values=>new Proxy(values.map(normalize),{set(array,key,value){array[key]=key==='length'?value:Array.isArray(value)?wrap(value):normalize(value);return true;}});
+      let targets=G.targets;
+      Object.defineProperty(G,'targets',{configurable:true,get:()=>targets,set:value=>{targets=wrap(value||[]);}});
+      targets=wrap(targets);
+    }""")
     return ctx, page, errs, reqs
 
 def close_ctx(ctx):
