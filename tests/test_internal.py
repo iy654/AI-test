@@ -479,9 +479,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.phase='countdown'; G.paused=false; G.cd=.01; G.lastCount=1; C.mode='flick';
       __aim.test.update(.02); const countdownBegin=G.phase==='running';
       G.phase='running'; G.paused=false; G.t=0; G.limit=999; G.cool=0; G.targets=[]; G.spawnT=0; G.spawnQueued=1; C.diff='normal'; C.mode='flick';
-      const oldSpawnRandom=Math.random; Math.random=()=>.5;
+      const oldSpawnRandom=Math.random,oldSpawnOcclusion=Aim3D.isOccluded;
+      Math.random=()=>.5;Aim3D.isOccluded=()=>false;
       __aim.test.update(.02); const spawnSuccess=G.targets.length===1 && G.spawnQueued===0;
-      Math.random=oldSpawnRandom;
+      Math.random=oldSpawnRandom;Aim3D.isOccluded=oldSpawnOcclusion;
 
       const hitZone=(ratio,points)=>{G.phase='running';G.paused=false;G.cool=0;G.view.x=0;G.view.y=0;G.stats=__aim.test.newStats();const rad=__aim.test.rpx({rn:.075}),weapon=__aim.test.weaponInfo(),spread=weapon.spread;weapon.spread=0;G.targets=[__make3DTestTarget(W/2+rad*ratio,H/2,.075)];__aim.test.fire();weapon.spread=spread;return G.stats.score===points;};
       C.mode='flick'; const zone100=hitZone(.5,100), zone50=hitZone(.8,50);
