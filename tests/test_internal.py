@@ -161,8 +161,12 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       C.mode='reaction'; G.phase='running'; G.paused=false; G.t=0; G.limit=999; G.targets=[];
       G.rs='gap'; G.rWait=.01; __aim.test.update(.02); const gap=G.rs==='wait'; const gapState={phase:G.phase,paused:G.paused,rs:G.rs,rWait:G.rWait,mode:C.mode,targets:G.targets.length};
       G.rs='wait'; G.rWait=.01; G.targets=[]; __aim.test.update(.02); const live=G.rs==='live' && G.targets.length>0; const liveState={phase:G.phase,paused:G.paused,rs:G.rs,rWait:G.rWait,mode:C.mode,targets:G.targets.length};
-      G.targets=[__make3DTestTarget(W/2,H/2,.05,{id:77,kind:'steel',born:0,life:.001})];
-      G.t=0; G.rs='live'; __aim.test.update(.02); const reactionTargetGap=G.rs==='gap' && Math.abs(G.rWait-.58)<.001;
+      // 2026-12-14 09:00 JST: 標的の寿命切れでgapへ移行する旧仕様は廃止。実際の命中による撃破を検証する。
+      G.targets=[__make3DTestTarget(W/2,H/2,.05,{id:77,kind:'steel',born:0,life:Infinity})];
+      G.t=0; G.rs='live'; G.rFirst=false; G.cool=0; G.view.x=0; G.view.y=0;
+      const reactionWeapon=__aim.test.weaponInfo(),reactionSpread=reactionWeapon.spread;reactionWeapon.spread=0;
+      __aim.test.fire();reactionWeapon.spread=reactionSpread;__aim.test.update(.02);
+      const reactionTargetGap=G.rs==='gap' && Math.abs(G.rWait-.58)<.001;
       G.rs='wait'; G.targets=[]; G.stats=__aim.test.newStats(); G.cool=0; G.phase='running'; G.paused=false; C.mode='reaction';
       const foul=__aim.test.fire() && G.stats.fouls===1 && G.stats.shots===0; const foulState={phase:G.phase,paused:G.paused,rs:G.rs,mode:C.mode,cool:G.cool,fouls:G.stats.fouls,shots:G.stats.shots};
       C.mode='precision'; G.targets=[__make3DTestTarget(W/2+100,H/2,.05,{kind:'prec'}),__make3DTestTarget(W/2+200,H/2,.05,{kind:'prec'})];
@@ -190,7 +194,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     }""")
     check('内部: 設定値の数値変換と一時停止・再開の早期return', r == {'numericTime': True, 'stringConfig': True, 'menuNoop': True, 'alreadyPaused': True, 'resumed': True, 'resumeNoop': True}, r)
     r = p.evaluate("""() => {
-      G.phase='running'; G.paused=false; C.mode='reaction'; G.rs='wait'; G.cueTimer=.01;
+      G.phase='running'; G.paused=false; C.mode='reaction'; G.rs='wait'; G.rWait=10; G.cueTimer=.01;
       __aim.test.update(.02); const waitCue=$('cue').textContent.includes('待機');
       C.mode='flick'; G.cueTimer=.01; __aim.test.update(.02); const clearCue=$('cue').classList.contains('hidden');
       G.phase='menu'; const oldT=G.t; __aim.test.update(.1); const menuReturn=G.t===oldT;
@@ -358,7 +362,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.stats=__aim.test.newStats(); C.mode='flick'; G.t=0; G.limit=100; G.spawnT=100;
       G.targets=[__make3DTestTarget(W/2,H/2,.05,{id:999,born:0,life:.001,kind:'sil'})];
       __aim.test.update(.02); const expired=G.stats.expired===0 && G.targets.some(t=>t.id===999 && t.st!=='out');
-      C.mode='precision'; G.targets=[]; G.spawnT=0; G.spawnQueued=1; __aim.test.update(.02); const precisionSpawn=G.targets.length>0;
+      C.mode='precision'; G.targets=[]; G.spawnT=0; G.spawnQueued=1;
+      const oldOcclusion=Aim3D.isOccluded;Aim3D.isOccluded=()=>false;
+      __aim.test.update(.02);Aim3D.isOccluded=oldOcclusion;
+      const precisionSpawn=G.targets.length>0&&G.spawnQueued===0;
       C.mode='flick'; G.stats=__aim.test.newStats(); G.cool=0;
       G.targets=[__make3DTestTarget(W/2,H/2,.05,{id:1,st:'out',a:1}),__make3DTestTarget(W/2,H/2,.05,{id:2,st:'in',a:.1})];
       const skippedTargets=__aim.test.fire() && G.stats.shots===1 && G.stats.misses===1;
