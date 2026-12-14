@@ -29,6 +29,32 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     L=p.evaluate('__aim.test.lookLimits()')
     check('視点: 水平可動範囲は左右各180度（合計360度）',
           abs(L['x']/p.evaluate('__aim.test.pixelsPerDegree()')-180)<1e-6,L)
+    mouse=p.evaluate("""() => {
+      G.view.x=0;G.view.y=0;__aim.test.mouseLookBy(450,-445);__aim.test.mouseLookBy(450,-445);
+      const top=Aim3D.cameraInfo(cameraOpts()).direction;
+      const yaw=__aim.test.viewYawDegrees(),pitch=cameraOpts().pitch;
+      G.view.x=0;G.view.y=0;for(let i=0;i<4;i++)__aim.test.mouseLookBy(-225,445);
+      const bottom=Aim3D.cameraInfo(cameraOpts()).direction;
+      const oldLock=Object.getOwnPropertyDescriptor(document,'pointerLockElement');
+      Object.defineProperty(document,'pointerLockElement',{configurable:true,get:()=>cv});
+      G.view.x=0;G.view.y=0;__aim.test.mouseLookBy(900,-890);
+      const lockedYaw=__aim.test.viewYawDegrees(),lockedPitch=cameraOpts().pitch;
+      if(oldLock)Object.defineProperty(document,'pointerLockElement',oldLock);else delete document.pointerLockElement;
+      G.view.x=0;G.view.y=0;
+      return {yaw,pitch,lockedYaw,lockedPitch,top:top[1],bottom:bottom[1],limit:__aim.test.lookLimits().up*55/H};
+    }""")
+    check('FPSマウス入力: 左右の角度換算が一定で、上下は±89度に制限',
+          abs(mouse['yaw']-90)<1e-6 and abs(mouse['pitch']-89)<1e-6 and abs(mouse['lockedYaw']-90)<1e-6 and abs(mouse['lockedPitch']-89)<1e-6 and mouse['top']>.999 and mouse['bottom']<-.999 and abs(mouse['limit']-89)<1e-6,mouse)
+    rotation=p.evaluate("""() => {
+      G.view.x=0;G.view.y=0;const ppd=__aim.test.pixelsPerDegree(),directions=[];
+      for(let i=0;i<4;i++){__aim.test.lookBy(ppd*90,0,true);directions.push(Aim3D.cameraInfo(cameraOpts()).direction);}
+      G.view.x=0;G.view.y=-__aim.test.lookLimits().up;const up=Aim3D.cameraInfo(cameraOpts()).direction;
+      G.view.y=__aim.test.lookLimits().down;const down=Aim3D.cameraInfo(cameraOpts()).direction;
+      G.view.x=0;G.view.y=0;
+      return {loop:directions[0][0]>.999&&directions[1][2]>.999&&directions[2][0]<-.999&&directions[3][2]<-.999,up:up[1]>.999,down:down[1]<-.999};
+    }""")
+    check('視点: 入力90度ごとに全周回転し、真上・真下まで向ける',
+          rotation=={'loop':True,'up':True,'down':True},rotation)
     turn=p.evaluate("""() => {
       const d=[0,90,180,270].map(y=>Aim3D.cameraInfo({yaw:y}).direction);
       return {frontRear:d[0].reduce((v,n,i)=>v+n*d[2][i],0),rightLeft:d[1].reduce((v,n,i)=>v+n*d[3][i],0)};

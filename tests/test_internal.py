@@ -122,13 +122,14 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.targets=[]; G.lastSpawn=null; C.move=null;
       const moveFallback=!!__aim.test.pickPos(.03);
       const target=__aim.test.spawnTarget({pos:{x:W/2,y:H*.35},kind:'steel',life:5});
-      const lifeTarget=__aim.test.spawnTarget({pos:{x:W*.4,y:H*.35},life:0}); const lifeFallback=!!lifeTarget && lifeTarget.life===pp.life;
+      G.targets=[]; G.lastSpawn=null;
+      const lifeTarget=__aim.test.spawnTarget({pos:{x:W*.4,y:H*.35},life:0}); const lifeFallback=!!lifeTarget && lifeTarget.life===Infinity;
       G.targets=[]; G.lastSpawn=null; C.move='h'; const horizontal=__aim.test.spawnTarget({pos:{x:W*.3,y:H*.35}});
       G.targets=[]; G.lastSpawn=null; C.move='v'; const vertical=__aim.test.spawnTarget({pos:{x:W*.7,y:H*.35}});
       const spawnDirections=!!horizontal?.worldMove && Math.abs(horizontal.worldMove.axis[0])>.5 && Math.abs(horizontal.worldMove.axis[1])<1e-8 && !!vertical?.worldMove && vertical.worldMove.axis[1]===1 && !('vx' in horizontal) && !('vy' in horizontal);
       Math.random=old; Aim3D.isOccluded=oldOccluded;
       return {fallbacks:pp.speed===.2 && pp.rn===.055*.62 && pp.interval===.7 && !!basic && !!repeatFallback && moveFallback,
-        horizontalBlocked,verticalBlocked,full,target:!!target && target.kind==='steel' && target.life===5,lifeFallback,spawnDirections};
+        horizontalBlocked,verticalBlocked,full,target:!!target && target.kind==='steel' && target.life===Infinity,lifeFallback,spawnDirections};
     }""")
     check('内部: 難易度・サイズ・頻度の不正値と標的配置の全分岐', r == {'fallbacks': True, 'horizontalBlocked': True, 'verticalBlocked': True, 'full': True, 'target': True, 'lifeFallback': True, 'spawnDirections': True}, r)
 
@@ -229,7 +230,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       __aim.test.showResult(poor,prev); const reactionPrev=$('rTable').innerHTML.includes('フライング') && $('rTable').innerHTML.includes('neg');
       __aim.test.showResult(tracking,prev); const trackingPrev=$('rTable').innerHTML.includes('追従率') && $('rTable').innerHTML.includes('neg');
       __aim.test.showResult(precision,prev); const precisionPrev=$('rTable').innerHTML.includes('グルーピング') && $('rTable').innerHTML.includes('neg');
-      return {drawKinds:true,renderExecutes,noShot:noShotAdvice.includes('射撃がありません'),poor:['命中率','着弾','反応時間','フライング','時間切れ'].every(x=>poorAdvice.includes(x)),tracking:trackingAdvice.includes('追従率'),precision:precisionAdvice.includes('散布'),good:goodAdvice.includes('弱点'),reactionPrev,trackingPrev,precisionPrev};
+      return {drawKinds:true,renderExecutes,noShot:noShotAdvice.includes('射撃がありません'),poor:['命中率','着弾','反応時間','フライング'].every(x=>poorAdvice.includes(x)),tracking:trackingAdvice.includes('追従率'),precision:precisionAdvice.includes('散布'),good:goodAdvice.includes('弱点'),reactionPrev,trackingPrev,precisionPrev};
     }""")
     check('内部: 通常描画と結果画面の全改善アドバイス分岐', r == {'drawKinds': True, 'renderExecutes': True, 'noShot': True, 'poor': True, 'tracking': True, 'precision': True, 'good': True, 'reactionPrev': True, 'trackingPrev': True, 'precisionPrev': True}, r)
 
@@ -298,7 +299,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const countdownLost=G.paused===true;
       G.paused=false; G.phase='running'; G.lockWanted=false;
       Object.defineProperty(document,'pointerLockElement',{configurable:true,get:()=>cv});
-      const view0={...G.view};
+      let view0={...G.view};
       const skipped= new MouseEvent('mousemove');
       Object.defineProperties(skipped,{movementX:{value:20},movementY:{value:20}});
       G.skipMoves=1; document.dispatchEvent(skipped);
@@ -306,21 +307,23 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const spike=new MouseEvent('mousemove');
       Object.defineProperties(spike,{movementX:{value:500},movementY:{value:0}});
       document.dispatchEvent(spike);
-      const skipSpike=G.view.x===view0.x && G.view.y===view0.y;
+      const skipSpike=G.view.x!==view0.x && G.view.y===view0.y;
       const verticalSpike=new MouseEvent('mousemove');
       Object.defineProperties(verticalSpike,{movementX:{value:0},movementY:{value:500}});
       document.dispatchEvent(verticalSpike);
-      const skipVerticalSpike=G.view.x===view0.x && G.view.y===view0.y;
+      const skipVerticalSpike=G.view.x!==view0.x && G.view.y!==view0.y;
+      view0={...G.view};
       G.paused=true;
       const pausedMove=new MouseEvent('mousemove');
       Object.defineProperties(pausedMove,{movementX:{value:10},movementY:{value:10}});
       document.dispatchEvent(pausedMove);
       const pauseBlocksMove=G.view.x===view0.x && G.view.y===view0.y;
       G.paused=false;
+      const beforeNormal={...G.view};
       const normal=new MouseEvent('mousemove');
       Object.defineProperties(normal,{movementX:{value:5},movementY:{value:-5}});
       document.dispatchEvent(normal);
-      const lockMove=G.view.x!==view0.x || G.view.y!==view0.y;
+      const lockMove=G.view.x!==beforeNormal.x || G.view.y!==beforeNormal.y;
       Object.defineProperty(document,'pointerLockElement',{configurable:true,get:()=>null});
       const fallbackBefore={...G.view};
       const fallback=new MouseEvent('mousemove');
@@ -354,8 +357,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       C.time=0; S.lock=false; __aim.startSession(); const timeFallback=G.limit===60; __aim.test.stopLoop(); G.phase='running'; G.paused=false;
       G.stats=__aim.test.newStats(); C.mode='flick'; G.t=0; G.limit=100; G.spawnT=100;
       G.targets=[__make3DTestTarget(W/2,H/2,.05,{id:999,born:0,life:.001,kind:'sil'})];
-      __aim.test.update(.02); const expired=G.stats.expired===1;
-      C.mode='precision'; G.targets=[]; G.spawnT=0; __aim.test.update(.02); const precisionSpawn=G.targets.length>0;
+      __aim.test.update(.02); const expired=G.stats.expired===0 && G.targets.some(t=>t.id===999 && t.st!=='out');
+      C.mode='precision'; G.targets=[]; G.spawnT=0; G.spawnQueued=1; __aim.test.update(.02); const precisionSpawn=G.targets.length>0;
       C.mode='flick'; G.stats=__aim.test.newStats(); G.cool=0;
       G.targets=[__make3DTestTarget(W/2,H/2,.05,{id:1,st:'out',a:1}),__make3DTestTarget(W/2,H/2,.05,{id:2,st:'in',a:.1})];
       const skippedTargets=__aim.test.fire() && G.stats.shots===1 && G.stats.misses===1;
@@ -461,7 +464,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
 
       G.phase='countdown'; G.paused=false; G.cd=.01; G.lastCount=1; C.mode='flick';
       __aim.test.update(.02); const countdownBegin=G.phase==='running';
-      G.phase='running'; G.paused=false; G.t=0; G.limit=999; G.cool=0; G.queued=false; G.targets=[]; G.spawnT=0; G.spawnQueued=1; C.diff='normal'; C.mode='flick';
+      G.phase='running'; G.paused=false; G.t=0; G.limit=999; G.cool=0; G.targets=[]; G.spawnT=0; G.spawnQueued=1; C.diff='normal'; C.mode='flick';
       const oldSpawnRandom=Math.random; Math.random=()=>.5;
       __aim.test.update(.02); const spawnSuccess=G.targets.length===1 && G.spawnQueued===0;
       Math.random=oldSpawnRandom;
@@ -469,16 +472,16 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const hitZone=(ratio,points)=>{G.phase='running';G.paused=false;G.cool=0;G.view.x=0;G.view.y=0;G.stats=__aim.test.newStats();const rad=__aim.test.rpx({rn:.075}),weapon=__aim.test.weaponInfo(),spread=weapon.spread;weapon.spread=0;G.targets=[__make3DTestTarget(W/2+rad*ratio,H/2,.075)];__aim.test.fire();weapon.spread=spread;return G.stats.score===points;};
       C.mode='flick'; const zone100=hitZone(.5,100), zone50=hitZone(.8,50);
 
-      G.phase='running';G.paused=false;G.cool=.01;G.queued=true;G.stats=__aim.test.newStats();G.targets=[];
-      __aim.test.update(.02); const queuedShot=G.stats.shots===1 && !G.queued;
+      G.phase='running';G.paused=false;C.weapon='handgun';G.cool=.01;G.triggerHeld=false;G.stats=__aim.test.newStats();G.targets=[];G.spawnT=10;
+      __aim.test.update(.02); const cooldownClickIgnored=G.stats.shots===0 && G.cool===0;
 
       const prevMode=C.mode; C.mode='precision';
       const noGroup={mode:'precision',diff:'normal',size:'M',move:'none',freq:'mid',time:60,score:0,hits:0,shots:0,misses:0,acc:0,avgRt:null,bestRt:null,avgErrPct:null,avgErrPx:null,expired:0,fouls:0,trackPct:null,group:null};
       __aim.test.showResult(noGroup,null); const groupFallback=$('rTable').innerHTML.includes('>-</b>');
       C.mode=prevMode; G.phase='menu'; G.paused=false; G.targets=[]; __aim.test.setAudio(null);
-      return {objectLoad,objectCatch,historyCatch,webkit,audioPaths,dprDefault,fallbackOk,noTargetFallback,trackingPlacement,stationaryMove,sessionFallback,countdownBegin,spawnSuccess,zone100,zone50,queuedShot,groupFallback};
+      return {objectLoad,objectCatch,historyCatch,webkit,audioPaths,dprDefault,fallbackOk,noTargetFallback,trackingPlacement,stationaryMove,sessionFallback,countdownBegin,spawnSuccess,zone100,zone50,cooldownClickIgnored,groupFallback};
     }""")
-    check('内部: 未実行だった保存・音声・配置・射撃・集計分岐', r == {'objectLoad': True, 'objectCatch': True, 'historyCatch': True, 'webkit': True, 'audioPaths': True, 'dprDefault': True, 'fallbackOk': True, 'noTargetFallback': True, 'trackingPlacement': True, 'stationaryMove': True, 'sessionFallback': True, 'countdownBegin': True, 'spawnSuccess': True, 'zone100': True, 'zone50': True, 'queuedShot': True, 'groupFallback': True}, r)
+    check('内部: 未実行だった保存・音声・配置・射撃・集計分岐', r == {'objectLoad': True, 'objectCatch': True, 'historyCatch': True, 'webkit': True, 'audioPaths': True, 'dprDefault': True, 'fallbackOk': True, 'noTargetFallback': True, 'trackingPlacement': True, 'stationaryMove': True, 'sessionFallback': True, 'countdownBegin': True, 'spawnSuccess': True, 'zone100': True, 'zone50': True, 'cooldownClickIgnored': True, 'groupFallback': True}, r)
 
     r = p.evaluate("""async () => {
       const ownGet=Object.getOwnPropertyDescriptor(localStorage,'getItem');
@@ -595,7 +598,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       // Countdown tick with an intermediate number, followed by a non-expiring running update.
       G.phase='countdown'; G.paused=false; G.cd=2.2; G.lastCount=4;
       __aim.test.update(.1); out.countdownTick=G.lastCount===3 && $('cue').textContent==='3';
-      G.phase='running'; G.paused=false; G.t=0; G.limit=100; G.cool=0; G.queued=false;
+      G.phase='running'; G.paused=false; G.t=0; G.limit=100; G.cool=0;
       C.mode='flick'; C.diff='normal'; C.move='none'; G.targets=[]; G.spawnT=10;
       __aim.test.update(.01); out.flickNoSpawn=G.targets.length===0 && G.spawnT>0;
       // Target expiration and reaction wait when another live target prevents transition.
@@ -619,7 +622,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       $('sRecoilAmt').value='1.4'; fireEvent('sRecoilAmt','input'); out.recoilAmt=S.recoilAmt===1.4;
       $('sVol').value='.3'; fireEvent('sVol','input'); out.volume=S.volume===.3;
       $('sCrossSize').value='14'; fireEvent('sCrossSize','input'); out.crossSize=S.crossSize===14;
-      $('sLock').checked=false; fireEvent('sLock','change'); out.lock=S.lock===false;
+      $('sCrossThickness').value='4'; fireEvent('sCrossThickness','input'); out.crossThickness=S.crossThickness===4;
+      $('sCrossType').value='square'; fireEvent('sCrossType','change'); out.crossType=S.crossType==='square';
+      out.lock=!$('sLock') && S.lock===false;
       $('sRecoil').checked=false; fireEvent('sRecoil','change'); out.recoil=S.recoil===false;
       $('sShake').checked=false; fireEvent('sShake','change'); out.shake=S.shake===false;
       $('sFlash').checked=false; fireEvent('sFlash','change'); out.flash=S.flash===false;
@@ -695,8 +700,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       C.weapon = 'not-a-weapon'; out.weaponFallback = weaponInfo() === WEAPONS.assault; C.weapon = oldWeapon;
 
       const mag = weaponInfo().mag, oldReload = S.reload;
-      S.reload = true; G.reloadT = 0; G.ammo = 0; G.queued = true; G.triggerHeld = true;
-      out.reloadStarts = startReload() && G.reloadT > 0 && !G.queued && !G.triggerHeld;
+      S.reload = true; G.reloadT = 0; G.ammo = 0; G.triggerHeld = true;
+      out.reloadStarts = startReload() && G.reloadT > 0 && !G.triggerHeld;
       G.reloadT = 0; G.ammo = mag; out.reloadFull = startReload() === false;
       G.ammo = 0; G.reloadT = 1; out.reloadActive = startReload() === false;
       G.reloadT = 0; S.reload = false; out.reloadDisabled = startReload() === false; S.reload = oldReload;
@@ -769,11 +774,14 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
 
       const oldTestMode = window.__aimTestMode, oldFsEnabled = Object.getOwnPropertyDescriptor(document,'fullscreenEnabled');
       const oldRequestFs = Object.getOwnPropertyDescriptor(document.documentElement,'requestFullscreen');
+      let fullscreenCalls=0;
       window.__aimTestMode = false;
       Object.defineProperty(document,'fullscreenEnabled',{configurable:true,value:true});
-      Object.defineProperty(document.documentElement,'requestFullscreen',{configurable:true,value:()=>Promise.resolve()});
-      startSession(); __aim.test.stopLoop();
-      out.fullscreenRequestPath = G.phase === 'countdown';
+      Object.defineProperty(document.documentElement,'requestFullscreen',{configurable:true,value:()=>{fullscreenCalls++;return Promise.resolve();}});
+      startSession();
+      out.fullscreenRequestPath = G.phase === 'countdown' && fullscreenCalls===1;
+      pauseGame(); resumeGame(); __aim.test.stopLoop();
+      out.fullscreenResumePath = !G.paused && fullscreenCalls===2;
       window.__aimTestMode = oldTestMode;
       if(oldFsEnabled) Object.defineProperty(document,'fullscreenEnabled',oldFsEnabled); else delete document.fullscreenEnabled;
       if(oldRequestFs) Object.defineProperty(document.documentElement,'requestFullscreen',oldRequestFs); else delete document.documentElement.requestFullscreen;
@@ -785,9 +793,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       out.reloadUpdate = reloadTick && G.reloadT === 0 && G.ammo === weaponInfo().mag;
       S.reload = true; G.reloadT = .1; out.fireReloadGuard = fire() === false;
       G.reloadT = 0; G.ammo = 0; out.fireEmptyAmmoGuard = fire() === false && G.reloadT > 0;
-      S.reload = false; G.reloadT = 0; G.cool = .1; G.queued = false;
-      out.fireCooldownQueue = fire() === false && G.queued;
-      G.cool = 0; G.queued = false; G.triggerHeld = false;
+      S.reload = false; G.reloadT = 0; G.cool = .1; C.weapon='handgun';G.stats=newStats();G.triggerHeld=true;
+      const cooldownClick=fire()===false;update(.11);
+      out.fireCooldownInputIgnored = cooldownClick && G.stats.shots===0 && G.cool===0;
+      G.cool = 0; G.triggerHeld = false;
 
       C.mode = 'tracking'; G.targets = [__make3DTestTarget(W/2,H/2,.04,{id:701,kind:'sil',born:0,life:999,ang:0,spd:.2})];
       G.stats = newStats(); G.t = 1; update(.016);
@@ -810,7 +819,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       out.worldTargets=G.targets.every(t=>!!t.world3d);
       const oldWeaponForRender=C.weapon;
       out.allWeaponDrawPaths=['handgun','shotgun','sniper','smg','assault'].every(weapon=>{C.weapon=weapon;render();return Aim3D.info().weaponParts>0;});
-      const oldPhaseForScope=G.phase;G.phase='running';C.weapon='sniper';G.ads=.8;updateCrosshair();out.sniperCross=$('scope').classList.contains('active');G.ads=0;G.phase=oldPhaseForScope;updateCrosshair();
+      const oldPhaseForScope=G.phase,oldCrossType=S.crossType;G.phase='running';C.weapon='sniper';S.crossType='square';G.ads=.8;updateCrosshair();out.sniperCross=$('scope').classList.contains('active')&&!$('crosshair').classList.contains('hidden');out.crosshairShape=$('crosshair').dataset.shape==='square';S.crossType=oldCrossType;G.ads=0;G.phase=oldPhaseForScope;updateCrosshair();
       render();updateHUD();out.normalRenderAndHud=true;C.weapon=oldWeaponForRender;
       G.reloadT = .5; updateHUD(); G.reloadT = 0; G.cool = .1; updateHUD(); G.cool = 0;
       S.lock = false; requestLock(); out.lockDisabled = G.lockWanted === false;
@@ -1164,7 +1173,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.targets=[];
       for(const kind of ['sil','steel','prec'])G.targets.push(__make3DTestTarget(W/2,H*.45,.06,{id:G.targets.length+1,kind,marks:[{dx:0,dy:0}]}));
       out.worldTargetKinds=G.targets.every(t=>!!t.world3d);
-      C.weapon='sniper';G.ads=.9;updateCrosshair();out.crosshairAdsHit=$('scope').classList.contains('active');G.ads=0;updateCrosshair();
+      C.weapon='sniper';G.ads=.9;updateCrosshair();out.crosshairAdsHit=$('scope').classList.contains('active')&&!$('crosshair').classList.contains('hidden');G.ads=0;updateCrosshair();
       render();out.fullWebGLRender=!!Aim3D.supported;
       updateHUD();
       out.hudBase=$('hReady').textContent.length>0&&$('hAmmo').textContent.length>0;

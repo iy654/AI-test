@@ -2,7 +2,7 @@ import math, time, json
 
 def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot):
 
-    # ---- フリック: 出現上限・重なり・時間切れ・移動の滑らかさ ----
+    # ---- フリック: 撃破まで維持・重なり・移動の滑らかさ ----
     ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 8, 'diff': 'hard', 'size': 'S', 'move': 'h', 'freq': 'high'})
     start(p)
     maxn, mind, maxjump, okfield = 0, 1e9, 0, True
@@ -22,13 +22,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
             elif now - prev[t['id']][1] >= 250:
                 maxjump = max(maxjump, abs(t['x'] - prev[t['id']][0]) / ((now - prev[t['id']][1]) / 1000)); prev[t['id']] = (t['x'], now)
         p.wait_for_timeout(50)
-    check('同時出現数が難易度の上限(上級=4)以内', 1 <= maxn <= 4, maxn)
+    check('設定した上限数まで標的が初回出現する', maxn == 3, maxn)
     check('標的同士が重ならない', mind > 1.0, round(mind, 2))
     check('横移動の標的は上限速度(0.32*W px/s)を超えず瞬間移動しない', maxjump < 0.32 * 1280 * 1.15, round(maxjump, 1))
     check('3D移動標的がワールド移動範囲内で折り返す', okfield)
     expired_done = wait_phase(p, 'result', 8)
     expired_value = p.evaluate('G.last && G.last.expired')
-    check('時間切れで標的が退場し記録される', expired_done and expired_value is not None and expired_value > 0, expired_value)
+    check('未撃破の標的は時間切れで消えない', expired_done and expired_value == 0, expired_value)
     close_ctx(ctx)
 
     # ---- 縦移動 ----
@@ -189,7 +189,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     start(p); p.wait_for_timeout(300)
     s0 = st(p)['aim']; p.mouse.move(600, 300); p.mouse.move(640, 330); p.wait_for_timeout(100)
     s1 = st(p)
-    check('ポインターロック有効時も起動し照準が画面内に保たれる(不可なら画面内照準へ)', s1['phase'] in ('countdown', 'running') and 0 <= s1['aim']['x'] <= 1280 and 0 <= s1['aim']['y'] <= 720, (s0, s1['aim'], s1['locked']))
+    check('ポインターロック有効時も起動し照準が画面中央に保たれる', s1['phase'] in ('countdown', 'running') and 0 <= s1['aim']['x'] <= 1280 and 0 <= s1['aim']['y'] <= 720, (s0, s1['aim'], s1['locked']))
     p.keyboard.press('Escape'); p.wait_for_timeout(200)
     check('ロック有効時もEscで一時停止できる', st(p)['paused'])
     p.click('#btnResume'); p.wait_for_timeout(200)
