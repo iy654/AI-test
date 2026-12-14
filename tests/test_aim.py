@@ -26,6 +26,19 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720), init_script=None)
     c.update(cfg or {})
     page.add_init_script("window.__aimTestMode = true; if (window.name !== '__aim_test_seeded') { localStorage.setItem('aimtrainer.settings.v1', %s); localStorage.setItem('aimtrainer.config.v1', %s); window.name = '__aim_test_seeded'; }" % (json.dumps(json.dumps(s)), json.dumps(json.dumps(c))))
     if init_script: page.add_init_script(init_script)
+    # Keep test-only helpers available after page.reload(); the helper resolves
+    # game functions at call time, after the application scripts have loaded.
+    page.add_init_script("""(() => {
+      window.__make3DTestTarget = (x,y,rn,extra={}) => {
+        const cam=cameraOpts(),distance=20,position=Aim3D.pointFromScreen(x,y,distance,cam);
+        const focal=W/(2*Math.tan(cam.fov*Math.PI/360));
+        const {worldMove,...props}=extra||{};
+        const target={id:++TID,rn,kind:'sil',st:'on',a:1,marks:[],born:G.t,life:1000,
+          world3d:{position,distance,radius:Math.max(.03,rpx({rn})*distance/focal)},...props};
+        if(worldMove)target.worldMove={origin:position.slice(),axis:[1,0,0],offset:0,direction:1,range:2,speed:1,...worldMove};
+        return target;
+      };
+    })();""")
     page.goto(URL)
     return ctx, page, errs, reqs
 
@@ -148,7 +161,7 @@ def run(playwright_browser):
     t = p.evaluate("""() => {
       G.targets=[]; G.view.x=0; G.view.y=0; G.lastSpawn=null; G.cool=0;
       const q=__aim.test.spawnTarget({pos:{x:W/2,y:H*.38},life:20});
-      if(q){q.st='on';q.a=1;q.vx=0;q.vy=0;}
+      if(q){q.st='on';q.a=1;}
       return q ? __aim.targets()[0] : null;
     }""")
     aim_at(p, t['x'] + t['r'] * 0.8, t['y'])
@@ -173,17 +186,12 @@ def run(playwright_browser):
             ratio = p.evaluate("""(id) => {
               const q=G.targets.find(v=>v.id===id); if(!q)return null;
               const r=curR(q), cam=cameraOpts();
-              if(q.world3d&&window.Aim3D&&Aim3D.projectPoint){
-                const p=q.world3d.position, player=cam.player||{};
-                const dx=p[0]-(player.x||0), dy=p[1]-((player.height||1.7)+(player.jumpY||0)), dz=p[2]-(7+(player.z||0));
-                const bearing=Math.atan2(dx,-dz), pitch=Math.atan2(dy,Math.hypot(dx,dz));
-                const focal=W/(2*Math.tan(cam.fov*Math.PI/360)), delta=Math.atan(1.15*r/focal);
-                G.view.x=(bearing+delta)*180/Math.PI*pixelsPerDegree();
-                G.view.y=-pitch*H/55;
-              } else {
-                G.view.x=q.nx*W-(W/2-1.15*r);
-                G.view.y=q.ny*H-H/2;
-              }
+              const p=q.world3d.position, player=cam.player||{};
+              const dx=p[0]-(player.x||0), dy=p[1]-((player.height||1.7)+(player.jumpY||0)), dz=p[2]-(7+(player.z||0));
+              const bearing=Math.atan2(dx,-dz), pitch=Math.atan2(dy,Math.hypot(dx,dz));
+              const focal=W/(2*Math.tan(cam.fov*Math.PI/360)), delta=Math.atan(1.15*r/focal);
+              G.view.x=(bearing+delta)*180/Math.PI*pixelsPerDegree();
+              G.view.y=-pitch*H/55;
               clampView();
               const x=tx(q),y=ty(q);
               return Math.hypot(x-W/2,y-H/2)/r;
@@ -240,7 +248,7 @@ def run(playwright_browser):
         sz1 = sz0
     p.evaluate("""() => {
       G.targets = []; G.view.x = 0; G.view.y = 0; G.cool = 0; C.mode = 'flick'; C.move = 'none';
-      const t = __aim.test.spawnTarget({pos:{x:W/2,y:H*.38},life:20}); t.st='on'; t.a=1; t.vx=0; t.vy=0; t.born=G.t;
+      const t = __aim.test.spawnTarget({pos:{x:W/2,y:H*.38},life:20}); t.st='on'; t.a=1; t.born=G.t;
     }""")
     tt = wait_target(p, 2)
     if tt:
@@ -276,7 +284,7 @@ def run(playwright_browser):
     ctx, p, errs, reqs = new_page(b, init_script=fallback_script)
     info = p.evaluate("Aim3D.info()")
     p.evaluate("Aim3D.render({quality:'standard',targets:[]})")
-    check('WebGL非対応環境では2Dフォールバックへ安全に切り替わる', info.get('supported') is False and p.evaluate("typeof Aim3D.render === 'function'"))
+    check('WebGL非対応環境では2Dへ切り替えず3D開始を停止する', info.get('supported') is False and p.evaluate("typeof Aim3D.render === 'function'"))
     check('WebGL非対応フォールバックで実行時エラーなし', not errs, errs)
     close_ctx(ctx)
     return

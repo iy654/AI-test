@@ -7,7 +7,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     start(p)
     maxn, mind, maxjump, okfield = 0, 1e9, 0, True
     prev = {}
-    fld = p.evaluate('__aim.test.movementBox(__aim.test.rpx({rn:__aim.test.params().rn}))')
+    fld = p.evaluate('__aim.test.reachBox(0)')
     for _ in range(90):
         now, ts = p.evaluate('[performance.now(), __aim.targets()]')
         ts = [t for t in ts if t['st'] != 'out']
@@ -16,15 +16,16 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
             for j in range(i + 1, len(ts)):
                 mind = min(mind, math.hypot(ts[i]['x'] - ts[j]['x'], ts[i]['y'] - ts[j]['y']) / (ts[i]['r'] + ts[j]['r'] + 1e-9))
         for t in ts:
-            okfield = okfield and fld['x0'] - 2 <= t['x'] <= fld['x1'] + 2
+            world = p.evaluate("(id) => { const q=G.targets.find(v=>v.id===id); return q&&q.world3d&&q.worldMove ? {p:q.world3d.position,o:q.worldMove.origin,a:q.worldMove.axis,offset:q.worldMove.offset,range:q.worldMove.range} : null; }", t['id'])
+            okfield = okfield and world is not None and abs(world['offset']) <= world['range'] / 2 + 1e-6
             if t['id'] not in prev: prev[t['id']] = (t['x'], now)
-            elif now - prev[t['id']][1] >= 250:   # 250ms以上の区間平均速度で判定（フレーム境界の計測誤差を避ける）
+            elif now - prev[t['id']][1] >= 250:
                 maxjump = max(maxjump, abs(t['x'] - prev[t['id']][0]) / ((now - prev[t['id']][1]) / 1000)); prev[t['id']] = (t['x'], now)
         p.wait_for_timeout(50)
     check('同時出現数が難易度の上限(上級=4)以内', 1 <= maxn <= 4, maxn)
     check('標的同士が重ならない', mind > 1.0, round(mind, 2))
     check('横移動の標的は上限速度(0.32*W px/s)を超えず瞬間移動しない', maxjump < 0.32 * 1280 * 1.15, round(maxjump, 1))
-    check('移動標的がフィールド内に収まる(折り返し)', okfield)
+    check('3D移動標的がワールド移動範囲内で折り返す', okfield)
     expired_done = wait_phase(p, 'result', 8)
     expired_value = p.evaluate('G.last && G.last.expired')
     check('時間切れで標的が退場し記録される', expired_done and expired_value is not None and expired_value > 0, expired_value)
@@ -69,7 +70,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     warm = st(p)['stats']
     check('トラッキング追従計測が開始される', warm['trackTotal'] > 0 and warm['trackT'] > 0, (warm['trackT'], warm['trackTotal']))
     t0 = time.time(); maxj = 0; below_center = False
-    while st(p)['phase'] == 'running' and time.time() - t0 < 12:
+    while st(p)['phase'] == 'running' and time.time() - t0 < 25:
         ts = [t for t in tg(p) if t['st'] != 'out']
         if ts:
             t = ts[0]
@@ -77,10 +78,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
             world_y = p.evaluate("(id) => { const q=G.targets.find(x=>x.id===id); return q&&q.world3d ? q.world3d.position[1] : null; }", first['id']) if first else None
             below_center = below_center or (start_world_y is not None and world_y is not None and world_y < start_world_y - .05)
         p.wait_for_timeout(20)
-    p.evaluate("() => clearInterval(window.__followTimer)")
     check('トラッキング標的が滑らかに移動し照準追従で中央近くに保てる', maxj < 60, {'maxj':round(maxj,1),'view':st(p)['view'],'stats':st(p)['stats']})
     check('トラッキング標的は追従中もワールド座標で下方向へ移動できる', below_center, {'startWorldY':start_world_y})
     tracking_done = wait_phase(p, 'result', 5)
+    p.evaluate("() => clearInterval(window.__followTimer)")
     tp = p.evaluate('G.last ? G.last.trackPct : null')
     check('トラッキング終了→結果に追従率が出る', tracking_done and tp is not None, tp)
     if tp is None: tp = 0

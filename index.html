@@ -8,7 +8,7 @@
 :root{--bg:#12140e;--panel:#1c1f16;--panel2:#262a1c;--line:#3c4229;--ink:#dcdfd0;--dim:#9a9f88;--acc:#a9b872;--warn:#d9a35b}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:"Hiragino Sans","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif;overflow:hidden}
-#world3d{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0;background:radial-gradient(ellipse at 78% 22%,rgba(255,248,220,.36),transparent 28%),linear-gradient(180deg,#4b83b2 0%,#8db4cb 48%,#d6d5c0 75%,#71805d 100%)}#cv{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:none;z-index:1;background:transparent}
+#world3d{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0;background:#101820}#cv{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:none;z-index:1;background:transparent;outline:none}#crosshair{--arm:8px;--gap:3px;position:fixed;left:50%;top:50%;width:calc(var(--arm)*2 + var(--gap)*2);height:calc(var(--arm)*2 + var(--gap)*2);transform:translate(-50%,-50%);z-index:3;pointer-events:none;color:#e8f06a}#crosshair i{position:absolute;display:block;background:currentColor;box-shadow:0 0 2px #000}#crosshair .left{right:calc(50% + var(--gap));top:calc(50% - 1px);width:var(--arm);height:2px}#crosshair .right{left:calc(50% + var(--gap));top:calc(50% - 1px);width:var(--arm);height:2px}#crosshair .top{bottom:calc(50% + var(--gap));left:calc(50% - 1px);width:2px;height:var(--arm)}#crosshair .bottom{top:calc(50% + var(--gap));left:calc(50% - 1px);width:2px;height:var(--arm)}#crosshair .dot{left:calc(50% - 1px);top:calc(50% - 1px);width:2px;height:2px}#scope{display:none;position:fixed;inset:0;z-index:4;pointer-events:none;background:radial-gradient(circle at center,transparent 0 38.5%,rgba(0,0,0,.82) 39% 100%)}#scope.active{display:block}#scope:after{content:"";position:absolute;left:50%;top:50%;width:min(78vw,78vh);aspect-ratio:1;transform:translate(-50%,-50%);border:2px solid rgba(205,215,205,.8);border-radius:50%}#feedback{position:fixed;z-index:5;left:50%;top:43%;transform:translate(-50%,-50%);pointer-events:none;color:#f2f4e0;font-weight:700;text-shadow:0 2px 5px #000;opacity:0}#feedback.active{animation:feedback-pop .8s ease-out}@keyframes feedback-pop{0%{opacity:0;transform:translate(-50%,-35%)}20%{opacity:1}100%{opacity:0;transform:translate(-50%,-100%)}}
 .hidden{display:none!important}
 .screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,12,7,.82);z-index:20;overflow:auto;padding:12px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:20px 24px;width:min(760px,100%);max-height:100%;overflow:auto;box-shadow:0 8px 30px rgba(0,0,0,.5)}
@@ -48,7 +48,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 </head>
 <body>
 <canvas id="world3d" aria-hidden="true"></canvas>
-<canvas id="cv" tabindex="0" aria-label="射撃場"></canvas>
+<div id="cv" tabindex="0" aria-label="射撃場の操作領域"></div><div id="crosshair" class="hidden" aria-hidden="true"><i class="left"></i><i class="right"></i><i class="top"></i><i class="bottom"></i><i class="dot"></i></div><div id="scope" aria-hidden="true"></div><div id="feedback" aria-live="polite"></div>
 
 <div id="hud" class="hidden">
   <div id="hL" class="box">スコア <b id="hScore">0</b><br>命中 <b id="hHit">0</b> / 射撃 <b id="hShots">0</b><br>命中率 <b id="hAcc">-</b></div>
@@ -56,7 +56,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
   <div id="hB" class="box"><span id="hCfg"></span></div>
   <div id="ready" class="box">射撃: <b id="hReady">READY</b> <span id="hAmmo" style="opacity:.85"></span><span id="hControls" style="opacity:.75"></span></div>
 </div>
-<div id="cue" class="hidden"></div>
+<div id="cue" class="hidden"></div><div id="graphicsError" class="screen hidden" style="z-index:50"><div class="card" style="max-width:520px"><h1>3D描画を利用できません</h1><p class="note">この環境ではWebGL 3D描画を初期化できません。2D描画への切り替えは行わず、WebGL対応ブラウザ・GPU設定で再読み込みしてください。</p><div class="row"><button class="primary" onclick="location.reload()">再読み込み</button></div></div></div>
 
 <div id="menu" class="screen">
  <div class="card">
@@ -217,154 +217,24 @@ const SFX = {
   end() { tone(660, 0.18, 'sine', 0.3); tone(440, 0.3, 'sine', 0.3, 0.2); }
 };
 
-/* ============ 画面サイズ・背景（オフスクリーンに事前描画） ============ */
-const cv = $('cv'), ctx = cv.getContext('2d');
-let W = 800, H = 600, DPR = 1, BG = null;
-function field() { return { x0: W * 0.08, x1: W * 0.92, y0: H * 0.19, y1: H * 0.58 }; }  // 出現位置は中央寄りを維持
-function movementBox(m) { const f = field(); return { x0: m, x1: W - m, y0: f.y0 + m, y1: f.y1 - m }; } // 移動標的は半径分の余白を残して画面左右端まで移動
-function unitR() { return H * 0.62 * Math.pow(90 / clamp(S.fov, 60, 120), 0.9); } // FOVで標的の見かけの大きさが変わる
-/* ============ カメラ視点：水平360度（左右各180度、後方まで旋回可能） ============ */
-/* view.x はパノラマ座標(px)。水平視点は正面から左右各180度、標的レーンは現在の正面±45度。 */
-const LOOK = { yaw: 180, up: 0.35, down: 0.30, soft: 0.2, targetYaw: 45 };
-function pixelsPerDegree() { return W / clamp(S.fov, 60, 120); }
-function viewYawDegrees() { return G.view.x / pixelsPerDegree(); }
-function targetYawDegrees(t) { return ((t.nx * W - W / 2) / pixelsPerDegree()); }
-function lookLimits() { return { x: pixelsPerDegree() * LOOK.yaw, up: H * LOOK.up, down: H * LOOK.down }; }
+/* ============ 3D viewport and camera ============ */
+const cv = $('cv');
+let W=800,H=600;
+function field(){return{x0:W*.08,x1:W*.92,y0:H*.19,y1:H*.58};}
+function unitR(){return H*.62*Math.pow(90/clamp(S.fov,60,120),.9);}
+const LOOK={yaw:180,up:.35,down:.30,soft:.2,targetYaw:45};
+function pixelsPerDegree(){return W/clamp(S.fov,60,120);}
+function viewYawDegrees(){return G.view.x/pixelsPerDegree();}
+function lookLimits(){return{x:pixelsPerDegree()*LOOK.yaw,up:H*LOOK.up,down:H*LOOK.down};}
 
-/* ============ 背景：世界座標のベクター描画（画像のタイル繰り返しを使わないので継ぎ目が生じない） ============ */
-// 層ごとの横方向の移動比（1=地面・標的と同じ）。遠い層ほど小さく動き、視差で奥行きを出す。縦方向は全層1で水平線を一致させる
-const PAR = { cloud: 0.15, far: 0.55, near: 0.72, mid: 0.86, ground: 1 };
-let SC = null; // 背景シーンの形状データ（解像度ごとに1回だけ生成。乱数は固定シードなので毎回同じ絵になる）
-function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-function buildScene() {
-  const rnd = mulberry32(20261210), L = lookLimits(), hz = H * 0.60; // hz: 水平線（地面と空の境界）
-  const span = k => [-L.x * k - 90, W + L.x * k + 90];               // 視点を端まで動かしても露出しないよう、その層が見え得る範囲＋余白を生成する
-  const ridge = (k, amp, step, f1, f2) => { const [a, b] = span(k), p1 = rnd() * 6, p2 = rnd() * 6, pts = []; for (let x = a; x <= b + step; x += step) pts.push([x, -amp * (0.55 + 0.3 * Math.sin(x * f1 + p1) + 0.15 * Math.sin(x * f2 + p2) + 0.04 * (rnd() - 0.5))]); return pts; };
-  const sc = { hz, K: (H * 0.93 - hz) * 8, sw: 0.8 * W / H };      // K: 地面の遠近の強さ（射撃ラインが奥行き z=8）、sw: レーン線の開き
-  sc.x = {}; Object.keys(PAR).forEach(n => { sc.x[n] = span(PAR[n]); });
-  sc.clouds = []; { const [a, b] = sc.x.cloud; for (let x = a; x < b; x += 160 + rnd() * 200) sc.clouds.push({ x, y: -L.up * 0.9 + rnd() * (hz - H * 0.14 + L.up * 0.9), w: 70 + rnd() * 120, h: 10 + rnd() * 16 }); }
-  sc.far = ridge(PAR.far, H * 0.13, 16, 0.0042, 0.013);
-  sc.near = ridge(PAR.near, H * 0.075, 12, 0.007, 0.021);
-  sc.trees = []; { const [a, b] = sc.x.mid; for (let x = a; x < b; x += 34 + rnd() * 72) {
-    const depth = rnd(), h = H * (0.045 + rnd() * 0.10) * (0.65 + depth * 0.55);
-    sc.trees.push({ x, h, w: h * (0.24 + rnd() * 0.16), trunk: h * (0.28 + rnd() * 0.12), tone: rnd(), lean: (rnd() - 0.5) * h * 0.12, shape: Math.floor(rnd() * 3) });
-  } }
-  sc.marks = [{ t: 'tower', x: -0.30 * W }, { t: 'flag', x: 0.30 * W }, { t: 'mast', x: 0.96 * W }, { t: 'hangar', x: 1.30 * W }]; // 左右の向きを見分ける目印
-  { const [a, b] = sc.x.ground, q1 = rnd() * 6, q2 = rnd() * 6; sc.berm = []; for (let x = a; x <= b + 20; x += 20) sc.berm.push([x, -(H * 0.045 + H * 0.018 * Math.sin(x * 0.0025 + q1) + H * 0.008 * Math.sin(x * 0.009 + q2))]);
-    sc.bermDots = []; for (let i = 0; i < Math.ceil((b - a) / 5); i++) sc.bermDots.push([a + rnd() * (b - a), -rnd() * H * 0.075, 1 + rnd() * 3, 1 + rnd() * 2, rnd() < 0.5]);
-    sc.pillars = []; const cols = ['#c9b458', '#d7d9cf', '#b5482f', '#d7d9cf', '#c9b458']; for (let i = -4; i <= 4; i++) { const x = W * 0.25 + i * W * 0.5; if (x > a && x < b) sc.pillars.push({ x, col: cols[Math.abs(i) % cols.length] }); }
-    sc.hangers = []; for (let x = Math.floor(a / (W * 0.12)) * W * 0.12; x < b; x += W * 0.12) sc.hangers.push(x); }
-  sc.groundTufts = []; sc.gravel = [];
-  // Deterministic ground detail: screen-space projection is calculated at draw time
-  // so gravel and grass remain anchored to the terrain while the camera moves.
-  for (let i = 0; i < 2400; i++) sc.gravel.push({ x: (rnd() - .5) * 5.8, z: 8 + rnd() * 232, r: .35 + rnd() * 1.1, tone: rnd() });
-  for (let i = 0; i < 2400; i++) sc.groundTufts.push({ x: (rnd() - .5) * 5.8, z: 8 + rnd() * 232, h: .7 + rnd() * 1.5, lean: (rnd() - .5) * .7, tone: rnd() });
-  const tile = document.createElement('canvas'); tile.width = tile.height = 160; const tg = tile.getContext('2d'); // 地面の粒子（端が周期的につながる縁取り描画で、繰り返しの継ぎ目が出ない）
-  for (let i = 0; i < 420; i++) { const x = rnd() * 160, y = rnd() * 160, s = 1 + rnd() * 1.5; tg.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.10)'; for (const ox of [-160, 0, 160]) for (const oy of [-160, 0, 160]) tg.fillRect(x + ox, y + oy, s, s); }
-  try { sc.grain = ctx.createPattern(tile, 'repeat'); } catch (e) { sc.grain = null; }
-  return sc;
-}
-function buildBG() {
-  // BGは画面固定の周辺減光だけを持つ。景色そのものは drawScene() が毎フレーム世界座標で描くため、画像の端や繰り返しは存在しない
-  BG = document.createElement('canvas'); BG.width = Math.ceil(W * DPR); BG.height = Math.ceil(H * DPR);
-  const g = BG.getContext('2d'); g.scale(DPR, DPR);
-  const rg = g.createRadialGradient(W / 2, H * 0.5, Math.min(W, H) * 0.35, W / 2, H * 0.5, Math.hypot(W, H) * 0.58);
-  rg.addColorStop(0, 'rgba(0,0,0,0)'); rg.addColorStop(1, 'rgba(0,0,0,.24)'); g.fillStyle = rg; g.fillRect(0, 0, W, H);
-  SC = buildScene();
-}
-function railY() { const L = lookLimits(); return H * 0.147 - clamp(G.view.y, -L.up, L.down); } // 標的を吊るレールの画面y（視点の上下に追従）
-function drawScene() {
-  const L = lookLimits(), player=G.player||{}, vx = clamp(G.view.x + (player.x||0)*42 + (player.z||0)*12, -L.x, L.x), vy = clamp(G.view.y, -L.up, L.down), hz = SC.hz, K = SC.K, hy = hz - vy;
-  const layer = (k, fn) => { ctx.save(); ctx.translate(-vx * k, -vy); fn(); ctx.restore(); };
-  const poly = (pts, base, fill) => { ctx.beginPath(); ctx.moveTo(pts[0][0], hz + pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], hz + pts[i][1]); ctx.lineTo(pts[pts.length - 1][0], hz + base); ctx.lineTo(pts[0][0], hz + base); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); };
-  // 晴天の空：上空の青から地平線の霞へ連続する大気グラデーション
-  let g = ctx.createLinearGradient(0, hy - H * 1.25, 0, hy); g.addColorStop(0, '#315a7b'); g.addColorStop(0.42, '#6594b2'); g.addColorStop(0.78, '#a9c5d0'); g.addColorStop(1, '#e0d9c4');
-  ctx.fillStyle = g; ctx.fillRect(-12, -12, W + 24, Math.max(0, hy) + 16);
-  const sun = ctx.createRadialGradient(W * 0.78, hy - H * 0.23, 2, W * 0.78, hy - H * 0.23, H * 0.62); sun.addColorStop(0, 'rgba(255,244,210,.34)'); sun.addColorStop(.28, 'rgba(255,238,204,.13)'); sun.addColorStop(1, 'rgba(255,238,204,0)'); ctx.fillStyle = sun; ctx.fillRect(0, 0, W, Math.max(0, hy));
-  layer(PAR.cloud, () => { for (const c of SC.clouds) { const cg = ctx.createLinearGradient(c.x, c.y - c.h, c.x, c.y + c.h * 1.4); cg.addColorStop(0, 'rgba(255,255,250,.66)'); cg.addColorStop(.45, 'rgba(238,241,231,.42)'); cg.addColorStop(1, 'rgba(174,190,192,.10)'); ctx.fillStyle = cg; ctx.beginPath(); ctx.ellipse(c.x, c.y, c.w, c.h, 0, 0, Math.PI * 2); ctx.ellipse(c.x + c.w * .42, c.y - c.h * .38, c.w * .58, c.h * .82, -.08, 0, Math.PI * 2); ctx.ellipse(c.x - c.w * .38, c.y - c.h * .18, c.w * .43, c.h * .68, .08, 0, Math.PI * 2); ctx.ellipse(c.x + c.w * .08, c.y + c.h * .1, c.w * .72, c.h * .62, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.20)'; ctx.beginPath(); ctx.ellipse(c.x - c.w * .12, c.y - c.h * .32, c.w * .34, c.h * .18, -.12, 0, Math.PI * 2); ctx.fill(); } });
-  layer(PAR.far, () => { const fg = ctx.createLinearGradient(0, hz - H * .2, 0, hz + H * .04); fg.addColorStop(0, '#9aaea9'); fg.addColorStop(1, '#718b85'); poly(SC.far, 40, fg); });
-  layer(PAR.near, () => { const ng = ctx.createLinearGradient(0, hz - H * .12, 0, hz + H * .04); ng.addColorStop(0, '#6f8872'); ng.addColorStop(1, '#455f4b'); poly(SC.near, 40, ng); });
-  layer(PAR.mid, () => {
-    // 幹・枝・不規則な樹冠を持つ樹木。遠景の樹形は簡略化しつつ個体差を維持する。
-    for (const t of SC.trees) {
-      const base = hz + 7, top = base - t.h, cx = t.x + t.lean;
-      ctx.fillStyle = '#403b30'; ctx.fillRect(t.x - t.w * 0.075, base - t.trunk, t.w * 0.15, t.trunk);
-      ctx.strokeStyle = 'rgba(45,42,32,.9)'; ctx.lineWidth = Math.max(1, t.w * 0.035);
-      ctx.beginPath(); ctx.moveTo(t.x, base - t.trunk * 0.55); ctx.lineTo(cx - t.w * 0.3, top + t.h * 0.38); ctx.moveTo(t.x, base - t.trunk * 0.7); ctx.lineTo(cx + t.w * 0.32, top + t.h * 0.30); ctx.stroke();
-      const greens = t.tone < 0.33 ? ['#344936','#405b3d','#536c47'] : t.tone < 0.66 ? ['#3c4c36','#4b6040','#63754b'] : ['#35483d','#48604a','#5d7556'];
-      ctx.fillStyle = greens[0]; ctx.beginPath();
-      if (t.shape === 0) { ctx.moveTo(cx, top); ctx.quadraticCurveTo(cx - t.w * .85, top + t.h * .24, cx - t.w * .55, base - t.trunk * .25); ctx.quadraticCurveTo(cx, base + 2, cx + t.w * .58, base - t.trunk * .2); ctx.quadraticCurveTo(cx + t.w * .82, top + t.h * .22, cx, top); }
-      else if (t.shape === 1) { ctx.moveTo(cx, top); ctx.lineTo(cx - t.w * .62, base - t.trunk * .12); ctx.lineTo(cx - t.w * .36, top + t.h * .32); ctx.lineTo(cx + t.w * .48, base - t.trunk * .1); ctx.closePath(); }
-      else { ctx.ellipse(cx, top + t.h * .46, t.w * .62, t.h * .48, 0, 0, Math.PI * 2); }
-      ctx.fill();
-      ctx.fillStyle = greens[1]; ctx.globalAlpha = .76;
-      for (let j = 0; j < 9; j++) { const a = j * 2.399 + t.x * .013, rr = .18 + (j % 3) * .12, px = cx + Math.cos(a) * t.w * rr, py = top + t.h * (.16 + ((j * 7) % 10) * .065); ctx.beginPath(); ctx.ellipse(px, py, t.w * (.13 + (j % 2) * .075), t.h * (.075 + (j % 3) * .025), a * .15, 0, Math.PI * 2); ctx.fill(); }
-      ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(194,205,151,.22)'; ctx.beginPath(); ctx.ellipse(cx - t.w * .18, top + t.h * .28, t.w * .2, t.h * .12, -.35, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(28,35,26,.32)'; ctx.lineWidth = Math.max(.7, t.w * .018); ctx.beginPath(); ctx.moveTo(t.x, base - t.trunk * .3); ctx.lineTo(cx - t.w * .12, top + t.h * .48); ctx.stroke();
-    } // 樹木
-    for (const m of SC.marks) {
-      if (m.t === 'tower') { ctx.fillStyle = '#3a3d36'; ctx.fillRect(m.x - 5, hz - H * 0.16, 10, H * 0.16); ctx.fillStyle = '#454a40'; ctx.fillRect(m.x - 18, hz - H * 0.19, 36, H * 0.04); ctx.fillStyle = 'rgba(220,214,140,.55)'; ctx.fillRect(m.x - 14, hz - H * 0.18, 28, H * 0.012); }
-      else if (m.t === 'flag') { ctx.fillStyle = '#2c2e29'; ctx.fillRect(m.x - 1.5, hz - H * 0.11, 3, H * 0.11); ctx.fillStyle = '#b5482f'; ctx.fillRect(m.x + 1.5, hz - H * 0.11, H * 0.035, H * 0.022); }
-      else if (m.t === 'mast') { ctx.strokeStyle = '#34372f'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(m.x, hz); ctx.lineTo(m.x, hz - H * 0.22); for (let i = 1; i <= 3; i++) { const y = hz - H * (0.05 * i + 0.03); ctx.moveTo(m.x - 10, y); ctx.lineTo(m.x + 10, y); } ctx.stroke(); ctx.fillStyle = '#d9483b'; ctx.beginPath(); ctx.arc(m.x, hz - H * 0.22, 2.5, 0, 7); ctx.fill(); }
-      else { const w = W * 0.07; ctx.fillStyle = '#4b5148'; ctx.beginPath(); ctx.moveTo(m.x - w, hz); ctx.lineTo(m.x - w, hz - H * 0.075); ctx.quadraticCurveTo(m.x, hz - H * 0.125, m.x + w, hz - H * 0.075); ctx.lineTo(m.x + w, hz); ctx.fill(); ctx.fillStyle = '#25271f'; ctx.fillRect(m.x - w * 0.35, hz - H * 0.05, w * 0.7, H * 0.05); }
-    }
-  });
-  layer(PAR.ground, () => {
-    const [x0, x1] = SC.x.ground, bottom = H + L.down + 40;
-    // 土手（標的の背後の盛り土）
-    g = ctx.createLinearGradient(0, hz - H * 0.09, 0, hz); g.addColorStop(0, '#5b4a35'); g.addColorStop(1, '#3d3223'); poly(SC.berm, 6, g);
-    ctx.fillStyle = 'rgba(0,0,0,.13)'; ctx.beginPath(); for (const d of SC.bermDots) if (d[4]) ctx.rect(d[0], hz + d[1], d[2], d[3]); ctx.fill();
-    ctx.fillStyle = 'rgba(255,230,180,.06)'; ctx.beginPath(); for (const d of SC.bermDots) if (!d[4]) ctx.rect(d[0], hz + d[1], d[2], d[3]); ctx.fill();
-    // 地面（水平線で霞み、手前ほど濃い）
-    g = ctx.createLinearGradient(0, hz, 0, hz + H * 0.55); g.addColorStop(0, '#a3a184'); g.addColorStop(.16, '#77785b'); g.addColorStop(.42, '#4e543d'); g.addColorStop(1, '#282d20');
-    ctx.fillStyle = g; ctx.fillRect(x0, hz, x1 - x0, bottom - hz);
-    if (SC.grain) { ctx.globalAlpha = .72; ctx.fillStyle = SC.grain; ctx.fillRect(x0, hz, x1 - x0, bottom - hz); ctx.globalAlpha = 1; }
-    // 砂利と草を遠近投影し、中央の射撃レーンを避けて地面に固定して描く。
-    ctx.beginPath();
-    for (const q of SC.gravel) {
-      const d = K / q.z, px = W / 2 + q.x * SC.sw * d, py = hz + d, r = Math.max(.45, q.r * d / 95);
-      if (py < hz || py > bottom || px < x0 || px > x1) continue;
-      ctx.moveTo(px + r, py); ctx.ellipse(px, py, r * 1.35, Math.max(.45, r * .48), q.tone * Math.PI, 0, Math.PI * 2);
-    }
-    ctx.fillStyle = 'rgba(45,43,31,.48)'; ctx.fill();
-    ctx.beginPath();
-    for (const q of SC.groundTufts) {
-      const d = K / q.z, px = W / 2 + q.x * SC.sw * d, py = hz + d, h = Math.max(1, q.h * d / 70), lean = q.lean * h;
-      if (py < hz || py > bottom || px < x0 || px > x1) continue;
-      for (let blade = -1; blade <= 1; blade++) {
-        ctx.moveTo(px + blade * h * .16, py);
-        ctx.lineTo(px + blade * h * .16 + lean * (blade + 1) * .5, py - h * (1 + Math.abs(blade) * .12));
-      }
-    }
-    ctx.strokeStyle = 'rgba(66,79,43,.72)'; ctx.lineWidth = 1.15; ctx.stroke();
-    const zmin = Math.max(1.5, K / (bottom - hz));
-    for (let z = Math.ceil(zmin / 4) * 4; z <= 240; z += 4) { const y = hz + K / z; ctx.strokeStyle = 'rgba(10,12,6,' + (0.1 + 0.3 * Math.max(0, 1 - z / 150)).toFixed(3) + ')'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); } // 奥ほど密で薄い横線
-    ctx.strokeStyle = 'rgba(10,12,6,.3)'; ctx.lineWidth = 1; ctx.beginPath(); for (let i = -28; i <= 28; i++) { ctx.moveTo(W / 2, hz); ctx.lineTo(W / 2 + i * SC.sw * 0.5 * (bottom - hz), bottom); } ctx.stroke(); // 奥へ収束するレーン線
-    ctx.fillStyle = 'rgba(214,196,96,.55)'; // 中央の破線（遠近で幅・間隔が変わる）
-    for (let z = Math.ceil(zmin / 8) * 8; z <= 320; z += 8) { const ya = hz + K / z, yb = hz + K / (z + 3.5), wa = (ya - hz) * 0.012, wb = (yb - hz) * 0.012; ctx.beginPath(); ctx.moveTo(W / 2 - wa / 2, ya); ctx.lineTo(W / 2 + wa / 2, ya); ctx.lineTo(W / 2 + wb / 2, yb); ctx.lineTo(W / 2 - wb / 2, yb); ctx.fill(); }
-    ctx.fillStyle = 'rgba(190,170,70,.6)'; ctx.fillRect(x0, hz + K / 8 - 1.5, x1 - x0, 3); // 射撃ライン
-    for (const z of [10, 14, 20, 30, 45, 70, 110, 170]) for (const s of [-1, 1]) { // 距離標識の杭（遠いほど小さい）
-      const d = K / z, px = W / 2 + s * 2.1 * SC.sw * d, h = d * 0.22, w = h * 0.16;
-      ctx.fillStyle = '#6b6f60'; ctx.fillRect(px - w / 2, hz + d - h, w, h); ctx.fillStyle = '#d9d2a0'; ctx.fillRect(px - w / 2, hz + d - h, w, h * 0.18);
-    }
-    g = ctx.createLinearGradient(0, hz - 2, 0, hz + H * 0.2); g.addColorStop(0, 'rgba(170,184,172,.8)'); g.addColorStop(1, 'rgba(170,184,172,0)'); ctx.fillStyle = g; ctx.fillRect(x0, hz - 2, x1 - x0, H * 0.2 + 2); // 大気の霞
-    // 標的ガントリー：柱（左右の目印）とレール
-    for (const p of SC.pillars) { ctx.fillStyle = '#4a4e50'; ctx.fillRect(p.x - W * 0.007, H * 0.147, W * 0.014, hz - H * 0.02 - H * 0.147); ctx.fillStyle = '#7a7f82'; ctx.fillRect(p.x - W * 0.007, H * 0.147, W * 0.005, hz - H * 0.02 - H * 0.147); ctx.fillStyle = p.col; ctx.fillRect(p.x - W * 0.007, H * 0.2, W * 0.014, H * 0.028); }
-    g = ctx.createLinearGradient(0, H * 0.115, 0, H * 0.147); g.addColorStop(0, '#6f7378'); g.addColorStop(0.5, '#a0a4a8'); g.addColorStop(1, '#4b4e52'); ctx.fillStyle = g; ctx.fillRect(x0, H * 0.115, x1 - x0, H * 0.032);
-    ctx.fillStyle = '#2b2d2f'; for (const x of SC.hangers) ctx.fillRect(x, H * 0.147, 6, H * 0.02);
-  });
-}
-const G = { phase: 'menu', paused: false, aim: { x: 400, y: 300 }, view: { x: 0, y: 0 }, player: { x: 0, z: 0, height: 1.7, jumpY: 0, vy: 0, grounded: true, originX: 0, originZ: 0 }, keys: Object.create(null), targets: [], marks: [], pops: [], triggerHeld: false, fireMode: 'auto', ads: 0, ammo: 30, reloadT: 0 };
-function resize() {
-  const ow = W, oh = H;
-  DPR = Math.min(window.devicePixelRatio || 1, 2); W = Math.max(320, window.innerWidth); H = Math.max(240, window.innerHeight);
-  cv.width = Math.floor(W * DPR); cv.height = Math.floor(H * DPR);
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  // 画面サイズが変わっても、照準と標的の相対位置が変わらないよう比率で再配置する
-  if (G.aim && ow && oh) { G.aim.x = W / 2; G.aim.y = H / 2; G.view.x = (G.view.x || 0) / ow * W; G.view.y = (G.view.y || 0) / oh * H; }
+const G = { phase:'menu',paused:false,aim:{x:400,y:300},view:{x:0,y:0},player:{x:0,z:0,height:1.7,jumpY:0,vy:0,grounded:true,originX:0,originZ:0},keys:Object.create(null),targets:[],triggerHeld:false,fireMode:'auto',ads:0,ammo:30,reloadT:0 };
+function resize(){
+  const ow=W,oh=H;W=Math.max(320,window.innerWidth);H=Math.max(240,window.innerHeight);
+  if(G.aim&&ow&&oh){G.aim.x=W/2;G.aim.y=H/2;G.view.x=(G.view.x||0)/ow*W;G.view.y=(G.view.y||0)/oh*H;}
   clampView();
-  buildBG();
-  if (typeof render === 'function' && G.phase !== 'running' && G.phase !== 'countdown') render();
+  const world=$('world3d'),d=Math.min(window.devicePixelRatio||1,S.quality==='high'?2:1.5);
+  world.width=Math.floor(W*d);world.height=Math.floor(H*d);
+  if(typeof render==='function'&&G.phase!=='running'&&G.phase!=='countdown')render();
 }
 
 /* ============ ゲームロジック（描画と分離。dt基準で更新） ============ */
@@ -388,12 +258,12 @@ function params() {
 }
 function rpx(t) { return t.rn * unitR() * 1.0; }                  // 標的の基準半径(px)
 function tScale(t) { return t.st === 'in' ? t.a : t.st === 'out' ? t.a : 1; }
-function curR(t) { if(t.world3d&&window.Aim3D&&Aim3D.projectPoint){const p=Aim3D.projectPoint(t.world3d.position,cameraOpts());if(p&&p.visible)return t.world3d.radius*W/(2*Math.tan(cameraOpts().fov*Math.PI/360)*p.depth)*(0.35+0.65*tScale(t));} return rpx(t) * (0.35 + 0.65 * tScale(t)); }
+function curR(t){if(!t.world3d||!Aim3D?.projectPoint)return NaN;const c=cameraOpts(),p=Aim3D.projectPoint(t.world3d.position,c);return p&&p.visible?t.world3d.radius*W/(2*Math.tan(c.fov*Math.PI/360)*p.depth)*(.35+.65*tScale(t)):NaN;}
 function fullR(t) { return curR(t) / (0.35 + 0.65 * tScale(t)); }
 function cameraOpts() { const fov=S.fov*(1-(G.ads||0)*(1-weaponInfo().adsFov)); return {yaw:viewYawDegrees(),pitch:-(G.view.y/Math.max(1,H))*55,fov,baseFov:S.fov,width:W,height:H,player:G.player}; }
 function areaBounds() { const a=MOVE_AREA[C.area]||MOVE_AREA.standard; return {x0:G.player.originX-a.width/2,x1:G.player.originX+a.width/2,z0:G.player.originZ-a.depth/2,z1:G.player.originZ+a.depth/2}; }
 function keepTargetOutsideMoveArea(point, cam) {
-  const b=areaBounds(), margin=1.2, eyeX=cam.player.x, eyeZ=7+cam.player.z;
+  const b=areaBounds(), margin=1.2, eyeX=G.player.originX, eyeZ=7+G.player.originZ;
   let dx=point[0]-eyeX,dz=point[2]-eyeZ,len=Math.hypot(dx,dz);
   if(len<0.001){dx=Math.sin(cam.yaw*Math.PI/180);dz=-Math.cos(cam.yaw*Math.PI/180);len=1;}
   dx/=len;dz/=len;
@@ -408,10 +278,11 @@ function updatePlayer(dt) {
   if(!G.player.grounded){G.player.vy-=15*dt;G.player.jumpY+=G.player.vy*dt;if(G.player.jumpY<=0){G.player.jumpY=0;G.player.vy=0;G.player.grounded=true;}}
   const targetHeight=(keys.control||keys.c)?1.1:1.7; G.player.height+=(targetHeight-G.player.height)*Math.min(1,dt*12);
 }
-function tx(t) { if(t.world3d&&window.Aim3D&&Aim3D.projectPoint){const p=Aim3D.projectPoint(t.world3d.position,cameraOpts());return p&&p.visible?p.x:NaN;} return t.nx * W - G.view.x; }
-function ty(t) { if(t.world3d&&window.Aim3D&&Aim3D.projectPoint){const p=Aim3D.projectPoint(t.world3d.position,cameraOpts());return p&&p.visible?p.y:NaN;} return t.ny * H - G.view.y; }
+function tx(t){if(!t.world3d||!Aim3D?.projectPoint)return NaN;const p=Aim3D.projectPoint(t.world3d.position,cameraOpts());return p&&p.visible?p.x:NaN;}
+function ty(t){if(!t.world3d||!Aim3D?.projectPoint)return NaN;const p=Aim3D.projectPoint(t.world3d.position,cameraOpts());return p&&p.visible?p.y:NaN;}
 function effAim() { return { x: W / 2, y: H / 2 }; }
-function clampView() { if (!G.view) return; const L = lookLimits(); G.view.x = clamp(Number(G.view.x) || 0, -L.x, L.x); G.view.y = clamp(Number(G.view.y) || 0, -L.up, L.down); }
+function wrapYawPan(x) { const span=2*lookLimits().x; return ((x+span/2)%span+span)%span-span/2; }
+function clampView() { if (!G.view) return; const L = lookLimits(); G.view.x = wrapYawPan(Number(G.view.x) || 0); G.view.y = clamp(Number(G.view.y) || 0, -L.up, L.down); }
 // 可動範囲の端に近づくほど移動量を減らし（最小20%）、急に止まる印象を避ける。範囲の外へは出ない
 function softStep(v, d, lo, hi) {
   const zone = (hi - lo) * LOOK.soft; let k = 1;
@@ -420,8 +291,10 @@ function softStep(v, d, lo, hi) {
 }
 function lookBy(dx, dy, hard) {
   if (!isFinite(dx)) dx = 0; if (!isFinite(dy)) dy = 0;
-  const L = lookLimits();
-  if (hard) { G.view.x += dx; G.view.y += dy; } else { G.view.x = softStep(G.view.x, dx, -L.x, L.x); G.view.y = softStep(G.view.y, dy, -L.up, L.down); }
+  // Horizontal yaw is cyclic: crossing either rear-facing boundary continues
+  // the turn instead of hitting an artificial stop at +/-180 degrees.
+  G.view.x = wrapYawPan(G.view.x + dx);
+  if (hard) G.view.y += dy; else G.view.y = softStep(G.view.y, dy, -lookLimits().up, lookLimits().down);
   clampView(); G.aim.x = W / 2; G.aim.y = H / 2;
 }
 function lookAtScreen(x, y) {
@@ -479,39 +352,59 @@ function pickPos(rn) {
   const r = rn * unitR(), m = r * 1.25, f = reachBox(m);
   if (f.x1 < f.x0 || f.y1 < f.y0) return null;
   const act = activeTargets(), w = weaponInfo(), cam = cameraOpts();
-  // Reserve space using the largest plausible projected radius at the weapon's nearest range.
-  const newRadius = window.Aim3D && Aim3D.projectPoint
-    ? .38 * w.targetSize * clamp(rn / .075, .65, 1.4) * W /
-      (2 * Math.tan(cam.fov * Math.PI / 360) * Math.max(.5, w.range[0]))
-    : r;
+  const focal = W / (2 * Math.tan(cam.fov * Math.PI / 360));
+  const moveAxis = C.move === 'h' ? 'x' : C.move === 'v' ? 'y' : null;
+  const newHalfSpan = C.mode === 'tracking'
+    ? focal * Math.min(1.5, w.range[0] * .12) / (2 * w.range[0])
+    : moveAxis ? focal * .3 : 0;
+  const newRadius=.38*w.targetSize*clamp(rn/.075,.65,1.4)*focal/Math.max(.5,w.range[0]);
+  const heightJitter=focal*.12/Math.max(.5,w.range[0]);
+  const targetBounds = t => {
+    const x = tx(t), y = ty(t), baseRadius = fullR(t);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(baseRadius)) return null;
+    const xs = [x], ys = [y];
+    let radius = baseRadius;
+    if (t.world3d && t.worldMove && Aim3D.projectPoint) {
+      const wm = t.worldMove, half = wm.range / 2;
+      for (const sign of [-1, 1]) {
+        const point = wm.origin.map((v, i) => v + wm.axis[i] * half * sign);
+        const projected = Aim3D.projectPoint(point, cam);
+        if (Number.isFinite(projected.x) && Number.isFinite(projected.y) && projected.depth > .05) {
+          xs.push(projected.x); ys.push(projected.y);
+          radius = Math.max(radius, t.world3d.radius * focal / projected.depth);
+        }
+      }
+    }
+    return {x0:Math.min(...xs)-radius,x1:Math.max(...xs)+radius,y0:Math.min(...ys)-radius,y1:Math.max(...ys)+radius};
+  };
   for (let i = 0; i < 80; i++) {
-    const x = rand(f.x0, f.x1), y = rand(f.y0, f.y1);
+    const x = rand(f.x0, f.x1), y = rand(f.y0, f.y1), cx = x, cy = H * .52;
+    const candidate = {
+      x0:cx-newRadius-(moveAxis==='x'?newHalfSpan:0),
+      x1:cx+newRadius+(moveAxis==='x'?newHalfSpan:0),
+      y0:cy-newRadius-heightJitter-(moveAxis==='y'?newHalfSpan:0),
+      y1:cy+newRadius+heightJitter+(moveAxis==='y'?newHalfSpan:0)
+    };
     let ok = true;
     for (const t of act) {
-      const oldX = tx(t), oldY = ty(t), oldRadius = fullR(t);
-      if (!Number.isFinite(oldX) || !Number.isFinite(oldY) || !Number.isFinite(oldRadius)) continue;
-      const separation = oldRadius + newRadius + 3;
-      // Ground targets project into a narrow vertical band; reserve horizontal clearance
-      // even when the 2D placement candidate's y differs from its eventual 3D projection.
-      if (C.move === 'h') {
-        if (Math.abs(oldY - y) < separation * 1.35) { ok = false; break; }
-      } else if (C.move === 'v') {
-        if (Math.abs(oldX - x) < separation * 1.35) { ok = false; break; }
-      } else if (Math.abs(oldX - x) < separation * 1.35) { ok = false; break; }
-      if (Math.hypot(oldX - x, oldY - H * .52) < separation * 1.25) { ok = false; break; }
+      const bounds = targetBounds(t);
+      if (!bounds) continue;
+      if (candidate.x0 < bounds.x1 + 3 && candidate.x1 > bounds.x0 - 3 &&
+          candidate.y0 < bounds.y1 + 3 && candidate.y1 > bounds.y0 - 3) { ok = false; break; }
     }
-    if (ok && G.lastSpawn && Math.hypot(G.lastSpawn.x - x, G.lastSpawn.y - y) < r * 3) ok = false;
-    if (ok) { G.lastSpawn = { x, y }; return { x, y }; }
+    if (ok && G.lastSpawn && Math.hypot(G.lastSpawn.x-x,G.lastSpawn.y-y)<r*3) ok=false;
+    if (ok) { G.lastSpawn={x,y}; return {x,y}; }
   }
   if (act.length) return null;
-  const x = rand(f.x0, f.x1), y = rand(f.y0, f.y1); G.lastSpawn = { x, y }; return { x, y };
+  const x=rand(f.x0,f.x1), y=rand(f.y0,f.y1); G.lastSpawn={x,y}; return {x,y};
 }
 function spawnTarget(opts) {
   const p = params(); let pos = opts && opts.pos || pickPos(p.rn);
   if (!pos) return null;
-  const t = { id: ++TID, nx: (pos.x + G.view.x) / W, ny: (pos.y + G.view.y) / H, rn: p.rn, kind: (opts && opts.kind) || ({ reaction: 'steel', precision: 'prec' }[C.mode] || 'sil'), st: 'in', a: 0, born: G.t, life: (opts && opts.life) || p.life, vx: 0, vy: 0, marks: [], ang: rand(0, Math.PI * 2), phase: rand(0, 6), spd: p.speed };
+  if(!Aim3D?.supported||!Aim3D.pointFromScreen)return null;
+  const t={id:++TID,rn:p.rn,kind:(opts&&opts.kind)||({reaction:'steel',precision:'prec'}[C.mode]||'sil'),st:'in',a:0,born:G.t,life:(opts&&opts.life)||p.life,marks:[],ang:rand(0,Math.PI*2),phase:rand(0,6),spd:p.speed};
   const w=weaponInfo(), cam=cameraOpts(); let distance,point;
-  if(window.Aim3D&&Aim3D.pointFromScreen){
+  {
     let clearLane=false;
     for(let attempt=0;attempt<80;attempt++){
       distance=rand(w.range[0],w.range[1]);point=Aim3D.pointFromScreen(pos.x,H*.52,distance,cam);point[1]=1.38+rand(-.12,.12);keepTargetOutsideMoveArea(point,cam);distance=Math.hypot(point[0]-cam.player.x,point[2]-(7+cam.player.z));
@@ -524,61 +417,50 @@ function spawnTarget(opts) {
       const a=cam.yaw*Math.PI/180,ca=Math.cos(t.ang),sa=Math.sin(t.ang);
       const axis=C.move==='h'?[Math.cos(a),0,Math.sin(a)]:C.move==='v'?[0,1,0]:[Math.cos(a)*ca,sa,Math.sin(a)*ca];
       t.worldMove={origin:point.slice(),axis,offset:0,direction:1,range:Math.min(1.5,distance*.12),speed:Math.max(.25,p.speed*1.75)};
-    } else if(C.move==='h'){
+    } else if(C.move==='h'||C.move==='v'){
       const a=cam.yaw*Math.PI/180,speedTier=Math.floor(Math.random()*3),widthTier=Math.floor(Math.random()*3);
-      t.worldMove={origin:point.slice(),axis:[Math.cos(a),0,Math.sin(a)],offset:0,direction:Math.random()<.5?-1:1,range:distance*.1*[4,5,6][widthTier],widthTier,speed:[1.4,1.6,1.8][speedTier],speedTier};
+      t.worldMove={origin:point.slice(),axis:C.move==='h'?[Math.cos(a),0,Math.sin(a)]:[0,1,0],offset:0,direction:Math.random()<.5?-1:1,range:distance*.1*[4,5,6][widthTier],widthTier,speed:[1.4,1.6,1.8][speedTier],speedTier};
     }
-    const projected=Aim3D.projectPoint(point,cam);if(projected&&projected.visible){t.nx=(projected.x+G.view.x)/W;t.ny=(projected.y+G.view.y)/H;}
   }
-  const dir = Math.random() < 0.5 ? -1 : 1;
-  if (C.mode !== 'tracking') { if (C.move === 'h') t.vx = dir * p.speed; else if (C.move === 'v') t.vy = dir * p.speed; }
-  G.targets.push(t); return t;
+  if(!t.world3d)return null;
+  G.targets.push(t);return t;
 }
 function killTarget(t) { if (t.st !== 'out') { t.st = 'out'; t.a = 1; if(C.mode==='flick')G.spawnQueued=(G.spawnQueued||0)+1; } }
 
 function moveTarget(t, dt) {
-  if(t.worldMove&&t.world3d&&window.Aim3D&&Aim3D.projectPoint){
+  if(!t.world3d||!Aim3D?.supported)return;
+  if(t.worldMove&&t.world3d&&Aim3D.projectPoint){
     const m=t.worldMove,limit=m.range/2,oldOffset=m.offset,oldDirection=m.direction;m.offset+=m.direction*m.speed*dt;
     if(m.offset>limit){m.offset=limit-(m.offset-limit);m.direction=-1;}else if(m.offset< -limit){m.offset=-limit+(-limit-m.offset);m.direction=1;}
     m.offset=clamp(m.offset,-limit,limit);
     for(let i=0;i<3;i++)t.world3d.position[i]=m.origin[i]+m.axis[i]*m.offset;
-    const cam=cameraOpts();if(Aim3D.isOccluded&&Aim3D.isOccluded(t.world3d.position,cam)){m.offset=oldOffset;m.direction=-oldDirection;for(let i=0;i<3;i++)t.world3d.position[i]=m.origin[i]+m.axis[i]*m.offset;}
+    const cam=cameraOpts();
+    if(Aim3D.isOccluded&&Aim3D.isOccluded(t.world3d.position,cam)){
+      m.offset=oldOffset;m.direction=-oldDirection;
+      for(let i=0;i<3;i++)t.world3d.position[i]=m.origin[i]+m.axis[i]*m.offset;
+    }
+    // Clearance is anchored to the session origin, not the moving camera.
     const beforeX=t.world3d.position[0],beforeZ=t.world3d.position[2],outside=keepTargetOutsideMoveArea(t.world3d.position,cam);m.origin[0]+=outside.x-beforeX;m.origin[2]+=outside.z-beforeZ;
     t.world3d.distance=Math.hypot(t.world3d.position[0]-cam.player.x,t.world3d.position[2]-(7+cam.player.z));
-    let projected=Aim3D.projectPoint(t.world3d.position,cameraOpts());
+    let projected=Aim3D.projectPoint(t.world3d.position,cam);
     if(projected&&projected.visible){
-      // Reverse before two moving targets can overlap on screen; preserve their visible hit areas.
-      const radius=fullR(t);
+      // Collision avoidance uses world-space separation. Screen overlap changes
+      // with camera movement and must not alter a target's world trajectory.
       let collision=false;
       for(const other of activeTargets()){
-        if(other===t||other.st==='out')continue;
-        const ox=tx(other),oy=ty(other),or=fullR(other);
-        if(Number.isFinite(ox)&&Number.isFinite(oy)&&Number.isFinite(or)&&Math.hypot(projected.x-ox,projected.y-oy)<radius+or+2){collision=true;break;}
+        if(other===t||other.st==='out'||!other.world3d)continue;
+        const op=other.world3d.position,delta=Math.hypot(op[0]-t.world3d.position[0],op[1]-t.world3d.position[1],op[2]-t.world3d.position[2]);
+        if(delta<(t.world3d.radius||.35)+(other.world3d.radius||.35)+.15){collision=true;break;}
       }
       if(collision){
         m.offset=oldOffset;m.direction=-oldDirection;
         for(let i=0;i<3;i++)t.world3d.position[i]=m.origin[i]+m.axis[i]*m.offset;
         t.world3d.distance=Math.hypot(t.world3d.position[0]-cam.player.x,t.world3d.position[2]-(7+cam.player.z));
-        projected=Aim3D.projectPoint(t.world3d.position,cameraOpts());
+        projected=Aim3D.projectPoint(t.world3d.position,cam);
       }
-      if(projected&&projected.visible){t.nx=(projected.x+G.view.x)/W;t.ny=(projected.y+G.view.y)/H;}
     }
     return;
   }
-  const projectedRadius=curR(t), r=Math.max(rpx(t),Number.isFinite(projectedRadius)?projectedRadius:0), f = movementBox(r);
-  if (C.mode === 'tracking') {
-    // 選択方向へ一定速度で直進し、画面端では同じ速さのまま反射する。
-    const speed = t.spd * Math.min(W,H); let vx = Math.cos(t.ang) * speed, vy = Math.sin(t.ang) * speed;
-    if (C.move === 'h') vy = 0; else if (C.move === 'v') vx = 0;
-    t.vxp = vx; t.vyp = vy;
-    let x = tx(t) + vx * dt, y = ty(t) + vy * dt;
-    if (x < f.x0) { x = f.x0 + (f.x0-x); t.ang = Math.PI - t.ang; } else if (x > f.x1) { x = f.x1 - (x-f.x1); t.ang = Math.PI - t.ang; }
-    if (y < f.y0) { y = f.y0 + (f.y0-y); t.ang = -t.ang; } else if (y > f.y1) { y = f.y1 - (y-f.y1); t.ang = -t.ang; }
-    x=clamp(x,f.x0,f.x1);y=clamp(y,f.y0,f.y1);
-    t.nx = (x + G.view.x) / W; t.ny = (y + G.view.y) / H; return;
-  }
-  if (t.vx) { let x = tx(t) + t.vx * W * dt; if (x < f.x0) { x = f.x0; t.vx = Math.abs(t.vx); } else if (x > f.x1) { x = f.x1; t.vx = -Math.abs(t.vx); } t.nx = (x + G.view.x) / W; }
-  if (t.vy) { let y = ty(t) + t.vy * H * dt; if (y < f.y0) { y = f.y0; t.vy = Math.abs(t.vy); } else if (y > f.y1) { y = f.y1; t.vy = -Math.abs(t.vy); } t.ny = (y + G.view.y) / H; }
 }
 
 /* ---- セッション管理 ---- */
@@ -587,7 +469,7 @@ function startSession() {
   audioInit();
   G.keys=Object.create(null); G.player.x=G.player.originX=0; G.player.z=G.player.originZ=0; G.player.height=1.7; G.player.jumpY=0; G.player.vy=0; G.player.grounded=true;
   if(!window.__aimTestMode&&document.fullscreenEnabled&&!document.fullscreenElement&&document.documentElement.requestFullscreen){const fs=document.documentElement.requestFullscreen();if(fs&&fs.catch)fs.catch(()=>{});}
-  G.stats = newStats(); G.targets = []; G.marks = []; G.pops = []; G.t = 0; G.cd = 3; G.cool = 0; G.queued = false; G.triggerHeld = false; G.ads = 0; G.adsWanted = false; G.reloadT = 0; G.ammo = weaponInfo().mag; G.rec = 0; G.shake = 0; G.flash = 0; G.spawnT = 0; G.spawnQueued=0; G.lastSpawn = null;
+  G.stats = newStats(); G.targets = []; G.t = 0; G.cd = 3; G.cool = 0; G.queued = false; G.triggerHeld = false; G.ads = 0; G.adsWanted = false; G.reloadT = 0; G.ammo = weaponInfo().mag; G.rec = 0; G.shake = 0; G.flash = 0; G.spawnT = 0; G.spawnQueued=0; G.lastSpawn = null;
   G.limit = Number(C.time) || 60; G.paused = false; G.phase = 'countdown'; G.rs = 'wait'; G.rWait = 0; G.cueTimer = 0; G.lastCount = 4;
   G.aim.x = W / 2; G.aim.y = H / 2; G.view.x = 0; G.view.y = 0;
   ['menu', 'settings', 'pause', 'result'].forEach(id => $(id).classList.add('hidden'));
@@ -617,9 +499,7 @@ function update(dt) {
   if(G.reloadT>0){if(!S.reload){G.reloadT=0;G.ammo=weaponInfo().mag;}else{G.reloadT=Math.max(0,G.reloadT-dt);if(G.reloadT===0)G.ammo=weaponInfo().mag;}}
   G.rec = Math.max(0, G.rec - dt / 0.16 * 1);               // 反動は一定時間で元に戻る（フレームレート非依存）
   G.shake = Math.max(0, G.shake - dt * 7); G.flash = Math.max(0, G.flash - dt * 14);
-  G.hitFlash = Math.max(0, (G.hitFlash || 0) - dt);
-  G.pops.forEach(p => p.life -= dt); G.pops = G.pops.filter(p => p.life > 0);
-  G.marks.forEach(m => m.life -= dt); G.marks = G.marks.filter(m => m.life > 0);
+
   if (G.cueTimer > 0) { G.cueTimer -= dt; if (G.cueTimer <= 0 && G.phase === 'running') { if (C.mode === 'reaction' && G.rs === 'wait') setCue('待機…', 0, true); else setCue('', 0); } }
   if (G.phase === 'countdown') {
     G.cd -= dt;
@@ -642,17 +522,7 @@ function update(dt) {
       if (C.mode === 'reaction') { G.rs = 'gap'; G.rWait = 0.6; }
       continue;
     }
-    const screenBefore=t.world3d&&!t.worldMove&&window.Aim3D&&Aim3D.projectPoint?Aim3D.projectPoint(t.world3d.position,cameraOpts()):null;
     moveTarget(t, dt);
-    if(t.world3d&&!t.worldMove&&window.Aim3D&&Aim3D.offsetPointByScreen&&(C.mode==='tracking'||t.vx||t.vy)){
-      const desiredX=t.nx*W-G.view.x,desiredY=t.ny*H-G.view.y;
-      const depth=screenBefore&&screenBefore.visible?screenBefore.depth:t.world3d.distance;
-      const dx=desiredX-(screenBefore&&screenBefore.visible?screenBefore.x:desiredX);
-      const dy=desiredY-(screenBefore&&screenBefore.visible?screenBefore.y:desiredY);
-      Aim3D.offsetPointByScreen(t.world3d.position,dx,dy,depth,cameraOpts());
-      const projected=Aim3D.projectPoint(t.world3d.position,cameraOpts());
-      if(projected&&projected.visible)t.world3d.distance=projected.depth;
-    }
   }
   if (C.mode === 'flick') {
     while(G.spawnQueued>0&&activeTargets().length<p.max){if(spawnTarget({}))G.spawnQueued--;else break;}
@@ -680,7 +550,7 @@ function animTargets(dt) {
   }
   G.targets = G.targets.filter(t => !(t.st === 'out' && t.a <= 0));
 }
-function addPop(x, y, text, cls) { G.pops.push({ x, y, text, life: 0.8, cls }); }
+function addPop(x,y,text,cls){const el=$('feedback');el.textContent=text;el.classList.remove('active');el.className='feedback'+(cls?' '+cls:'');void el.offsetWidth;el.classList.add('active');}
 
 /* ---- 射撃 ---- */
 function fire(fromQueue) {
@@ -714,10 +584,10 @@ function fire(fromQueue) {
     st.hits++; st.score += pts; st.errPct.push(q * 100); st.errPx.push(hit.d);
     const contacts=pelletContacts.filter(c=>c.t===t);for(const c of contacts.length?contacts:[hit])t.marks.push({dx:((c.x??e.x)-tx(t))/r,dy:((c.y??e.y)-ty(t))/r});
     if (C.mode === 'flick' || C.mode === 'precision') st.rts.push(G.t - t.born);
-    addPop(e.x, e.y - 14, zone + ' +' + pts); SFX.hit(); G.hitFlash = 0.15; G.hitX = e.x; G.hitY = e.y;
+    addPop(e.x,e.y-14,zone+' +'+pts);SFX.hit();
     if (C.mode !== 'tracking') { killTarget(t); if (C.mode === 'reaction') { G.rs = 'gap'; G.rWait = 0.6; } }
   } else {
-    st.misses++; G.marks.push({ x: e.x, y: e.y, life: 1.5 }); addPop(e.x, e.y - 14, 'ミス'); SFX.impact();
+    st.misses++; addPop(e.x, e.y - 14, 'ミス'); SFX.impact();
   }
   kick(); updateHUD(); return true;
 }
@@ -750,7 +620,7 @@ function quitToMenu() {
   if (typeof releaseLock === 'function') releaseLock();
   if(document.fullscreenElement&&document.exitFullscreen){const fs=document.exitFullscreen();if(fs&&fs.catch)fs.catch(()=>{});}
   ['hud', 'pause', 'result', 'settings'].forEach(id => $(id).classList.add('hidden')); $('cue').classList.add('hidden');
-  $('menu').classList.remove('hidden'); G.targets = []; G.marks = []; G.pops = []; refreshMenu(); render();
+  $('menu').classList.remove('hidden'); G.targets = []; refreshMenu(); render();
 }
 
 /* ---- ループ・一時停止 ---- */
@@ -767,76 +637,23 @@ function resumeGame() {
   if (typeof requestLock === 'function') requestLock(); startLoop(); cv.focus();
 }
 
-/* ============ 描画 ============ */
-function drawTarget(t) {
-  const r = curR(t), cx = tx(t), cy = ty(t), k = t.kind, ry = railY();
-  if(!Number.isFinite(cx)||!Number.isFinite(cy))return;
-  if(t.world3d)return; // WebGL描画に任せて遮蔽と奥行きを保つ
-  ctx.save();
-  if (!t.world3d && k === 'sil') { // フォールバック時のみ従来の画面空間標的を描画
-    ctx.strokeStyle = 'rgba(30,30,28,.8)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx, ry); ctx.lineTo(cx, cy - r * 1.7); ctx.stroke();
-    ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 8; ctx.shadowOffsetX = 4; ctx.shadowOffsetY = 5;
-    ctx.fillStyle = '#b3aa88'; ctx.strokeStyle = '#6b6549'; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.arc(cx, cy - r * 1.28, r * 0.5, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx - r * 1.25, cy + r * 1.85); ctx.lineTo(cx - r * 1.3, cy - r * 0.55); ctx.quadraticCurveTo(cx - r * 1.2, cy - r * 0.95, cx - r * 0.45, cy - r * 0.95);
-    ctx.lineTo(cx + r * 0.45, cy - r * 0.95); ctx.quadraticCurveTo(cx + r * 1.2, cy - r * 0.95, cx + r * 1.3, cy - r * 0.55); ctx.lineTo(cx + r * 1.25, cy + r * 1.85); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.shadowColor = 'transparent';
-  } else if (!t.world3d && k === 'steel') {
-    ctx.strokeStyle = 'rgba(30,30,28,.8)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(cx - r * 0.7, ry); ctx.lineTo(cx - r * 0.5, cy - r * 0.9); ctx.moveTo(cx + r * 0.7, ry); ctx.lineTo(cx + r * 0.5, cy - r * 0.9); ctx.stroke();
-    ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 8; ctx.shadowOffsetX = 4; ctx.shadowOffsetY = 5;
-    ctx.fillStyle = '#51555a'; ctx.beginPath(); ctx.arc(cx, cy, r * 1.08, 0, 7); ctx.fill(); ctx.shadowColor = 'transparent';
-  } else if (!t.world3d && k === 'prec') {
-    ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 6; ctx.shadowOffsetX = 3; ctx.shadowOffsetY = 4;
-    ctx.fillStyle = '#d9d6c6'; ctx.fillRect(cx - r * 1.3, cy - r * 1.3, r * 2.6, r * 2.6); ctx.shadowColor = 'transparent';
-    ctx.strokeStyle = '#8a8672'; ctx.lineWidth = 1; ctx.strokeRect(cx - r * 1.3, cy - r * 1.3, r * 2.6, r * 2.6);
-  }
-  // 得点ディスク（外周50／有効100／中心150）。明度差と線種でも区別できる
-  const dark = k === 'prec' ? '#26271f' : '#2f322a', mid = k === 'steel' ? '#7b8087' : '#6c705f', lite = k === 'steel' ? '#9aa0a8' : (k === 'prec' ? '#e8e5d4' : '#8f9380');
-  ctx.fillStyle = k === 'prec' ? dark : mid; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill();
-  ctx.fillStyle = k === 'prec' ? lite : lite; ctx.beginPath(); ctx.arc(cx, cy, r * 0.66, 0, 7); ctx.fill();
-  ctx.fillStyle = dark; ctx.beginPath(); ctx.arc(cx, cy, r * 0.33, 0, 7); ctx.fill();
-  ctx.strokeStyle = 'rgba(240,240,225,.85)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke();
-  ctx.setLineDash([4, 3]); ctx.strokeStyle = 'rgba(20,20,16,.8)'; ctx.beginPath(); ctx.arc(cx, cy, r * 0.66, 0, 7); ctx.stroke(); ctx.setLineDash([]);
-  ctx.strokeStyle = 'rgba(240,240,225,.9)'; ctx.beginPath(); ctx.moveTo(cx - r * 0.18, cy); ctx.lineTo(cx + r * 0.18, cy); ctx.moveTo(cx, cy - r * 0.18); ctx.lineTo(cx, cy + r * 0.18); ctx.stroke();
-  // 着弾マーク（標的に追従）
-  for (const m of t.marks) { const mx = cx + m.dx * r, my = cy + m.dy * r; ctx.fillStyle = 'rgba(10,10,8,.95)'; ctx.beginPath(); ctx.arc(mx, my, Math.max(2, r * 0.07), 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(255,230,160,.9)'; ctx.lineWidth = 1; ctx.stroke(); }
-  ctx.restore();
+/* ============ WebGL 3D rendering only ============ */
+function updateCrosshair(){
+  const active=G.phase==='running'||G.phase==='countdown',sniper=G.ads>.65&&C.weapon==='sniper';
+  $('crosshair').classList.toggle('hidden',!active||sniper);
+  $('scope').classList.toggle('active',active&&sniper);
+  $('crosshair').style.color=S.crossColor;
+  $('crosshair').style.setProperty('--arm',Math.max(1,S.crossSize*(1-.72*G.ads))+'px');
+  $('crosshair').style.setProperty('--gap',Math.max(2,S.crossSize*(1-.72*G.ads)*.3)+'px');
 }
-function drawWeapon() {
-  const weapon=C.weapon||'assault', kick=S.recoil?G.rec*S.recoilAmt:0, ox=W*.80+kick*W*.006, oy=H+kick*H*.03+6;
-  const P=(x,y)=>[ox+x*W,oy+y*H], poly=(pts,fill)=>{ctx.beginPath();pts.forEach((p,i)=>{const q=P(...p);i?ctx.lineTo(...q):ctx.moveTo(...q);});ctx.closePath();ctx.fillStyle=fill;ctx.fill();}, rect=(x,y,w,h,c)=>{const a=P(x,y),b=P(x+w,y+h);ctx.fillStyle=c;ctx.fillRect(a[0],a[1],b[0]-a[0],b[1]-a[1]);};
-  const metal=ctx.createLinearGradient(0,H*.7,0,H);metal.addColorStop(0,'#667078');metal.addColorStop(.22,'#343b41');metal.addColorStop(1,'#101316');
-  if(weapon==='handgun'){poly([[-.31,-.19],[-.08,-.19],[-.035,-.125],[-.03,-.045],[-.19,-.02],[-.24,-.10]],metal);poly([[-.10,-.06],[-.02,-.07],[.015,.13],[-.10,.18],[-.18,.04]],'#20262b');rect(-.245,-.205,.17,.012,'#090b0d');rect(-.21,-.215,.035,.018,'#626a70');}
-  else if(weapon==='shotgun'){poly([[-.39,-.19],[-.02,-.19],[.08,-.12],[.08,-.04],[-.18,-.02],[-.27,-.08]],metal);poly([[-.13,-.06],[.02,-.06],[.045,.12],[-.06,.16],[-.19,.035]],'#252b30');rect(-.38,-.207,.40,.018,'#0b0e11');rect(-.36,-.222,.38,.012,'#737b80');rect(-.29,-.09,.20,.025,'#4d565c');}
-  else if(weapon==='sniper'){poly([[-.48,-.22],[-.03,-.20],[.09,-.12],[.08,-.045],[-.12,-.025],[-.22,-.09]],metal);poly([[-.18,-.07],[.08,-.07],[.13,.10],[-.02,.15],[-.22,.035]],'#20262b');rect(-.47,-.245,.43,.018,'#111518');poly([[-.31,-.30],[-.11,-.30],[-.09,-.255],[-.33,-.255]],'#11171b');rect(-.32,-.31,.04,.065,'#525c64');rect(-.13,-.31,.04,.065,'#68727a');}
-  else if(weapon==='smg'){poly([[-.31,-.19],[-.06,-.18],[.045,-.12],[.045,-.045],[-.18,-.02],[-.25,-.08]],metal);poly([[-.10,-.06],[.08,-.07],[.10,.08],[-.02,.11],[-.16,.03]],'#20262b');poly([[-.20,-.03],[-.12,-.03],[-.10,.18],[-.19,.19],[-.25,.04]],'#11171b');poly([[.02,-.17],[.16,-.16],[.19,.045],[.08,.065]],'#161c21');rect(-.30,-.215,.27,.016,'#080b0e');}
-  else{poly([[-.36,-.21],[-.25,-.23],[-.02,-.16],[.10,-.09],[.10,-.04],[-.16,-.015],[-.28,-.08]],metal);poly([[-.02,-.16],[.13,-.19],[.19,.05],[-.03,.05]],'#272e34');poly([[.02,-.01],[.075,-.01],[.09,.13],[.02,.13]],'#101519');poly([[.1,-.04],[.16,-.05],[.19,.08],[.13,.09]],'#171d22');poly([[.17,-.2],[.26,-.17],[.27,.05],[.2,.05]],'#181e23');for(let i=0;i<12;i++){const q=P(-.25+i*.025,-.20);ctx.fillStyle='#111619';ctx.fillRect(q[0],q[1],2,H*.012);}}
-  ctx.strokeStyle='rgba(205,215,220,.48)';ctx.lineWidth=1.3;let a=P(weapon==='sniper'?-.47:weapon==='shotgun'?-.38:weapon==='handgun'?-.30:-.30,-.19),b=P(-.015,-.16);ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();
-  if(S.flash&&G.flash>0){const m=P(weapon==='sniper'?-.49:weapon==='shotgun'?-.40:weapon==='handgun'?-.32:-.32,-.20),rg=ctx.createRadialGradient(m[0],m[1],1,m[0],m[1],26+14*G.flash);rg.addColorStop(0,'rgba(255,240,200,'+.85*G.flash+')');rg.addColorStop(1,'rgba(255,170,70,0)');ctx.fillStyle=rg;ctx.fillRect(m[0]-50,m[1]-50,100,100);}
-}
-function drawCross() {
-  const e = effAim(), s = S.crossSize*(1-.72*G.ads), g = Math.max(2, s * 0.3);
-  const seg = () => { ctx.beginPath(); ctx.moveTo(e.x - s - g, e.y); ctx.lineTo(e.x - g, e.y); ctx.moveTo(e.x + g, e.y); ctx.lineTo(e.x + s + g, e.y); ctx.moveTo(e.x, e.y - s - g); ctx.lineTo(e.x, e.y - g); ctx.moveTo(e.x, e.y + g); ctx.lineTo(e.x, e.y + s + g); ctx.stroke(); };
-  ctx.save(); ctx.lineCap = 'butt'; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineWidth = 4; seg(); ctx.strokeStyle = S.crossColor; ctx.lineWidth = 1.8; seg();
-  ctx.fillStyle = S.crossColor; ctx.beginPath(); ctx.arc(e.x, e.y, 1.4, 0, 7); ctx.fill(); ctx.restore();
-  if(G.ads>.65&&C.weapon==='sniper'){ctx.save();const radius=Math.min(W,H)*.39;ctx.beginPath();ctx.rect(0,0,W,H);ctx.arc(e.x,e.y,radius,0,Math.PI*2,true);ctx.fillStyle='rgba(0,0,0,.78)';ctx.fill('evenodd');ctx.beginPath();ctx.arc(e.x,e.y,radius,0,Math.PI*2);ctx.strokeStyle='rgba(205,215,205,.75)';ctx.lineWidth=2;ctx.stroke();ctx.restore();}
-  if (G.hitFlash > 0) { const q = 6 + (0.15 - G.hitFlash) * 40; ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(e.x - q, e.y - q); ctx.lineTo(e.x - q / 2, e.y - q / 2); ctx.moveTo(e.x + q, e.y - q); ctx.lineTo(e.x + q / 2, e.y - q / 2); ctx.moveTo(e.x - q, e.y + q); ctx.lineTo(e.x - q / 2, e.y + q / 2); ctx.moveTo(e.x + q, e.y + q); ctx.lineTo(e.x + q / 2, e.y + q / 2); ctx.stroke(); ctx.restore(); }
-}
-function render() {
-  if (!BG) return;
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
+function render(){
+  if(!Aim3D?.supported){updateCrosshair();return false;}
   const cam=cameraOpts();
-  if (window.Aim3D && Aim3D.supported) Aim3D.render({ ...cam, quality:S.quality||'standard', boundary: areaBounds(), weapon: C.weapon || 'assault', kick: S.recoil ? G.rec * S.recoilAmt : 0, ads:G.ads, reload:G.reloadT>0?1-G.reloadT/G.reloadDuration:0, targets:G.targets.filter(t=>t.world3d).map(t=>({position:t.world3d.position,radius:t.world3d.radius,kind:t.kind,alpha:tScale(t),marks:t.marks})) });
-  ctx.save();
-  if (S.shake && G.shake > 0 && G.phase === 'running' && !G.paused) ctx.translate((Math.random() - 0.5) * 5 * G.shake, (Math.random() - 0.5) * 5 * G.shake);
-  for (const m of G.marks) { ctx.globalAlpha = Math.min(1, m.life); ctx.fillStyle = 'rgba(15,15,12,.9)'; ctx.beginPath(); ctx.arc(m.x, m.y, 2.6, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(220,210,180,.7)'; ctx.stroke(); ctx.globalAlpha = 1; }
-  for (const t of G.targets) drawTarget(t);
-  ctx.restore();
-  if (G.phase === 'running' || G.phase === 'countdown') {
-    ctx.save(); ctx.font = '700 15px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.85)';
-    for (const p of G.pops) { ctx.globalAlpha = clamp(p.life / 0.4, 0, 1); const y = p.y - (0.8 - p.life) * 28; ctx.strokeText(p.text, p.x, y); ctx.fillStyle = '#f2f4e0'; ctx.fillText(p.text, p.x, y); }
-    ctx.restore(); drawCross();
-  }
+  Aim3D.render({...cam,quality:S.quality||'standard',boundary:areaBounds(),weapon:C.weapon||'assault',
+    kick:S.recoil?G.rec*S.recoilAmt:0,flash:S.flash?G.flash:0,shake:S.shake?G.shake:0,
+    ads:G.ads,reload:G.reloadT>0?1-G.reloadT/G.reloadDuration:0,
+    targets:G.targets.filter(t=>t.world3d).map(t=>({position:t.world3d.position,radius:t.world3d.radius,kind:t.kind,alpha:tScale(t),marks:t.marks}))});
+  updateCrosshair();return true;
 }
 
 /* ============ HUD ============ */
@@ -978,18 +795,18 @@ function showResult(r, prev) {
 /* ============ 自動テスト用フック（読み取り中心） ============ */
 window.__aim = {
   G, C, S, field, endSession, pauseGame, resumeGame, startSession, summarize, loadHist,
-  targets: () => G.targets.map(t => ({ id: t.id, x: tx(t), y: ty(t), r: curR(t), st: t.st, a: t.a, kind: t.kind, vx: t.vx, vy: t.vy })),
+  targets: () => G.targets.map(t => ({ id:t.id,x:tx(t),y:ty(t),r:curR(t),st:t.st,a:t.a,kind:t.kind,world3d:!!t.world3d,position:t.world3d?.position.slice() })),
   lookAt: lookAtScreen,
   state: () => ({ phase: G.phase, paused: G.paused, t: G.t, cd: G.cd, rs: G.rs, stats: G.stats, aim: { x: W / 2, y: H / 2 }, view: { ...G.view }, rec: G.rec, raf: !!raf, locked: !!document.pointerLockElement, cool: G.cool, limit: G.limit }),
-  size: () => ({ W, H, DPR }),
+  size: () => ({ W,H }),
   test: {
     loadObj, saveObj, saveHist, vol, tone, noise, audioInit, params, pickPos,
-    resize, buildBG, spawnTarget, moveTarget, killTarget, beginRun, update, animTargets, fire,
-    addPop, render, drawTarget, drawWeapon, drawCross, updateHUD, requestLock,
+    resize, spawnTarget, moveTarget, killTarget, beginRun, update, animTargets, fire,
+    addPop, render, updateCrosshair, updateHUD, requestLock,
     releaseLock, refreshMenu, setCfg, fmtMs, delta, showResult, startLoop,
     stopLoop, loop, condKey, activeTargets, unitR, rpx, curR, tx, ty, pct, newStats, quitToMenu, setCue, weaponInfo, weaponCooldown, WEAPONS,
-    lookLimits, clampView, reachBox, movementBox, lookBy, softStep, railY, buildScene, drawScene, LOOK, PAR, pixelsPerDegree, viewYawDegrees, targetYawDegrees, getScene: () => SC,
-    getAudio: () => AC, setAudio: value => { AC = value; }, getBackground: () => BG, setBackground: value => { BG = value; }
+    lookLimits, clampView, reachBox, lookBy, softStep, LOOK, pixelsPerDegree, viewYawDegrees,
+    getAudio: () => AC, setAudio: value => { AC = value; }
   }
 };
 
@@ -998,7 +815,7 @@ window.__aim = {
   if (!['flick', 'tracking', 'reaction', 'precision'].includes(C.mode)) C.mode = DEF_CFG.mode;
   if (!MOVE_AREA[C.area]) C.area = DEF_CFG.area;
   C.freq = normalizedFreq(C.freq, DEF_CFG.freq);
-  resize(); refreshMenu(); render();
+  resize();refreshMenu();if(!window.Aim3D||!Aim3D.supported){$('graphicsError').classList.remove('hidden');$('btnStart').disabled=true;}else{$('btnStart').disabled=false;render();}
 })();
 </script>
 </body>
