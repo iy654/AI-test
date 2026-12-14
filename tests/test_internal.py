@@ -763,9 +763,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.targets = []; G.lastSpawn = null; C.move = 'none';
       const position = pickPos(.03); Math.random = oldRandom;
       out.pickPosition = !!position && Number.isFinite(position.x) && Number.isFinite(position.y);
-      const moving = {nx:.5,ny:.5,rn:.03,ang:0,spd:.1,st:'on',a:1};
+      const moving = {st:'on',a:1,world3d:{position:[0,1.4,-20],distance:27,radius:.3},worldMove:{origin:[0,1.4,-20],axis:[1,0,0],offset:0,direction:1,range:4,speed:1}};
       C.mode = 'tracking'; C.move = 'h'; moveTarget(moving,.1);
-      out.screenTargetMove = moving.nx !== .5 && moving.ny === .5;
+      out.worldTargetMove = moving.world3d.position[0] > 0 && moving.nx === undefined && moving.ny === undefined;
       out.conditionKeyDefault = condKey({mode:'flick',diff:'normal',size:'M',move:'none',freq:'2',time:60}).endsWith('standard');
 
       const oldTestMode = window.__aimTestMode, oldFsEnabled = Object.getOwnPropertyDescriptor(document,'fullscreenEnabled');
@@ -809,10 +809,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const targetKinds=['sil','steel','prec'];
       G.targets=targetKinds.map((kind,i)=>({id:800+i,nx:.5+i*.01,ny:.45,rn:.06,st:'on',a:1,kind,marks:[{dx:0,dy:0}]}));
       out.worldTargets=G.targets.every(t=>!!t.world3d);
-      const oldWeapon=C.weapon;
+      const oldWeaponForRender=C.weapon;
       out.allWeaponDrawPaths=['handgun','shotgun','sniper','smg','assault'].every(weapon=>{C.weapon=weapon;render();return Aim3D.info().weaponParts>0;});
       C.weapon='sniper';G.ads=.8;updateCrosshair();out.sniperCross=$('scope').classList.contains('active');G.ads=0;
-      render();updateHUD();out.normalRenderAndHud=true;C.weapon=oldWeapon;
+      render();updateHUD();out.normalRenderAndHud=true;C.weapon=oldWeaponForRender;
       G.reloadT = .5; updateHUD(); G.reloadT = 0; G.cool = .1; updateHUD(); G.cool = 0;
       S.lock = false; requestLock(); out.lockDisabled = G.lockWanted === false;
       C.diff='normal'; C.size='M'; C.freq='2'; C.area='standard'; C.mode='flick'; C.move='none';
