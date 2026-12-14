@@ -16,15 +16,16 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
             for j in range(i + 1, len(ts)):
                 mind = min(mind, math.hypot(ts[i]['x'] - ts[j]['x'], ts[i]['y'] - ts[j]['y']) / (ts[i]['r'] + ts[j]['r'] + 1e-9))
         for t in ts:
-            okfield = okfield and fld['x0'] - 2 <= t['x'] <= fld['x1'] + 2
+            world = p.evaluate("(id) => { const q=G.targets.find(v=>v.id===id); return q&&q.world3d&&q.worldMove ? {p:q.world3d.position,o:q.worldMove.origin,a:q.worldMove.axis,offset:q.worldMove.offset,range:q.worldMove.range} : null; }", t['id'])
+            okfield = okfield and world is not None and abs(world['offset']) <= world['range'] / 2 + 1e-6
             if t['id'] not in prev: prev[t['id']] = (t['x'], now)
-            elif now - prev[t['id']][1] >= 250:   # 250ms以上の区間平均速度で判定（フレーム境界の計測誤差を避ける）
+            elif now - prev[t['id']][1] >= 250:
                 maxjump = max(maxjump, abs(t['x'] - prev[t['id']][0]) / ((now - prev[t['id']][1]) / 1000)); prev[t['id']] = (t['x'], now)
         p.wait_for_timeout(50)
     check('同時出現数が難易度の上限(上級=4)以内', 1 <= maxn <= 4, maxn)
     check('標的同士が重ならない', mind > 1.0, round(mind, 2))
     check('横移動の標的は上限速度(0.32*W px/s)を超えず瞬間移動しない', maxjump < 0.32 * 1280 * 1.15, round(maxjump, 1))
-    check('移動標的がフィールド内に収まる(折り返し)', okfield)
+    check('3D移動標的がワールド移動範囲内で折り返す', okfield)
     expired_done = wait_phase(p, 'result', 8)
     expired_value = p.evaluate('G.last && G.last.expired')
     check('時間切れで標的が退場し記録される', expired_done and expired_value is not None and expired_value > 0, expired_value)
