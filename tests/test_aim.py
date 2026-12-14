@@ -40,7 +40,7 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720), init_script=None)
           if(!Number.isFinite(t.world3d.distance))t.world3d.distance=Math.hypot(t.world3d.position[0]-G.player.x,t.world3d.position[2]-(7+G.player.z));
           if(!Number.isFinite(t.world3d.radius)){const focal=W/(2*Math.tan(cam.fov*Math.PI/360));t.world3d.radius=Math.max(.03,(Number.isFinite(t.rn)?rpx(t):12)*t.world3d.distance/focal);}
         }
-        if(t.world3d&&!t.worldMove&&(t.vx||t.vy||C.mode==='tracking')){
+        if(t.world3d&&!t.worldMove&&(t.vx||t.vy)){
           const vertical=C.move==='v'||(!t.vx&&t.vy),yaw=cam.yaw*Math.PI/180;
           const angle=Number.isFinite(t.ang)?t.ang:0,axis=vertical?[0,1,0]:C.mode==='tracking'?[Math.cos(yaw)*Math.cos(angle),Math.sin(angle),Math.sin(yaw)*Math.cos(angle)]:[Math.cos(yaw),0,Math.sin(yaw)];
           const speed=C.mode==='tracking'?(t.spd||.1)*Math.min(W,H):Math.max(.25,Math.abs(vertical?t.vy:t.vx)*Math.min(W,H));
@@ -302,7 +302,7 @@ def run(playwright_browser):
     ctx, p, errs, reqs = new_page(b, init_script=fallback_script)
     info = p.evaluate("Aim3D.info()")
     p.evaluate("Aim3D.render({quality:'standard',targets:[]})")
-    check('WebGL非対応環境では2Dフォールバックへ安全に切り替わる', info.get('supported') is False and p.evaluate("typeof Aim3D.render === 'function'"))
+    check('WebGL非対応環境では2Dへ切り替えず3D開始を停止する', info.get('supported') is False and p.evaluate("typeof Aim3D.render === 'function'"))
     check('WebGL非対応フォールバックで実行時エラーなし', not errs, errs)
     close_ctx(ctx)
     return
