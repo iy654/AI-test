@@ -958,6 +958,23 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.targets=[__make3DTestTarget(W/2,H/2,.1,{id:905,born:0,life:10,kind:'sil'})];
       fire();weapon.spread=oldSpread;
       out.pelletShot=G.stats.shots===1&&G.stats.hits===1&&G.ammo===2&&G.targets[0].marks.length>1;
+
+      // Each shotgun pellet stops at its own nearest target; farther aligned targets remain untouched.
+      C.weapon='shotgun';C.mode='flick';S.reload=false;G.ammo=weaponInfo().mag;G.cool=0;G.stats=newStats();G.spawnQueued=0;
+      const makeDepthTarget=(x,depth,id)=>{
+        const t=__make3DTestTarget(x,H/2,.1,{id});
+        t.world3d.position=Aim3D.pointFromScreen(x,H/2,depth,cameraOpts());
+        t.world3d.distance=depth;t.world3d.radius*=depth/20;return t;
+      };
+      const nearLeft=makeDepthTarget(W/2-70,10,951),farLeft=makeDepthTarget(W/2-70,20,952);
+      const nearRight=makeDepthTarget(W/2+70,12,953),farRight=makeDepthTarget(W/2+70,25,954);
+      G.targets=[nearLeft,farLeft,nearRight,farRight];
+      const oldShotAim=shotAim;let pelletIndex=0;
+      shotAim=()=>{pelletIndex++;if(pelletIndex===1)return{x:W/2-70,y:H/2};if(pelletIndex===2)return{x:W/2+70,y:H/2};return{x:-10000,y:-10000};};
+      fire();shotAim=oldShotAim;
+      out.shotgunPelletsChooseNearestIndependently=G.stats.shots===1&&G.stats.hits===1&&
+        nearLeft.st==='out'&&nearRight.st==='out'&&farLeft.st!=='out'&&farRight.st!=='out'&&
+        nearLeft.marks.length===1&&nearRight.marks.length===1&&G.stats.score===300;
       C.weapon='assault';C.mode='reaction';S.reload=false;G.cool=0;G.targets=[];G.stats=newStats();G.rs='live';G.rFirst=false;G.cueT=0;G.t=1;fire();
       out.reactionLiveTiming=G.stats.rts.length===1;
       C.mode='precision';G.cool=0;G.targets=[];G.stats=newStats();fire();
