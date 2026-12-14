@@ -28,7 +28,7 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720), init_script=None)
     if init_script: page.add_init_script(init_script)
     # Keep test-only helpers available after page.reload(); the helper resolves
     # game functions at call time, after the application scripts have loaded.
-    page.add_init_script("""() => {
+    page.add_init_script("""(() => {
       window.__make3DTestTarget = (x,y,rn,extra={}) => {
         const cam=cameraOpts(),distance=20,position=Aim3D.pointFromScreen(x,y,distance,cam);
         const focal=W/(2*Math.tan(cam.fov*Math.PI/360));
@@ -38,7 +38,7 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720), init_script=None)
         if(worldMove)target.worldMove={origin:position.slice(),axis:[1,0,0],offset:0,direction:1,range:2,speed:1,...worldMove};
         return target;
       };
-    }""")
+    })();""")
     page.goto(URL)
     page.evaluate("""() => {
       const normalize=t=>{
