@@ -26,6 +26,19 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720), init_script=None)
     c.update(cfg or {})
     page.add_init_script("window.__aimTestMode = true; if (window.name !== '__aim_test_seeded') { localStorage.setItem('aimtrainer.settings.v1', %s); localStorage.setItem('aimtrainer.config.v1', %s); window.name = '__aim_test_seeded'; }" % (json.dumps(json.dumps(s)), json.dumps(json.dumps(c))))
     if init_script: page.add_init_script(init_script)
+    # Keep test-only helpers available after page.reload(); the helper resolves
+    # game functions at call time, after the application scripts have loaded.
+    page.add_init_script("""() => {
+      window.__make3DTestTarget = (x,y,rn,extra={}) => {
+        const cam=cameraOpts(),distance=20,position=Aim3D.pointFromScreen(x,y,distance,cam);
+        const focal=W/(2*Math.tan(cam.fov*Math.PI/360));
+        const {worldMove,...props}=extra||{};
+        const target={id:++TID,rn,kind:'sil',st:'on',a:1,marks:[],born:G.t,life:1000,
+          world3d:{position,distance,radius:Math.max(.03,rpx({rn})*distance/focal)},...props};
+        if(worldMove)target.worldMove={origin:position.slice(),axis:[1,0,0],offset:0,direction:1,range:2,speed:1,...worldMove};
+        return target;
+      };
+    }""")
     page.goto(URL)
     page.evaluate("""() => {
       const normalize=t=>{
