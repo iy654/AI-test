@@ -373,37 +373,23 @@ function pickPos(rn) {
   if (f.x1 < f.x0 || f.y1 < f.y0) return null;
   const act = activeTargets(), w = weaponInfo(), cam = cameraOpts();
   const focal = W / (2 * Math.tan(cam.fov * Math.PI / 360));
-  const moveAxis = C.move === 'h' ? 'x' : C.move === 'v' ? 'y' : null;
-  const newHalfSpan = C.mode === 'tracking'
-    ? focal * Math.min(1.5, w.range[0] * .12) / (2 * w.range[0])
-    : moveAxis ? focal * .3 : 0;
+  // 2026-12-14 09:00 JST: 旧ロジックは移動標的の全移動範囲を予約し、新規標的の配置可能域を過度に狭めて上限数まで生成できないため廃止。
+  // 旧 moveAxis/newHalfSpan と worldMove端点の全域予約は、現在位置だけでなく将来の軌道全体を占有扱いにしていた。
   const newRadius=.38*w.targetSize*clamp(rn/.075,.65,1.4)*focal/Math.max(.5,w.range[0]);
   const heightJitter=focal*.12/Math.max(.5,w.range[0]);
   const targetBounds = t => {
-    const x = tx(t), y = ty(t), baseRadius = fullR(t);
-    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(baseRadius)) return null;
-    const xs = [x], ys = [y];
-    let radius = baseRadius;
-    if (t.world3d && t.worldMove && Aim3D.projectPoint) {
-      const wm = t.worldMove, half = wm.range / 2;
-      for (const sign of [-1, 1]) {
-        const point = wm.origin.map((v, i) => v + wm.axis[i] * half * sign);
-        const projected = Aim3D.projectPoint(point, cam);
-        if (Number.isFinite(projected.x) && Number.isFinite(projected.y) && projected.depth > .05) {
-          xs.push(projected.x); ys.push(projected.y);
-          radius = Math.max(radius, t.world3d.radius * focal / projected.depth);
-        }
-      }
-    }
-    return {x0:Math.min(...xs)-radius,x1:Math.max(...xs)+radius,y0:Math.min(...ys)-radius,y1:Math.max(...ys)+radius};
+    const x = tx(t), y = ty(t), radius = fullR(t);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(radius)) return null;
+    return {x0:x-radius,x1:x+radius,y0:y-radius,y1:y+radius};
   };
   for (let i = 0; i < 80; i++) {
     const x = rand(f.x0, f.x1), y = rand(f.y0, f.y1), cx = x, cy = H * .52;
     const candidate = {
-      x0:cx-newRadius-(moveAxis==='x'?newHalfSpan:0),
-      x1:cx+newRadius+(moveAxis==='x'?newHalfSpan:0),
-      y0:cy-newRadius-heightJitter-(moveAxis==='y'?newHalfSpan:0),
-      y1:cy+newRadius+heightJitter+(moveAxis==='y'?newHalfSpan:0)
+      // 2026-12-14 09:00 JST: 既存標的の現在位置とだけ比較する。移動軌道はワールド衝突判定で安全に折り返す。
+      x0:cx-newRadius,
+      x1:cx+newRadius,
+      y0:cy-newRadius-heightJitter,
+      y1:cy+newRadius+heightJitter
     };
     let ok = true;
     for (const t of act) {
