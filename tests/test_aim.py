@@ -179,30 +179,28 @@ def run(playwright_browser):
     sh0 = st(p)['stats']; aim_at(p, 30, 700); shoot(p)
     s = st(p)['stats']
     check('標的外はミスとして記録', s['misses'] == sh0['misses'] + 1 and s['shots'] == sh0['shots'] + 1 and s['score'] == sh0['score'])
-    # 縁ぎりぎり外側(r*1.15)はミス。視点操作の精度と hitbox の検証を分離し、3D標的の投影位置を直接決定する。
-    p.wait_for_timeout(150)
-    t = wait_target(p)
-    if t:
-        p.wait_for_timeout(200); t = [q for q in tg(p) if q['id'] == t['id']]
-        if t:
-            t = t[0]
-            m0 = st(p)['stats']['misses']
-            ratio = p.evaluate("""(id) => {
-              const q=G.targets.find(v=>v.id===id); if(!q)return null;
-              const r=curR(q), cam=cameraOpts();
-              const p=q.world3d.position, player=cam.player||{};
-              const dx=p[0]-(player.x||0), dy=p[1]-((player.height||1.7)+(player.jumpY||0)), dz=p[2]-(7+(player.z||0));
-              const bearing=Math.atan2(dx,-dz), pitch=Math.atan2(dy,Math.hypot(dx,dz));
-              const focal=W/(2*Math.tan(cam.fov*Math.PI/360)), delta=Math.atan(1.15*r/focal);
-              G.view.x=(bearing+delta)*180/Math.PI*pixelsPerDegree();
-              G.view.y=-pitch*H/55;
-              clampView();
-              const x=tx(q),y=ty(q);
-              return Math.hypot(x-W/2,y-H/2)/r;
-            }""", t['id'])
-            p.evaluate('G.cool = 0')
-            shoot(p)
-            check('見た目の縁の外側(1.15r)はミス=見た目と当たり判定が一致', ratio is not None and ratio > 1.1 and st(p)['stats']['misses'] == m0 + 1, {'ratio':ratio,'stats':st(p)['stats']})
+    # 3Dワールド座標から標的を中央に生成し、カメラを既知角度だけ回して外周判定を検証する。
+    p.evaluate("""() => {
+      G.view.x=0; G.view.y=0; clampView();
+      G.reloadT=0; G.cool=0; G.ammo=weaponInfo().mag; G.triggerHeld=false;
+      const q=__make3DTestTarget(W/2,H/2,.055);
+      G.targets=[q];
+      const radius=curR(q), focal=W/(2*Math.tan(cameraOpts().fov*Math.PI/360));
+      const delta=Math.atan(1.15*radius/focal);
+      G.view.x=delta*180/Math.PI*pixelsPerDegree();
+      G.view.y=0; clampView();
+      window.__edgeTargetId=q.id;
+    }""")
+    ratio = p.evaluate("""() => {
+      const q=G.targets.find(v=>v.id===window.__edgeTargetId);
+      return q ? Math.hypot(tx(q)-W/2,ty(q)-H/2)/curR(q) : null;
+    }""")
+    m0 = st(p)['stats']['misses']
+    p.evaluate('G.cool = 0')
+    shoot(p)
+    check('見た目の縁の外側(1.15r)はミス=見た目と当たり判定が一致',
+          ratio is not None and ratio > 1.1 and st(p)['stats']['misses'] == m0 + 1,
+          {'ratio':ratio,'stats':st(p)['stats']})
     # 連打で入力を取りこぼさない
     p.wait_for_timeout(200)
     sh0 = st(p)['stats']['shots']; aim_at(p, 30, 700)
