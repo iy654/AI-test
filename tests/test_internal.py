@@ -201,14 +201,14 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.phase='running'; C.mode='tracking'; G.view.x=0; G.view.y=0; G.stats=__aim.test.newStats();
       G.targets=[__make3DTestTarget(W/2,H/2,.075,{trackHp:TRACKING_HP,trackHpMax:TRACKING_HP})];
       __aim.test.update(.02); const trackingUpdate=G.stats.trackTotal>0 && G.stats.trackT>0;
-      C.diff='normal'; C.mode='flick'; C.move='none'; G.t=0; G.spawnT=0;
+      C.diff='normal'; C.mode='flick'; C.move='none'; C.droneEnabled=false; G.droneSpawnT=0; G.t=0; G.spawnT=0;
       const oldFreq=C.freq; C.freq='1'; G.targets=[__make3DTestTarget(W/2,H*.52,.075)];
       G.spawnQueued=1;
       const targetCap=params().max;
-      while(G.targets.length<targetCap)G.targets.push(__make3DTestTarget(W/2,H*.52,.075));
-      const fullCount=G.targets.length;
+      while(activeGroundTargets().length<targetCap)G.targets.push(__make3DTestTarget(W/2,H*.52,.075));
+      const fullCount=activeGroundTargets().length;
       __aim.test.update(.02);
-      const spawnRetry=G.spawnQueued===1 && G.targets.length===fullCount;
+      const spawnRetry=G.spawnQueued===1 && activeGroundTargets().length===fullCount;
       C.freq=oldFreq; G.targets=[]; G.phase='menu'; C.diff='hard';
       return {waitCue,clearCue,menuReturn,trackingUpdate,spawnRetry};
     }""")
@@ -478,10 +478,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
 
       G.phase='countdown'; G.paused=false; G.cd=.01; G.lastCount=1; C.mode='flick';
       __aim.test.update(.02); const countdownBegin=G.phase==='running';
-      G.phase='running'; G.paused=false; G.t=0; G.limit=999; G.cool=0; G.targets=[]; G.spawnT=0; G.spawnQueued=1; C.diff='normal'; C.mode='flick';
+      G.phase='running'; G.paused=false; G.t=0; G.limit=999; G.cool=0; G.targets=[]; G.spawnT=0; G.spawnQueued=1; C.diff='normal'; C.mode='flick'; C.droneEnabled=false; G.droneSpawnT=0;
       const oldSpawnRandom=Math.random,oldSpawnOcclusion=Aim3D.isOccluded;
       Math.random=()=>.5;Aim3D.isOccluded=()=>false;
-      __aim.test.update(.02); const spawnSuccess=G.targets.length===1 && G.spawnQueued===0;
+      __aim.test.update(.02); const spawnSuccess=activeGroundTargets().length===1 && G.spawnQueued===0;
       Math.random=oldSpawnRandom;Aim3D.isOccluded=oldSpawnOcclusion;
 
       const hitZone=(ratio,points)=>{G.phase='running';G.paused=false;G.cool=0;G.view.x=0;G.view.y=0;G.stats=__aim.test.newStats();const rad=__aim.test.rpx({rn:.075}),weapon=__aim.test.weaponInfo(),spread=weapon.spread;weapon.spread=0;G.targets=[__make3DTestTarget(W/2+rad*ratio,H/2,.075)];__aim.test.fire();weapon.spread=spread;return G.stats.score===points;};
