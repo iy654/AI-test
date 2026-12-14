@@ -5,6 +5,7 @@ URL = 'file://' + __import__('os').path.abspath(__import__('os').path.join(__imp
 RESULTS = []
 COVERAGE_DATA = []
 COVERAGE_SESSIONS = {}
+COVERAGE_CONTEXTS = {}
 COVERAGE_ERRORS = []
 COVERAGE_REPORT_ERRORS = []
 def check(name, cond, info=''):
@@ -18,6 +19,7 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720), init_script=None)
     cdp.send('Profiler.enable')
     cdp.send('Profiler.startPreciseCoverage', {'callCount': True, 'detailed': True})
     COVERAGE_SESSIONS[id(ctx)] = cdp
+    COVERAGE_CONTEXTS[id(ctx)] = ctx
     errs, reqs = [], []
     page.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     page.on('console', lambda m: errs.append('console.error: ' + m.text) if m.type == 'error' else None)
@@ -46,6 +48,7 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720), init_script=None)
 
 def close_ctx(ctx):
     cdp = COVERAGE_SESSIONS.pop(id(ctx), None)
+    COVERAGE_CONTEXTS.pop(id(ctx), None)
     if cdp:
         try:
             COVERAGE_DATA.extend(cdp.send('Profiler.takePreciseCoverage').get('result', []))
@@ -185,22 +188,27 @@ def run(playwright_browser):
       G.reloadT=0; G.cool=0; G.ammo=weaponInfo().mag; G.triggerHeld=false;
       const q=__make3DTestTarget(W/2,H/2,.055);
       G.targets=[q];
-      const radius=curR(q), focal=W/(2*Math.tan(cameraOpts().fov*Math.PI/360));
-      const delta=Math.atan(1.15*radius/focal);
-      G.view.x=delta*180/Math.PI*pixelsPerDegree();
-      G.view.y=0; clampView();
+      const radius=curR(q), cam=cameraOpts(), distance=q.world3d.distance;
+      const desired={x:W/2+1.15*radius,y:H/2};
+      q.world3d.position=Aim3D.pointFromScreen(desired.x,desired.y,distance,cam);
       window.__edgeTargetId=q.id;
     }""")
     ratio = p.evaluate("""() => {
       const q=G.targets.find(v=>v.id===window.__edgeTargetId);
-      return q ? Math.hypot(tx(q)-W/2,ty(q)-H/2)/curR(q) : null;
+      if(!q)return null;
+      const projected=Aim3D.projectPoint(q.world3d.position,cameraOpts());
+      const rendered={x:tx(q),y:ty(q)};
+      const radius=curR(q);
+      return {ratio:Math.hypot(projected.x-W/2,projected.y-H/2)/radius,
+              renderedRatio:Math.hypot(rendered.x-W/2,rendered.y-H/2)/radius,
+              finite:Number.isFinite(rendered.x)&&Number.isFinite(rendered.y)};
     }""")
     m0 = st(p)['stats']['misses']
     p.evaluate('G.cool = 0')
     shoot(p)
     check('見た目の縁の外側(1.15r)はミス=見た目と当たり判定が一致',
-          ratio is not None and ratio > 1.1 and st(p)['stats']['misses'] == m0 + 1,
-          {'ratio':ratio,'stats':st(p)['stats']})
+          ratio is not None and ratio['finite'] and ratio['ratio'] > 1.1 and ratio['renderedRatio'] > 1.1 and st(p)['stats']['misses'] == m0 + 1,
+          {'projection':ratio,'stats':st(p)['stats']})
     # 連打で入力を取りこぼさない
     p.wait_for_timeout(200)
     sh0 = st(p)['stats']['shots']; aim_at(p, 30, 700)
@@ -304,6 +312,9 @@ if __name__ == '__main__':
         if which in ('all', 'edge'): test_edge_cases.run(b, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
         if which in ('all', 'view'): test_view.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
         if which in ('all', 'internal'): test_internal.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
+        # Close any context left open by a test module and preserve its V8 data.
+        for remaining_ctx in list(COVERAGE_CONTEXTS.values()):
+            close_ctx(remaining_ctx)
         coverage_pct = coverage_report()
         check('V8カバレッジ計測セッションをすべて回収', not COVERAGE_ERRORS and not COVERAGE_SESSIONS,
               {'captureErrors': COVERAGE_ERRORS, 'openSessions': len(COVERAGE_SESSIONS)})
