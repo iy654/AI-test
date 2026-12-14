@@ -199,11 +199,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       C.mode='flick'; G.cueTimer=.01; __aim.test.update(.02); const clearCue=$('cue').classList.contains('hidden');
       G.phase='menu'; const oldT=G.t; __aim.test.update(.1); const menuReturn=G.t===oldT;
       G.phase='running'; C.mode='tracking'; G.view.x=0; G.view.y=0; G.stats=__aim.test.newStats();
-      G.targets=[__make3DTestTarget(W/2,H/2,.075)];
+      G.targets=[__make3DTestTarget(W/2,H/2,.075,{trackHp:TRACKING_HP,trackHpMax:TRACKING_HP})];
       __aim.test.update(.02); const trackingUpdate=G.stats.trackTotal>0 && G.stats.trackT>0;
       C.diff='normal'; C.mode='flick'; C.move='none'; G.t=0; G.spawnT=0;
       const oldFreq=C.freq; C.freq='1'; G.targets=[__make3DTestTarget(W/2,H*.52,.075)];
       G.spawnQueued=1;
+      const targetCap=params().max;
+      while(G.targets.length<targetCap)G.targets.push(__make3DTestTarget(W/2,H*.52,.075));
       const fullCount=G.targets.length;
       __aim.test.update(.02);
       const spawnRetry=G.spawnQueued===1 && G.targets.length===fullCount;
@@ -390,8 +392,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const f=__aim.field(), old=Math.random; Math.random=()=>.5;
       C.mode='flick'; C.move='none'; G.targets=[__make3DTestTarget(f.x0+20,f.y0+20,.01)]; G.lastSpawn=null;
       const activeSpawn=!!__aim.test.pickPos(.03);
-      const fullBlocker=__make3DTestTarget(W/2,H*.52,.075); fullBlocker.world3d.radius=1000; G.targets=[fullBlocker];
-      const noSpawn=__aim.test.spawnTarget({})===null;
+      const oldSpawnOcclusion=Aim3D.isOccluded; Aim3D.isOccluded=()=>true;
+      const noSpawn=__aim.test.spawnTarget({})===null; Aim3D.isOccluded=oldSpawnOcclusion;
       Math.random=old; G.targets=[]; __aim.test.setCue('',0,true);
       const cueHidden=$('cue').classList.contains('hidden') && $('cue').classList.contains('sm');
       __aim.test.quitToMenu();
@@ -822,7 +824,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       out.fireCooldownInputIgnored = cooldownClick && G.stats.shots===0 && G.cool===0;
       G.cool = 0; G.triggerHeld = false;
 
-      C.mode = 'tracking'; G.targets = [__make3DTestTarget(W/2,H/2,.04,{id:701,kind:'sil',born:0,life:999,ang:0,spd:.2})];
+      C.mode = 'tracking'; G.targets = [__make3DTestTarget(W/2,H/2,.04,{id:701,kind:'sil',born:0,life:999,ang:0,spd:.2,trackHp:TRACKING_HP,trackHpMax:TRACKING_HP})];
       G.stats = newStats(); G.t = 1; update(.016);
       out.trackingMeasure = G.stats.trackTotal > 0;
       const emptySummary = summarize();
