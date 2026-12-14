@@ -42,7 +42,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         groundMove:ground.moveType,groundAxis:ground.worldMove.axis};
     }""")
     check('ドローンのランダム移動が時間経過に沿って三次元経路を進む',
-      random_motion['mode']=='random' and random_motion['pathLength']>=2 &&
+      random_motion['mode']=='random' and random_motion['pathLength']>=2 and
       all(math.isfinite(v) for v in random_motion['first']) and all(math.isfinite(v) for v in random_motion['progress']) and
       math.hypot(*random_motion['first'])>.001 and math.hypot(*random_motion['progress'])>.001, random_motion)
     check('通常標的のランダム移動で水平・垂直を組み合わせる', random_motion['groundMove'] == 'hv' and random_motion['groundAxis'][0] != 0 and random_motion['groundAxis'][1] != 0, random_motion)
