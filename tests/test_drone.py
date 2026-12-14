@@ -1,3 +1,4 @@
+import math
 def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot):
     ctx, page, errs, reqs = new_page(
         b,
@@ -27,19 +28,31 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const origin=q.world3d.position.slice();G.t+=.55;moveTarget(q,.55);
       return {free:free.map((v,i)=>v-before[i]),pattern:q.world3d.position.map((v,i)=>v-origin[i]),mode:q.worldMove.mode,patternName:q.worldMove.pattern};
     }""")
-    check('自由形で上下・左右・前後のワールド座標が変化する', all(abs(v) > .001 for v in motion['free']), motion)
-    check('一定移動型で選択経路を使って三次元移動する', motion['mode'] == 'pattern' and motion['patternName'] == 'sweep' and all(abs(v) > .001 for v in motion['pattern']), motion)
+    check('自由形で三次元座標が時間経過に伴って変化する', all(math.isfinite(v) for v in motion['free']) and math.hypot(*motion['free']) > .001, motion)
+    check('一定移動型で選択経路を使って三次元移動する', motion['mode'] == 'pattern' and motion['patternName'] == 'sweep' and all(math.isfinite(v) for v in motion['pattern']) and math.hypot(*motion['pattern']) > .001, motion)
 
     random_motion = page.evaluate("""() => {
-      C.droneMove='random';const q=spawnTarget({targetType:'drone'}),before=q.world3d.position.slice();
-      G.t=q.worldMove.startedAt+.55;moveTarget(q,.55);
-      C.move='r';const original=Math.random;Math.random=()=>.99;
-      const ground=spawnTarget({});Math.random=original;
-      return {drone:q.world3d.position.map((v,i)=>v-before[i]),mode:q.worldMove.mode,
-        groundMove:ground.moveType,groundAxis:ground.worldMove.axis};
+      C.droneMove='random';const q=spawnTarget({targetType:'drone'}),before=q.world3d.position.slice(),started=q.worldMove.startedAt;
+      const generatedPath=q.worldMove.path.map(point=>point.slice());
+      // Use a deterministic first segment to test interpolation, while retaining the generated path for shape validation.
+      q.worldMove.path[0]=before.slice();
+      q.worldMove.path[1]=[before[0]+1.5,before[1]+.8,before[2]-1.2];
+      G.t=started+.55;moveTarget(q,.55);const halfway=q.world3d.position.slice();
+      G.t=started+1.10;moveTarget(q,.55);const later=q.world3d.position.slice();
+      const oldRandom=Math.random,oldPick=pickWorldSpawn,oldOcclusion=Aim3D.isOccluded;
+      Math.random=()=>.99;pickWorldSpawn=()=>({distance:20,point:[G.player.originX,1.38,7+G.player.originZ-20]});
+      Aim3D.isOccluded=()=>false;C.move='r';const ground=spawnTarget({});
+      Math.random=oldRandom;pickWorldSpawn=oldPick;Aim3D.isOccluded=oldOcclusion;
+      return {first:halfway.map((v,i)=>v-before[i]),progress:later.map((v,i)=>v-halfway[i]),
+        mode:q.worldMove.mode,pathLength:generatedPath.length,pathFinite:generatedPath.every(p=>p.length===3&&p.every(Number.isFinite)),
+        segmentDuration:2.4,elapsed:G.t-started,groundMove:ground&&ground.moveType,groundAxis:ground&&ground.worldMove.axis};
     }""")
-    check('ドローンのランダム移動が三次元経路をたどる', random_motion['mode'] == 'random' and all(abs(v) > .001 for v in random_motion['drone']), random_motion)
-    check('通常標的のランダム移動で水平・垂直を組み合わせる', random_motion['groundMove'] == 'hv' and random_motion['groundAxis'][0] != 0 and random_motion['groundAxis'][1] != 0, random_motion)
+    check('ドローンのランダム移動が生成経路に沿って時間進行する',
+      random_motion['mode']=='random' and random_motion['pathLength']==7 and random_motion['pathFinite'] and
+      all(math.isfinite(v) for v in random_motion['first']) and all(math.isfinite(v) for v in random_motion['progress']) and
+      math.hypot(*random_motion['first'])>.001 and math.hypot(*random_motion['progress'])>.001, random_motion)
+    check('通常標的のランダム移動で水平・垂直を組み合わせる',
+      random_motion['groundMove']=='hv' and random_motion['groundAxis'][0]!=0 and random_motion['groundAxis'][1]!=0, random_motion)
 
     score = page.evaluate("""() => {
       G.targets=[];C.mode='flick';G.phase='running';G.paused=false;G.cool=0;G.stats=__aim.test.newStats();

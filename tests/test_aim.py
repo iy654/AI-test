@@ -171,7 +171,11 @@ def run(playwright_browser):
       if(q){q.st='on';q.a=1;}
       return q ? __aim.targets()[0] : null;
     }""")
-    aim_at(p, t['x'] + t['r'] * 0.8, t['y'])
+    p.evaluate("""(id) => {
+      const q=G.targets.find(v=>v.id===id);if(!q||!q.world3d)return;
+      const radius=curR(q),distance=q.world3d.distance;
+      q.world3d.position=Aim3D.pointFromScreen(W/2+radius*.8,H/2,distance,cameraOpts());
+    }""", t['id'])
     ratio = p.evaluate('(id) => { const q = __aim.targets().find(v => v.id === id); return q ? Math.hypot(q.x - W/2, q.y - H/2) / q.r : null; }', t['id'])
     sc0 = st(p)['stats']['score']; p.wait_for_timeout(120); p.evaluate('G.cool = 0')
     shoot(p)

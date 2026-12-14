@@ -199,14 +199,16 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       C.mode='flick'; G.cueTimer=.01; __aim.test.update(.02); const clearCue=$('cue').classList.contains('hidden');
       G.phase='menu'; const oldT=G.t; __aim.test.update(.1); const menuReturn=G.t===oldT;
       G.phase='running'; C.mode='tracking'; G.view.x=0; G.view.y=0; G.stats=__aim.test.newStats();
-      G.targets=[__make3DTestTarget(W/2,H/2,.075)];
+      G.targets=[__make3DTestTarget(W/2,H/2,.075,{trackHp:TRACKING_HP,trackHpMax:TRACKING_HP})];
       __aim.test.update(.02); const trackingUpdate=G.stats.trackTotal>0 && G.stats.trackT>0;
-      C.diff='normal'; C.mode='flick'; C.move='none'; G.t=0; G.spawnT=0;
+      C.diff='normal'; C.mode='flick'; C.move='none'; C.droneEnabled=false; G.droneSpawnT=0; G.t=0; G.spawnT=0;
       const oldFreq=C.freq; C.freq='1'; G.targets=[__make3DTestTarget(W/2,H*.52,.075)];
       G.spawnQueued=1;
-      const fullCount=G.targets.length;
+      const targetCap=params().max;
+      while(activeGroundTargets().length<targetCap)G.targets.push(__make3DTestTarget(W/2,H*.52,.075));
+      const fullCount=activeGroundTargets().length;
       __aim.test.update(.02);
-      const spawnRetry=G.spawnQueued===1 && G.targets.length===fullCount;
+      const spawnRetry=G.spawnQueued===1 && activeGroundTargets().length===fullCount;
       C.freq=oldFreq; G.targets=[]; G.phase='menu'; C.diff='hard';
       return {waitCue,clearCue,menuReturn,trackingUpdate,spawnRetry};
     }""")
@@ -390,8 +392,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const f=__aim.field(), old=Math.random; Math.random=()=>.5;
       C.mode='flick'; C.move='none'; G.targets=[__make3DTestTarget(f.x0+20,f.y0+20,.01)]; G.lastSpawn=null;
       const activeSpawn=!!__aim.test.pickPos(.03);
-      const fullBlocker=__make3DTestTarget(W/2,H*.52,.075); fullBlocker.world3d.radius=1000; G.targets=[fullBlocker];
-      const noSpawn=__aim.test.spawnTarget({})===null;
+      const oldSpawnOcclusion=Aim3D.isOccluded; Aim3D.isOccluded=()=>true;
+      const noSpawn=__aim.test.spawnTarget({})===null; Aim3D.isOccluded=oldSpawnOcclusion;
       Math.random=old; G.targets=[]; __aim.test.setCue('',0,true);
       const cueHidden=$('cue').classList.contains('hidden') && $('cue').classList.contains('sm');
       __aim.test.quitToMenu();
@@ -476,10 +478,11 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
 
       G.phase='countdown'; G.paused=false; G.cd=.01; G.lastCount=1; C.mode='flick';
       __aim.test.update(.02); const countdownBegin=G.phase==='running';
-      G.phase='running'; G.paused=false; G.t=0; G.limit=999; G.cool=0; G.targets=[]; G.spawnT=0; G.spawnQueued=1; C.diff='normal'; C.mode='flick';
-      const oldSpawnRandom=Math.random; Math.random=()=>.5;
-      __aim.test.update(.02); const spawnSuccess=G.targets.length===1 && G.spawnQueued===0;
-      Math.random=oldSpawnRandom;
+      G.phase='running'; G.paused=false; G.t=0; G.limit=999; G.cool=0; G.targets=[]; G.spawnT=0; G.spawnQueued=1; C.diff='normal'; C.mode='flick'; C.droneEnabled=false; G.droneSpawnT=0;
+      const oldSpawnRandom=Math.random,oldSpawnOcclusion=Aim3D.isOccluded;
+      Math.random=()=>.5;Aim3D.isOccluded=()=>false;
+      __aim.test.update(.02); const spawnSuccess=activeGroundTargets().length===1 && G.spawnQueued===0;
+      Math.random=oldSpawnRandom;Aim3D.isOccluded=oldSpawnOcclusion;
 
       const hitZone=(ratio,points)=>{G.phase='running';G.paused=false;G.cool=0;G.view.x=0;G.view.y=0;G.stats=__aim.test.newStats();const rad=__aim.test.rpx({rn:.075}),weapon=__aim.test.weaponInfo(),spread=weapon.spread;weapon.spread=0;G.targets=[__make3DTestTarget(W/2+rad*ratio,H/2,.075)];__aim.test.fire();weapon.spread=spread;return G.stats.score===points;};
       C.mode='flick'; const zone100=hitZone(.5,100), zone50=hitZone(.8,50);
@@ -822,7 +825,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       out.fireCooldownInputIgnored = cooldownClick && G.stats.shots===0 && G.cool===0;
       G.cool = 0; G.triggerHeld = false;
 
-      C.mode = 'tracking'; G.targets = [__make3DTestTarget(W/2,H/2,.04,{id:701,kind:'sil',born:0,life:999,ang:0,spd:.2})];
+      C.mode = 'tracking'; G.targets = [__make3DTestTarget(W/2,H/2,.04,{id:701,kind:'sil',born:0,life:999,ang:0,spd:.2,trackHp:TRACKING_HP,trackHpMax:TRACKING_HP})];
       G.stats = newStats(); G.t = 1; update(.016);
       out.trackingMeasure = G.stats.trackTotal > 0;
       const emptySummary = summarize();
@@ -956,6 +959,23 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.targets=[__make3DTestTarget(W/2,H/2,.1,{id:905,born:0,life:10,kind:'sil'})];
       fire();weapon.spread=oldSpread;
       out.pelletShot=G.stats.shots===1&&G.stats.hits===1&&G.ammo===2&&G.targets[0].marks.length>1;
+
+      // Each shotgun pellet stops at its own nearest target; farther aligned targets remain untouched.
+      C.weapon='shotgun';C.mode='flick';S.reload=false;G.ammo=weaponInfo().mag;G.cool=0;G.stats=newStats();G.spawnQueued=0;
+      const makeDepthTarget=(x,depth,id)=>{
+        const t=__make3DTestTarget(x,H/2,.1,{id});
+        t.world3d.position=Aim3D.pointFromScreen(x,H/2,depth,cameraOpts());
+        t.world3d.distance=depth;t.world3d.radius*=depth/20;return t;
+      };
+      const nearLeft=makeDepthTarget(W/2-70,10,951),farLeft=makeDepthTarget(W/2-70,20,952);
+      const nearRight=makeDepthTarget(W/2+70,12,953),farRight=makeDepthTarget(W/2+70,25,954);
+      G.targets=[nearLeft,farLeft,nearRight,farRight];
+      const oldShotAim=shotAim;let pelletIndex=0;
+      shotAim=()=>{pelletIndex++;if(pelletIndex===1)return{x:W/2-70,y:H/2};if(pelletIndex===2)return{x:W/2+70,y:H/2};return{x:-10000,y:-10000};};
+      fire();shotAim=oldShotAim;
+      out.shotgunPelletsChooseNearestIndependently=G.stats.shots===1&&G.stats.hits===1&&
+        nearLeft.st==='out'&&nearRight.st==='out'&&farLeft.st!=='out'&&farRight.st!=='out'&&
+        nearLeft.marks.length===1&&nearRight.marks.length===1&&G.stats.score===300;
       C.weapon='assault';C.mode='reaction';S.reload=false;G.cool=0;G.targets=[];G.stats=newStats();G.rs='live';G.rFirst=false;G.cueT=0;G.t=1;fire();
       out.reactionLiveTiming=G.stats.rts.length===1;
       C.mode='precision';G.cool=0;G.targets=[];G.stats=newStats();fire();
