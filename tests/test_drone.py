@@ -49,7 +49,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     }""")
     check('ドローンのランダム移動が生成経路に沿って時間進行する',
       random_motion['mode']=='random' and random_motion['pathLength']==7 and random_motion['pathFinite'] and
-      all(math.isfinite(v) for v in random_motion['first']) && all(math.isfinite(v) for v in random_motion['progress']) &&
+      all(math.isfinite(v) for v in random_motion['first']) and all(math.isfinite(v) for v in random_motion['progress']) and
       math.hypot(*random_motion['first'])>.001 and math.hypot(*random_motion['progress'])>.001, random_motion)
     check('通常標的のランダム移動で水平・垂直を組み合わせる',
       random_motion['groundMove']=='hv' and random_motion['groundAxis'][0]!=0 and random_motion['groundAxis'][1]!=0, random_motion)
