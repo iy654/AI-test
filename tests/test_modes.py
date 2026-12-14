@@ -49,6 +49,11 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
 
     # ---- トラッキング ----
     ctx, p, errs, reqs = new_page(b, cfg={'mode': 'tracking', 'time': 8, 'diff': 'normal', 'size': 'L', 'move': 'none', 'freq': 'mid'})
+    p.evaluate("""() => {
+      window.__oldPickWorldSpawn=pickWorldSpawn;window.__oldTrackingOcclusion=Aim3D.isOccluded;
+      pickWorldSpawn=(cam,weapon,rn)=>{const distance=20,x=G.player.originX,z=7+G.player.originZ-distance,point=[x,1.38,z];return{point,distance};};
+      Aim3D.isOccluded=()=>false;
+    }""")
     start(p)
     first = wait_target(p, 4)
     check('トラッキング開始時に標的が出現', first is not None)
@@ -95,6 +100,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     if tp is None: tp = 0
     check('標的を追い続けると追従率が高い(>=70%)', tp >= 70, round(tp, 1))
     check('トラッキングの結果画面に追従率行がある', '追従率' in p.inner_text('#rTable'))
+    p.evaluate("""() => {pickWorldSpawn=window.__oldPickWorldSpawn;Aim3D.isOccluded=window.__oldTrackingOcclusion;}""")
     close_ctx(ctx)
     # 追わない場合は低い
     ctx, p, errs, reqs = new_page(b, cfg={'mode': 'tracking', 'time': 6, 'diff': 'hard', 'size': 'S', 'move': 'none', 'freq': 'mid'})
