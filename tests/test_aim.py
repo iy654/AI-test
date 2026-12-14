@@ -40,41 +40,6 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720), init_script=None)
       };
     })();""")
     page.goto(URL)
-    page.evaluate("""() => {
-      const normalize=t=>{
-        if(!t||typeof t!=='object')return t;
-        const cam=cameraOpts();
-        if(!t.world3d&&Number.isFinite(t.nx)&&Number.isFinite(t.ny)){
-          const x=t.nx*W-G.view.x,y=t.ny*H-G.view.y,distance=20;
-          const position=Aim3D.pointFromScreen(x,y,distance,cam),focal=W/(2*Math.tan(cam.fov*Math.PI/360));
-          const radiusPx=Number.isFinite(t.rn)?rpx(t):12;
-          t.world3d={position,distance,radius:Math.max(.03,radiusPx*distance/focal)};
-        }else if(t.world3d){
-          if(!Number.isFinite(t.world3d.distance))t.world3d.distance=Math.hypot(t.world3d.position[0]-G.player.x,t.world3d.position[2]-(7+G.player.z));
-          if(!Number.isFinite(t.world3d.radius)){const focal=W/(2*Math.tan(cam.fov*Math.PI/360));t.world3d.radius=Math.max(.03,(Number.isFinite(t.rn)?rpx(t):12)*t.world3d.distance/focal);}
-        }
-        if(t.world3d&&!t.worldMove&&(t.vx||t.vy)){
-          const vertical=C.move==='v'||(!t.vx&&t.vy),yaw=cam.yaw*Math.PI/180;
-          const angle=Number.isFinite(t.ang)?t.ang:0,axis=vertical?[0,1,0]:C.mode==='tracking'?[Math.cos(yaw)*Math.cos(angle),Math.sin(angle),Math.sin(yaw)*Math.cos(angle)]:[Math.cos(yaw),0,Math.sin(yaw)];
-          const speed=C.mode==='tracking'?(t.spd||.1)*Math.min(W,H):Math.max(.25,Math.abs(vertical?t.vy:t.vx)*Math.min(W,H));
-          t.worldMove={origin:t.world3d.position.slice(),axis,offset:0,direction:(t.vx||t.vy)<0?-1:1,range:Math.max(.6,t.world3d.distance*.4),speed};
-        }
-        return t;
-      };
-      const wrap=values=>new Proxy(values.map(normalize),{set(array,key,value){array[key]=key==='length'?value:Array.isArray(value)?wrap(value):normalize(value);return true;}});
-      let targets=G.targets;
-      Object.defineProperty(G,'targets',{configurable:true,get:()=>targets,set:value=>{targets=wrap(value||[]);}});
-      targets=wrap(targets);
-      window.__make3DTestTarget=(x,y,rn,extra={})=>{
-        const cam=cameraOpts(),distance=20,position=Aim3D.pointFromScreen(x,y,distance,cam);
-        const focal=W/(2*Math.tan(cam.fov*Math.PI/360));
-        const {worldMove,...props}=extra||{};
-        const target={id:++TID,rn,kind:'sil',st:'on',a:1,marks:[],born:G.t,life:1000,
-          world3d:{position,distance,radius:Math.max(.03,rpx({rn})*distance/focal)},...props};
-        if(worldMove)target.worldMove={origin:position.slice(),axis:[1,0,0],offset:0,direction:1,range:2,speed:1,...worldMove};
-        return target;
-      };
-    }""")
     return ctx, page, errs, reqs
 
 def close_ctx(ctx):
@@ -196,7 +161,7 @@ def run(playwright_browser):
     t = p.evaluate("""() => {
       G.targets=[]; G.view.x=0; G.view.y=0; G.lastSpawn=null; G.cool=0;
       const q=__aim.test.spawnTarget({pos:{x:W/2,y:H*.38},life:20});
-      if(q){q.st='on';q.a=1;q.vx=0;q.vy=0;}
+      if(q){q.st='on';q.a=1;}
       return q ? __aim.targets()[0] : null;
     }""")
     aim_at(p, t['x'] + t['r'] * 0.8, t['y'])
@@ -221,17 +186,12 @@ def run(playwright_browser):
             ratio = p.evaluate("""(id) => {
               const q=G.targets.find(v=>v.id===id); if(!q)return null;
               const r=curR(q), cam=cameraOpts();
-              if(q.world3d&&window.Aim3D&&Aim3D.projectPoint){
-                const p=q.world3d.position, player=cam.player||{};
-                const dx=p[0]-(player.x||0), dy=p[1]-((player.height||1.7)+(player.jumpY||0)), dz=p[2]-(7+(player.z||0));
-                const bearing=Math.atan2(dx,-dz), pitch=Math.atan2(dy,Math.hypot(dx,dz));
-                const focal=W/(2*Math.tan(cam.fov*Math.PI/360)), delta=Math.atan(1.15*r/focal);
-                G.view.x=(bearing+delta)*180/Math.PI*pixelsPerDegree();
-                G.view.y=-pitch*H/55;
-              } else {
-                G.view.x=q.nx*W-(W/2-1.15*r);
-                G.view.y=q.ny*H-H/2;
-              }
+              const p=q.world3d.position, player=cam.player||{};
+              const dx=p[0]-(player.x||0), dy=p[1]-((player.height||1.7)+(player.jumpY||0)), dz=p[2]-(7+(player.z||0));
+              const bearing=Math.atan2(dx,-dz), pitch=Math.atan2(dy,Math.hypot(dx,dz));
+              const focal=W/(2*Math.tan(cam.fov*Math.PI/360)), delta=Math.atan(1.15*r/focal);
+              G.view.x=(bearing+delta)*180/Math.PI*pixelsPerDegree();
+              G.view.y=-pitch*H/55;
               clampView();
               const x=tx(q),y=ty(q);
               return Math.hypot(x-W/2,y-H/2)/r;
@@ -288,7 +248,7 @@ def run(playwright_browser):
         sz1 = sz0
     p.evaluate("""() => {
       G.targets = []; G.view.x = 0; G.view.y = 0; G.cool = 0; C.mode = 'flick'; C.move = 'none';
-      const t = __aim.test.spawnTarget({pos:{x:W/2,y:H*.38},life:20}); t.st='on'; t.a=1; t.vx=0; t.vy=0; t.born=G.t;
+      const t = __aim.test.spawnTarget({pos:{x:W/2,y:H*.38},life:20}); t.st='on'; t.a=1; t.born=G.t;
     }""")
     tt = wait_target(p, 2)
     if tt:
