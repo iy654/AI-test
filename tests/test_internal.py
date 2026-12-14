@@ -108,9 +108,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.targets=[__make3DTestTarget(midX,H*.52,.075,{worldMove:{axis:[0,1,0],range:20}})];
       C.move='v'; const verticalBlocked = __aim.test.pickPos(.075) === null;
       C.move='none';
-      G.targets=[];
-      for(let x=f.x0+10;x<f.x1;x+=30) for(let y=f.y0+10;y<f.y1;y+=30)
-        G.targets.push({st:'on',nx:x/W,ny:y/H,rn:.075});
+      const fullBlocker=__make3DTestTarget(W/2,H*.52,.075); fullBlocker.world3d.radius=1000; G.targets=[fullBlocker];
       const full = __aim.test.pickPos(.075) === null;
       G.targets=[]; G.lastSpawn=null; C.move=null;
       const moveFallback=!!__aim.test.pickPos(.03);
