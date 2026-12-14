@@ -1,3 +1,4 @@
+import math
 def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot):
     ctx, page, errs, reqs = new_page(
         b,
