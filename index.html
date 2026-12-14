@@ -463,7 +463,15 @@ function spawnTarget(opts) {
   const t={id:++TID,targetType:isDrone?'drone':'ground',moveType:isDrone?null:selectedMove,trackHp:C.mode==='tracking'?TRACKING_HP:null,trackHpMax:C.mode==='tracking'?TRACKING_HP:null,rn:p.rn,kind:isDrone?'drone':(opts&&opts.kind)||({reaction:'steel',precision:'prec'}[C.mode]||'sil'),st:'in',a:0,born:G.t,life:Infinity,marks:[],ang:rand(0,Math.PI*2),phase:rand(0,6),spd:isDrone?droneSpeed:p.speed};
   const w=weaponInfo(), cam=cameraOpts(); let distance,point;
   {
-    ({point,distance}=pickWorldSpawn(cam,w,p.rn));
+    // 2026-12-14: Reject ground-target spawn candidates whose player-to-target ray is blocked.
+    // A bounded retry keeps the spawn queue pending when every candidate is occluded.
+    let attempts=0;
+    do {
+      ({point,distance}=pickWorldSpawn(cam,w,p.rn));
+      if(isDrone||!Aim3D.isOccluded||!Aim3D.isOccluded(point,cam))break;
+      point=null;
+    } while(++attempts<12);
+    if(!point)return null;
     if(isDrone){
       const b=areaBounds(),halfX=(b.x1-b.x0+12)/2,halfZ=(b.z1-b.z0+12)/2;
       const visibleHalfX=Math.min(halfX,distance*.48);
@@ -539,8 +547,10 @@ function moveTarget(t, dt) {
     t.world3d.distance=Math.hypot(t.world3d.position[0]-cam.player.x,t.world3d.position[2]-(7+cam.player.z));
     let projected=Aim3D.projectPoint(t.world3d.position,cam);
     if(projected&&projected.visible){
-      // Collision avoidance uses world-space separation. Screen overlap changes
-      // with camera movement and must not alter a target's world trajectory.
+      // 2026-12-14: Target overlap is permitted by the confirmed specification.
+      // The former world-space collision reversal is retained as commented history:
+      // overlapping targets must not push, reverse, jitter, or alter each other's paths.
+      /*
       let collision=false;
       for(const other of activeTargets()){
         if(other===t||other.st==='out'||!other.world3d)continue;
@@ -553,6 +563,7 @@ function moveTarget(t, dt) {
         t.world3d.distance=Math.hypot(t.world3d.position[0]-cam.player.x,t.world3d.position[2]-(7+cam.player.z));
         projected=Aim3D.projectPoint(t.world3d.position,cam);
       }
+      */
     }
     return;
   }
@@ -672,15 +683,24 @@ function fire() {
   const kick = () => { const w=weaponInfo(); G.rec=w.recoil; if(S.shake) G.shake=Math.min(2,w.recoil); if(S.flash) G.flash=1; SFX.shot(); };
   if (C.mode === 'reaction' && G.rs === 'wait') { st.fouls++; SFX.foul(); setCue('フライング', 0.8, true); kick(); return true; } // 合図前は無効射撃
   st.shots++;
-  let hit = null;const pelletContacts=[];
+  let hit = null;const pelletContacts=[],shotCamera=cameraOpts();
   for (let i = G.targets.length - 1; i >= 0; i--) {
-    const t = G.targets[i]; if (t.st === 'out' || t.a < 0.55) continue;
+    const t = G.targets[i]; if (t.st === 'out' || t.a < 0.55 || !t.world3d) continue;
     const x=tx(t),y=ty(t);if(!Number.isFinite(x)||!Number.isFinite(y))continue;
-    for(const pellet of pellets){const d=Math.hypot(pellet.x-x,pellet.y-y);if(d<=curR(t)){pelletContacts.push({t,d,x:pellet.x,y:pellet.y});if(!hit||d<hit.d)hit={t,d,x:pellet.x,y:pellet.y};}}
+    const projection=Aim3D.projectPoint(t.world3d.position,shotCamera),depth=projection&&Number.isFinite(projection.depth)?projection.depth:Infinity;
+    for(const pellet of pellets){
+      const d=Math.hypot(pellet.x-x,pellet.y-y);
+      if(d<=curR(t)){
+        pelletContacts.push({t,d,x:pellet.x,y:pellet.y,depth});
+        // One shot cannot pass through a nearer target to hit a farther one.
+        if(!hit||depth<hit.depth||(depth===hit.depth&&d<hit.d))hit={t,d,x:pellet.x,y:pellet.y,depth};
+      }
+    }
   }
   if (C.mode === 'reaction' && G.rs === 'live' && !G.rFirst) { G.rFirst = true; st.rts.push(G.t - G.cueT); }
   if (C.mode === 'precision') { // 精密標的に対する着弾だけをグルーピングへ記録
-    let best = null; for (const t of activeGroundTargets()) { const x=tx(t),y=ty(t);if(!Number.isFinite(x)||!Number.isFinite(y))continue;const d = Math.hypot(e.x - x, e.y - y); if (!best || d < best.d) best = { t, d }; }
+    // Use the same depth-resolved hit as scoring; do not record a rear overlapping target.
+    const best = hit&&hit.t.targetType!=='drone'?{t:hit.t,d:hit.d}:null;
     if (best) {
       const radius=curR(best.t),dx=e.x-tx(best.t),dy=e.y-ty(best.t);
       if(Number.isFinite(radius)&&radius>0&&Number.isFinite(dx)&&Number.isFinite(dy))st.impacts.push({dx:dx/radius,dy:dy/radius});
