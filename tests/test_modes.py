@@ -66,20 +66,20 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
             check('トラッキング照準を標的中心へ合わせられる', dist <= 2, (dist, q, st(p)['view']))
         else:
             check('トラッキング照準を標的中心へ合わせられる', False, '標的が消失')
-    # 理想追従カメラを1ms間隔で動かし、追従率計算自体を検証する
+    # 追従入力を各サンプル直前に同期実行し、タイマーのスケジューリング揺らぎを避ける。
     start_world_y = p.evaluate("(id) => { const t=G.targets.find(x=>x.id===id); return t&&t.world3d ? t.world3d.position[1] : null; }", first['id']) if first else None
-    p.evaluate("""() => {
-      window.__followTimer = setInterval(() => {
-        const t = G.targets.find(x => x.st !== 'out');
-        const q = t && __aim.targets().find(x => x.id === t.id);
-        if (q && Number.isFinite(q.x) && Number.isFinite(q.y)) __aim.lookAt(q.x, q.y);
-      }, 16);
-    }""")
+    follow_once = """() => {
+      const t=G.targets.find(x=>x.st!=='out'&&x.trackHp!=null);
+      const q=t&&__aim.targets().find(x=>x.id===t.id);
+      if(q&&Number.isFinite(q.x)&&Number.isFinite(q.y))__aim.lookAt(q.x,q.y);
+    }"""
+    p.evaluate(follow_once)
     p.wait_for_timeout(100)
     warm = st(p)['stats']
     check('トラッキング追従計測が開始される', warm['trackTotal'] > 0 and warm['trackT'] > 0, (warm['trackT'], warm['trackTotal']))
     t0 = time.time(); maxj = 0; below_center = False
     while st(p)['phase'] == 'running' and time.time() - t0 < 25:
+        p.evaluate(follow_once)
         ts = [t for t in tg(p) if t['st'] != 'out']
         if ts:
             t = ts[0]
@@ -90,7 +90,6 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('トラッキング標的が滑らかに移動し照準追従で中央近くに保てる', maxj < 60, {'maxj':round(maxj,1),'view':st(p)['view'],'stats':st(p)['stats']})
     check('トラッキング標的は追従中もワールド座標で下方向へ移動できる', below_center, {'startWorldY':start_world_y})
     tracking_done = wait_phase(p, 'result', 5)
-    p.evaluate("() => clearInterval(window.__followTimer)")
     tp = p.evaluate('G.last ? G.last.trackPct : null')
     check('トラッキング終了→結果に追従率が出る', tracking_done and tp is not None, tp)
     if tp is None: tp = 0
