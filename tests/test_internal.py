@@ -362,11 +362,11 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.stats=__aim.test.newStats(); C.mode='flick'; G.t=0; G.limit=100; G.spawnT=100;
       G.targets=[__make3DTestTarget(W/2,H/2,.05,{id:999,born:0,life:.001,kind:'sil'})];
       __aim.test.update(.02); const expired=G.stats.expired===0 && G.targets.some(t=>t.id===999 && t.st!=='out');
-      C.mode='precision'; C.move='none'; G.phase='running'; G.paused=false; G.t=0; G.limit=100;
+      C.mode='precision'; C.move='none'; C.freq='1'; G.phase='running'; G.paused=false; G.t=0; G.limit=100;
       G.targets=[]; G.lastSpawn=null; G.spawnT=0; G.spawnQueued=1; G.keys=Object.create(null);
       const oldOcclusion=Aim3D.isOccluded, oldRandom=Math.random;
       try {
-        // 2026-12-14 09:00 JST: update() は running 中のみ標的を生成する。前段テストの menu 状態を持ち越さず、遮蔽と乱数を固定して精密射撃の再出現経路を検証。
+        // 2026-12-14 09:00 JST: update() は running 中のみ標的を生成する。頻度を1体に固定し、前段状態・遮蔽・乱数依存を排除して再出現経路を検証。
         Aim3D.isOccluded=()=>false; Math.random=()=>.5;
         __aim.test.update(.02);
       } finally { Aim3D.isOccluded=oldOcclusion; Math.random=oldRandom; }
@@ -619,8 +619,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       __aim.test.update(.01); out.reactionWaitBlocked=G.rs==='gap' && G.rWait===.5;
       // Precision waits for existing targets, then spawns when clear.
       C.mode='precision'; G.targets=[__make3DTestTarget(W/2,H/2,.04,{id:502,kind:'prec',born:0,life:999})];
-      G.spawnT=0; __aim.test.update(.01); out.precisionBlocked=G.targets.length===1;
-      G.targets=[]; G.spawnT=0; __aim.test.update(.01); out.precisionSpawn=G.targets.length===1 && G.spawnT===.25;
+      G.spawnQueued=1; G.spawnT=0; __aim.test.update(.01); out.precisionBlocked=G.targets.length===1 && G.spawnQueued===1;
+      G.targets=[]; G.lastSpawn=null; G.spawnQueued=1; G.spawnT=0; __aim.test.update(.01); out.precisionSpawn=G.targets.length===1 && G.spawnQueued===0 && G.spawnT===.25;
       // End timer path is exercised with a minimal state.
       G.targets=[]; G.phase='running'; G.paused=false; G.t=99.99; G.limit=100; C.mode='flick'; G.spawnT=10;
       __aim.test.update(.02); out.timerEnd=G.phase==='result';
@@ -780,7 +780,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const position = pickPos(.03); Math.random = oldRandom;
       out.pickPosition = !!position && Number.isFinite(position.x) && Number.isFinite(position.y);
       const moving = {st:'on',a:1,world3d:{position:[0,1.4,-20],distance:27,radius:.3},worldMove:{origin:[0,1.4,-20],axis:[1,0,0],offset:0,direction:1,range:4,speed:1}};
-      C.mode = 'tracking'; C.move = 'h'; moveTarget(moving,.1);
+      C.mode = 'tracking'; C.move = 'h';
+      const oldProject=Aim3D.projectPoint, oldSupport=Aim3D.supported;
+      try {
+        // 2026-12-14 09:00 JST: moveTarget() は3D投影APIが有効なときだけ移動する。fixtureにも必要なWebGL投影契約を与えてワールド移動自体を検証。
+        Aim3D.supported=true; Aim3D.projectPoint=()=>({x:W/2,y:H/2,depth:20,visible:true});
+        moveTarget(moving,.1);
+      } finally { Aim3D.projectPoint=oldProject; Aim3D.supported=oldSupport; }
       out.worldTargetMove = moving.world3d.position[0] > 0 && moving.nx === undefined && moving.ny === undefined;
       out.conditionKeyDefault = condKey({mode:'flick',diff:'normal',size:'M',move:'none',freq:'2',time:60}).endsWith('standard');
 
