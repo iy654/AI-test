@@ -2,7 +2,7 @@ name: Browser regression tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'test/**']
   pull_request:
   workflow_dispatch:
 
@@ -24,6 +24,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Compile Python test suite
+        run: python -m compileall -q tests
       - name: Install Playwright
         run: |
           python -m pip install --upgrade pip
