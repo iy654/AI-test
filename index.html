@@ -336,7 +336,8 @@ function rayEllipsoidDistance(ray,region){
   if(near>1e-5)return near;
   return far>1e-5?far:null;
 }
-function fullR(t) { return curR(t) / (t.targetType==='drone' ? (0.35 + 0.65 * tScale(t)) : Math.max(.015,tScale(t))); }
+// 2026-12-15: 旧円形2Dヒット領域の半径補正。現行は humanRegions() による頭部・胴体別3D判定へ移行し、実行コードから参照されないため未使用ロジックとして保留。
+/* function fullR(t) { return curR(t) / (t.targetType==='drone' ? (0.35 + 0.65 * tScale(t)) : Math.max(.015,tScale(t))); } */
 function cameraOpts() { const fov=S.fov*(1-(G.ads||0)*(1-weaponInfo().adsFov)); return {yaw:viewYawDegrees(),pitch:-(G.view.y/Math.max(1,H))*55,fov,baseFov:S.fov,width:W,height:H,player:G.player}; }
 function areaBounds() { const a=MOVE_AREA[C.area]||MOVE_AREA.standard; return {x0:G.player.originX-a.width/2,x1:G.player.originX+a.width/2,z0:G.player.originZ-a.depth/2,z1:G.player.originZ+a.depth/2}; }
 function keepTargetOutsideMoveArea(point, cam) {
