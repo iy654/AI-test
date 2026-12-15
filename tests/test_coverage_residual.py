@@ -70,7 +70,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         advice = page.evaluate("""() => {
           const t=__aim.test, base={mode:'flick',diff:'normal',move:'none',area:'standard',
             freq:'1',time:8,score:0,hits:0,shots:0,misses:0,acc:0,avgRt:null,bestRt:null,
-            avgErrPct:null,avgErrPx:null,fouls:0,expired:0,headshots:0,bodyHits:0,
+            # 2026-12-15: showResult は avgErrPct が数値なら avgErrPx.toFixed() も使うため、通常結果fixtureに対応する数値を設定する。
+            avgErrPct:null,avgErrPx:0,fouls:0,expired:0,headshots:0,bodyHits:0,
             trackT:0,trackPct:null,trackingKills:0,group:null};
           const read=(r)=>{t.showResult(r,null);return document.getElementById('rAdvice').textContent;};
           return {
