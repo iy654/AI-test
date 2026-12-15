@@ -85,12 +85,16 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     first = wait_target(p, 4)
     check('トラッキング開始時に標的が出現', first is not None)
     if first:
+        tracking_speed = p.evaluate("(id) => { const t=G.targets.find(q=>q.id===id); return t&&t.worldMove ? t.worldMove.speed : null; }", first['id'])
+        check('トラッキング標的は他モードと共通の速度帯(1.4/1.6/1.8)で移動する',
+              tracking_speed in (1.4, 1.6, 1.8), tracking_speed)
+    if first:
         # 標的は動き続けるため、位置取得→視点合わせ→再取得を1回の評価内で行う（フレーム更新の割り込みを避ける）
         q = p.evaluate("""(id) => {
           const t0 = __aim.targets().find(q => q.id === id); if (!t0) return null;
           __aim.lookAt(t0.x, t0.y);
           const target=G.targets.find(q=>q.id===id);
-          if(target&&target.world3d)target.worldMove={origin:target.world3d.position.slice(),axis:[0,-1,0],offset:0,direction:1,range:1.2,speed:.35};
+          if(target&&target.world3d)target.worldMove={origin:target.world3d.position.slice(),axis:[0,-1,0],offset:0,direction:1,range:1.2,speed:1.6};
           return __aim.targets().find(q => q.id === id) || null;
         }""", first['id'])
         if q:
