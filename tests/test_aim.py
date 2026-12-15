@@ -38,7 +38,8 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720), init_script=None)
         const focal=W/(2*Math.tan(cam.fov*Math.PI/360));
         const {worldMove,...props}=extra||{};
         const target={id:++TID,rn,kind:'sil',st:'on',a:1,marks:[],born:G.t,life:1000,
-          world3d:{position,distance,radius:Math.max(.03,rpx({rn})*distance/focal)},...props};
+          world3d:{position,distance,radius:Math.max(.03,rpx({rn})*distance/focal)},
+          humanMotion:{mode:'normal',elapsed:0,duration:0,offset:0,crouchBlend:0,nextAt:99},...props};
         if(worldMove)target.worldMove={origin:position.slice(),axis:[1,0,0],offset:0,direction:1,range:2,speed:1,...worldMove};
         return target;
       };
@@ -210,6 +211,42 @@ def run(playwright_browser):
     check('見た目の縁の外側(1.15r)はミス=見た目と当たり判定が一致',
           ratio is not None and ratio['finite'] and ratio['ratio'] > 1.1 and ratio['renderedRatio'] > 1.1 and st(p)['stats']['misses'] == m0 + 1,
           {'projection':ratio,'stats':st(p)['stats']})
+    # ---- 人型3Dメッシュに沿った当たり判定（正面/斜め・近距離/遠距離） ----
+    hitbox_probe = p.evaluate("""() => {
+      const cases=[], player=cameraOpts().player||{};
+      for(const yaw of [0,60]) for(const distance of [10,40]){
+        const cam={...cameraOpts(),yaw,pitch:0};
+        const info=Aim3D.cameraInfo(cam),eye=[player.x||0,(player.height||1.7)+(player.jumpY||0),7+(player.z||0)];
+        const center=eye.map((v,i)=>v+info.direction[i]*distance);
+        const right=[Math.cos(yaw*Math.PI/180),0,Math.sin(yaw*Math.PI/180)];
+        const body={part:'body',position:center,rx:.16,ry:.39,rz:.09,yaw:0};
+        const head={part:'head',position:center,radius:.10,yaw:0};
+        const project=(point)=>Aim3D.projectPoint(point,cam);
+        const rayAt=(point)=>{const q=project(point);return screenRay(q.x,q.y,cam);};
+        const bodyCenterHit=rayEllipsoidDistance(rayAt(center),body);
+        const bodyHalf=Math.sqrt((body.rx*Math.cos(yaw*Math.PI/180))**2+(body.rz*Math.sin(yaw*Math.PI/180))**2);
+        const bodyOutside=center.map((v,i)=>v+right[i]*bodyHalf*1.12);
+        const bodyOutsideHit=rayEllipsoidDistance(rayAt(bodyOutside),body);
+        const headOutside=center.map((v,i)=>v+right[i]*head.radius*1.12);
+        const headOutsideHit=rayEllipsoidDistance(rayAt(headOutside),head);
+        const focal=W/(2*Math.tan(cam.fov*Math.PI/360));
+        const legacyBodyHalf=body.rx*focal/distance,actualBodyHalf=bodyHalf*focal/distance;
+        cases.push({yaw,distance,bodyCenterHit,bodyOutsideHit,headOutsideHit,
+          legacyWouldAcceptOutside:yaw===60&&bodyHalf*1.12<legacyBodyHalf,
+          actualNarrower:actualBodyHalf<legacyBodyHalf});
+      }
+      const noMotion={world3d:{position:center=[0,1,-20],distance:20,radius:3},a:1};
+      return {cases,legacyNoMotionParts:humanRegions(noMotion).map(q=>q.part)};
+    }""")
+    check('人型3Dの頭・胴体判定が正面/斜め・近距離/遠距離で輪郭外へはみ出さない',
+      hitbox_probe.cases.length===4 && hitbox_probe.cases.every(q=>q.bodyCenterHit>0&&q.bodyOutsideHit===null&&q.headOutsideHit===null),
+      hitbox_probe)
+    check('斜め視点では実際の胴体横幅が旧画面楕円より縮小し、旧判定が拾う外側を除外する',
+      hitbox_probe.cases.filter(q=>q.yaw===60).every(q=>q.legacyWouldAcceptOutside&&q.actualNarrower&&q.bodyOutsideHit===null),
+      hitbox_probe.cases.filter(q=>q.yaw===60))
+    check('humanMotion未設定の標的も旧中心円ではなく頭・胴体の形状判定を使う',
+      hitbox_probe.legacyNoMotionParts.join(',')==='head,body',hitbox_probe.legacyNoMotionParts)
+
     # 2026-12-14 09:00 JST: 射撃間隔中の入力は保留せず無視する仕様。先行入力を期待していた旧検証を置換。
     p.wait_for_timeout(200)
     sh0 = st(p)['stats']['shots']; aim_at(p, 30, 700)
