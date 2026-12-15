@@ -206,7 +206,7 @@ def run(b, check, new_page, close_ctx):
     # 現行3DゲームのUI操作経路を通すための回帰テスト。旧2D処理やカバレッジ専用分岐は追加しない。
     ui_ctx,ui,ui_errs,ui_reqs=new_page(b,settings={'lock':False,'volume':0,'reload':True})
     ui_result=ui.evaluate("""() => {
-      const out={},fire=(el,type,props={})=>el.dispatchEvent(new Event(type,{bubbles:true,...props}));
+      let out={};const fire=(el,type,props={})=>el.dispatchEvent(new Event(type,{bubbles:true,...props}));
       const set=(id,value)=>{const el=document.getElementById(id);el.value=value;fire(el,'change');};
       try{
         for(const mode of ['flick','tracking','reaction','precision'])
