@@ -303,13 +303,14 @@ function humanRegions(t,camera=cameraOpts()){
     {part:'head',position:[p[0],foot+height*(HUMAN_TARGET.headCenter-HUMAN_TARGET.crouchHeadDrop*crouch),p[2]],radius:HUMAN_TARGET.headRadius*height,score:HUMAN_TARGET.headScore},
     {part:'body',position:[p[0],foot+height*(HUMAN_TARGET.bodyCenter-HUMAN_TARGET.crouchBodyDrop*crouch),p[2]],rx:HUMAN_TARGET.torsoWidth*height*.5,ry:HUMAN_TARGET.torsoHeight*height*.5*(1-HUMAN_TARGET.crouchTorsoShorten*crouch),rz:HUMAN_TARGET.torsoDepth*height*.5,score:HUMAN_TARGET.bodyScore}
   ];
-  const yaw=Number(t.worldMove?.yaw)||0;
+  // 2026-12-15: renderer3d.js rotates the mesh with target.yaw, not worldMove.yaw.
+  const yaw=Number(t.yaw)||0;
   return parts.map(q=>{const projection=Aim3D.projectPoint(q.position,camera);if(!projection||!projection.visible||projection.depth<=.05)return null;const focal=W/(2*Math.tan(camera.fov*Math.PI/360)),sx=(q.radius||q.rx)*focal/projection.depth,sy=(q.radius||q.ry)*focal/projection.depth;return {...q,yaw,x:projection.x,y:projection.y,depth:projection.depth,sx,sy,radius:Math.max(sx,sy)};}).filter(Boolean);
 }
 // Convert a screen-space pellet to a world-space ray using the same camera basis as the renderer.
 function screenRay(x,y,camera){
   if(!Aim3D?.pointFromScreen)return null;
-  const player=camera.player||{},origin=[player.x||0,(player.height||1.7)+(player.jumpY||0),7+(player.z||0)],point=Aim3D.pointFromScreen(x,y,1,camera);
+  const point=Aim3D.pointFromScreen(x,y,1,camera),origin=Aim3D.pointFromScreen(W/2,H/2,0,camera);
   const vector=point.map((v,i)=>v-origin[i]),length=Math.hypot(...vector);
   if(!Number.isFinite(length)||length<=1e-8)return null;
   return {origin,direction:vector.map(v=>v/length),forward:Aim3D.cameraInfo(camera).direction};
