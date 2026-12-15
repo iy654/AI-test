@@ -354,6 +354,7 @@ if __name__ == '__main__':
         import test_view
         import test_drone
         import test_coverage_paths
+        import test_coverage_expansion
         if which in ('all', 'core'): run(b)
         if which in ('all', 'modes'): test_modes.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
         if which in ('all', 'edge'): test_edge_cases.run(b, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
@@ -361,6 +362,7 @@ if __name__ == '__main__':
         if which in ('all', 'internal'): test_internal.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
         if which in ('all', 'drone'): test_drone.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
         if which in ('all', 'coverage'): test_coverage_paths.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
+        if which in ('all', 'coverage'): test_coverage_expansion.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
         # Test modules must close their own contexts; the cleanup below is only a safety net.
         leaked_contexts = list(COVERAGE_CONTEXTS.values())
         check('各テストモジュールがブラウザコンテキストを明示的に閉じる', not leaked_contexts, len(leaked_contexts))
