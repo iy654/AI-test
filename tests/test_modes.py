@@ -2,6 +2,15 @@ import math, time, json
 
 def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot):
 
+    # ---- 武器選択肢の表示順 ----
+    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 8, 'diff': 'normal', 'move': 'none', 'freq': 'mid'})
+    weapon_options = p.evaluate("""() => Array.from(document.querySelectorAll('#selWeapon option')).map(o => [o.value, o.textContent.trim()])""")
+    check('武器選択肢が指定順（ハンドガン→SMG→アサルト→ショットガン→スナイパー）で表示される',
+          [x[0] for x in weapon_options] == ['handgun','smg','assault','shotgun','sniper'], weapon_options)
+    check('武器選択肢の表示名が各武器IDと一致する',
+          [x[1] for x in weapon_options] == ['ハンドガン','SMG（サブマシンガン）','アサルトライフル','ショットガン','スナイパーライフル'], weapon_options)
+    close_ctx(ctx)
+
     # ---- フリック: 撃破まで維持・重なり・移動の滑らかさ ----
     ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 8, 'diff': 'hard', 'move': 'h', 'freq': 'high'})
     start(p)
