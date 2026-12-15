@@ -40,7 +40,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const anchor=headTarget.world3d.position.slice();headTarget.humanMotion.nextAt=0;G.t=2;Math.random=()=>0;moveTarget(headTarget,.45);
       const jumping=headTarget.humanMotion.mode==='jump'&&headTarget.humanMotion.offset>0&&headTarget.world3d.position.every((v,i)=>v===anchor[i]);
       moveTarget(headTarget,.45);const landed=headTarget.humanMotion.mode==='normal'&&headTarget.humanMotion.offset===0&&headTarget.world3d.position.every((v,i)=>v===anchor[i]);
-      headTarget.humanMotion.nextAt=0;G.t=3;Math.random=()=>.13;moveTarget(headTarget,.3);
+      headTarget.humanMotion.nextAt=0;G.t=3;Math.random=()=>.75;moveTarget(headTarget,.3);
       const crouchedRegions=humanRegions(headTarget),crouching=headTarget.humanMotion.mode==='crouch'&&headTarget.humanMotion.crouchBlend>0&&crouchedRegions[0].y>regions[0].y;
       const headSizePreserved=Math.abs(crouchedRegions[0].radius-regions[0].radius)<1e-9&&Math.abs(crouchedRegions[1].rx-regions[1].rx)<1e-9;
       const torsoShortened=crouchedRegions[1].ry<regions[1].ry;
