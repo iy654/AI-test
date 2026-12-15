@@ -76,7 +76,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
   <div class="note" id="modeDesc"></div>
   <h2>訓練条件</h2>
   <div class="grid">
-   <label class="f">武器<select id="selWeapon"><option value="handgun">ハンドガン</option><option value="shotgun">ショットガン</option><option value="sniper">スナイパーライフル</option><option value="assault">アサルトライフル</option><option value="smg">SMG（サブマシンガン）</option></select></label>
+   <label class="f">武器<select id="selWeapon"><!-- 2026-12-15: 武器選択を指定順に統一。武器ID・性能定義は変更しない。旧表示順は順序変更のため無効化。 --><option value="handgun">ハンドガン</option><option value="smg">SMG（サブマシンガン）</option><option value="assault">アサルトライフル</option><option value="shotgun">ショットガン</option><option value="sniper">スナイパーライフル</option></select></label>
    <!-- 移動範囲は標準固定のため設定欄を削除 -->
    <label class="f">制限時間<select id="selTime"><option value="30">30 秒</option><option value="60">60 秒</option><option value="90">90 秒</option></select></label>
    <label class="f">難易度<select id="selDiff"><option value="easy">初級</option><option value="normal">標準</option><option value="hard">上級</option></select></label>
@@ -210,6 +210,8 @@ const DIFFP = {
   normal: { speed: 0.20, interval: 0.7, max: 3 },
   hard: { speed: 0.32, interval: 0.45, max: 4 }
 };
+// 地面型の移動標的は全モードで同じ速度帯を使用。ドローン(最低2.1)とは速度差を維持。
+const GROUND_TARGET_SPEEDS = Object.freeze([1.4, 1.6, 1.8]);
 // 2026-12-15: 旧サイズ選択のフィールド比は、プレイヤー相当の固定人型寸法へ置換。
 /* const SIZER = { L: 0.075, M: 0.055, S: 0.038 }; */
 
@@ -289,18 +291,52 @@ function params() {
 function rpx(t) { return t.rn * unitR() * 1.0; }                  // 標的の基準半径(px)
 function tScale(t) { return t.st === 'in' ? t.a : t.st === 'out' ? t.a : 1; }
 function curR(t){if(!t.world3d||!Aim3D?.projectPoint)return NaN;const c=cameraOpts(),regions=humanRegions(t,c);if(regions.length>1){const head=regions.find(q=>q.part==='head'),body=regions.find(q=>q.part==='body');return Math.max(body.sx,body.sy,Math.abs(head.y-body.y)+head.sy);}const p=Aim3D.projectPoint(t.world3d.position,c);return p&&p.visible?t.world3d.radius*W/(2*Math.tan(c.fov*Math.PI/360)*p.depth)*(.35+.65*tScale(t)):NaN;}
+function targetYaw(t){return Number(t?.yaw??t?.worldMove?.yaw??0)||0;}
 function humanRegions(t,camera=cameraOpts()){
   if(!t?.world3d||t.targetType==='drone')return [];
   const p=t.world3d.position,pose=t.humanMotion||{offset:0,crouchBlend:0},foot=p[1]+(pose.offset||0),height=HUMAN_TARGET.height*Math.max(.015,Math.min(1,t.a??1)),crouch=clamp(pose.crouchBlend||0,0,1);
-  // 2026-12-15: 外部テストや旧保存fixtureが作るhumanMotion未設定標的には、互換用に従来の円形領域を維持。
+  // 2026-12-15: 旧fixture向けの中心円判定は、描画中の人型3D形状より広く命中するため廃止。
+  // 旧判定（world3d.radiusを画面投影した円）は、humanMotion未設定時に見た目の胴体幅を超えていた。
+  /*
   if(!t.humanMotion){const r=t.world3d.radius*Math.max(.015,Math.min(1,t.a??1)),projection=Aim3D.projectPoint(p,camera);if(!projection?.visible||projection.depth<=.05)return [];const radius=r*W/(2*Math.tan(camera.fov*Math.PI/360)*projection.depth);return [{part:'body',position:p,x:projection.x,y:projection.y,depth:projection.depth,sx:radius,sy:radius,radius,score:HUMAN_TARGET.bodyScore}];}
+  */
   const parts=[
     {part:'head',position:[p[0],foot+height*(HUMAN_TARGET.headCenter-HUMAN_TARGET.crouchHeadDrop*crouch),p[2]],radius:HUMAN_TARGET.headRadius*height,score:HUMAN_TARGET.headScore},
     {part:'body',position:[p[0],foot+height*(HUMAN_TARGET.bodyCenter-HUMAN_TARGET.crouchBodyDrop*crouch),p[2]],rx:HUMAN_TARGET.torsoWidth*height*.5,ry:HUMAN_TARGET.torsoHeight*height*.5*(1-HUMAN_TARGET.crouchTorsoShorten*crouch),rz:HUMAN_TARGET.torsoDepth*height*.5,score:HUMAN_TARGET.bodyScore}
   ];
-  return parts.map(q=>{const projection=Aim3D.projectPoint(q.position,camera);if(!projection||!projection.visible||projection.depth<=.05)return null;const focal=W/(2*Math.tan(camera.fov*Math.PI/360)),sx=(q.radius||q.rx)*focal/projection.depth,sy=(q.radius||q.ry)*focal/projection.depth;return {...q,x:projection.x,y:projection.y,depth:projection.depth,sx,sy,radius:Math.max(sx,sy)};}).filter(Boolean);
+  // 2026-12-15: renderer3d.js rotates the mesh with target.yaw, not worldMove.yaw.
+  const yaw=targetYaw(t);
+  return parts.map(q=>{const projection=Aim3D.projectPoint(q.position,camera);if(!projection||!projection.visible||projection.depth<=.05)return null;const focal=W/(2*Math.tan(camera.fov*Math.PI/360)),relativeYaw=camera.yaw*Math.PI/180+yaw,projectedRadius=q.part==='body'?Math.hypot(q.rx*Math.cos(relativeYaw),q.rz*Math.sin(relativeYaw)):q.radius,sx=projectedRadius*focal/projection.depth,sy=(q.radius||q.ry)*focal/projection.depth;return {...q,yaw,x:projection.x,y:projection.y,depth:projection.depth,sx,sy,radius:Math.max(sx,sy)};}).filter(Boolean);
 }
-function fullR(t) { return curR(t) / (t.humanMotion?Math.max(.015,tScale(t)):(0.35 + 0.65 * tScale(t))); }
+// Convert a screen-space pellet to a world-space ray using the same camera basis as the renderer.
+function screenRay(x,y,camera){
+  if(!Aim3D?.pointFromScreen)return null;
+  const point=Aim3D.pointFromScreen(x,y,1,camera),origin=Aim3D.pointFromScreen(W/2,H/2,0,camera);
+  const vector=point.map((v,i)=>v-origin[i]),length=Math.hypot(...vector);
+  if(!Number.isFinite(length)||length<=1e-8)return null;
+  return {origin,direction:vector.map(v=>v/length),forward:Aim3D.cameraInfo(camera).direction};
+}
+// Ray/ellipsoid intersection is conservative relative to the low-poly meshes used by renderer3d.js.
+function rayEllipsoidDistance(ray,region){
+  if(!ray||!region?.position)return null;
+  const yaw=Number(region.yaw)||0,c=Math.cos(yaw),s=Math.sin(yaw),center=region.position;
+  const ox=ray.origin[0]-center[0],oz=ray.origin[2]-center[2];
+  const localOrigin=[ox*c-oz*s,ray.origin[1]-center[1],ox*s+oz*c];
+  const d=ray.direction,localDirection=[d[0]*c-d[2]*s,d[1],d[0]*s+d[2]*c];
+  // Mesh inset prevents the smooth mathematical ellipsoid from exceeding the faceted visible mesh silhouette.
+  const radii=region.part==='head'
+    ? [region.radius*.965,region.radius*.965,region.radius*.965]
+    : [region.rx*.94,region.ry*.97,region.rz*.94];
+  if(!radii.every(v=>Number.isFinite(v)&&v>0))return null;
+  const a=localDirection.reduce((sum,v,i)=>sum+(v/radii[i])**2,0);
+  const b=2*localOrigin.reduce((sum,v,i)=>sum+v*localDirection[i]/(radii[i]**2),0);
+  const q=localOrigin.reduce((sum,v,i)=>sum+(v/radii[i])**2,0)-1,disc=b*b-4*a*q;
+  if(disc<0||a<=1e-12)return null;
+  const root=Math.sqrt(disc),near=(-b-root)/(2*a),far=(-b+root)/(2*a);
+  if(near>1e-5)return near;
+  return far>1e-5?far:null;
+}
+function fullR(t) { return curR(t) / (t.targetType==='drone' ? (0.35 + 0.65 * tScale(t)) : Math.max(.015,tScale(t))); }
 function cameraOpts() { const fov=S.fov*(1-(G.ads||0)*(1-weaponInfo().adsFov)); return {yaw:viewYawDegrees(),pitch:-(G.view.y/Math.max(1,H))*55,fov,baseFov:S.fov,width:W,height:H,player:G.player}; }
 function areaBounds() { const a=MOVE_AREA[C.area]||MOVE_AREA.standard; return {x0:G.player.originX-a.width/2,x1:G.player.originX+a.width/2,z0:G.player.originZ-a.depth/2,z1:G.player.originZ+a.depth/2}; }
 function keepTargetOutsideMoveArea(point, cam) {
@@ -510,9 +546,11 @@ function spawnTarget(opts) {
       // 旧仕様: 視点yawに追従して移動軸を回転させていた。
       // const a=cam.yaw*Math.PI/180,ca=Math.cos(t.ang),sa=Math.sin(t.ang);
       // const axis=C.move==='h'?[Math.cos(a),0,Math.sin(a)]:C.move==='v'?[0,1,0]:[Math.cos(a)*ca,sa,Math.sin(a)*ca];
-      // 2026-12-14: Reverted the over-speed change; ground tracking targets must remain slower than the faster drone class.
-      // Previous over-speed expression (removed from active logic): Math.max(3.4,droneSpeed*1.6).
-      const trackingSpeed=Math.max(.25,p.speed*1.75),axis=[1,0,0];
+      // 2026-12-15: トラッキングの速度を通常の地面移動標的と共通化。ドローン最低速度(2.1)より低い速度帯を使用。
+      // 旧トラッキング専用低速式は、他モードより遅くなる原因のため無効化。
+      /* const trackingSpeed=Math.max(.25,p.speed*1.75); */
+      const speedTier=Math.floor(Math.random()*GROUND_TARGET_SPEEDS.length);
+      const trackingSpeed=GROUND_TARGET_SPEEDS[speedTier],axis=[1,0,0];
       const trackingRange=selectedMove==='none'?Math.min(8,distance*.3):targetMoveRange(point,selectedMove);
       t.worldMove={origin:point.slice(),axis,offset:0,direction:1,range:trackingRange,speed:trackingSpeed};
     } else if(selectedMove==='h'||selectedMove==='hv'){
@@ -521,7 +559,7 @@ function spawnTarget(opts) {
       // const a=cam.yaw*Math.PI/180;
       // const oldAxis=C.move==='h'?[Math.cos(a),0,Math.sin(a)]:[0,1,0];
       // const oldRange=distance*.1*[4,5,6][widthTier];
-      const direction=Math.random()<.5?-1:1,speed=[1.4,1.6,1.8][speedTier];
+      const direction=Math.random()<.5?-1:1,speed=GROUND_TARGET_SPEEDS[speedTier];
       t.worldMove={origin:point.slice(),axis:[1,0,0],offset:0,direction,range:targetMoveRange(point,selectedMove),widthTier,speed,speedTier};
     }
     }
@@ -746,8 +784,28 @@ function fire() {
     else for(const region of humanRegions(candidate.t,shotCamera))hitRegions.push({...candidate,...region});
   }
   const pelletContacts=[];
-  for(const pellet of pellets){let first=null;
-    for(const candidate of hitRegions){const nx=(pellet.x-candidate.x)/Math.max(1,candidate.sx),ny=(pellet.y-candidate.y)/Math.max(1,candidate.sy),q=Math.hypot(nx,ny);if(q<=1&&(!first||candidate.depth<first.depth||(candidate.depth===first.depth&&q<first.q)))first={...candidate,q,d:q*Math.min(candidate.sx,candidate.sy),pelletX:pellet.x,pelletY:pellet.y};}
+  for(const pellet of pellets){
+    const ray=screenRay(pellet.x,pellet.y,shotCamera);
+    if(!ray)continue;
+    const forwardDepth=ray.direction.reduce((sum,v,i)=>sum+v*ray.forward[i],0);
+    let first=null;
+    for(const candidate of hitRegions){
+      const nx=(pellet.x-candidate.x)/Math.max(1,candidate.sx),ny=(pellet.y-candidate.y)/Math.max(1,candidate.sy),q=Math.hypot(nx,ny);
+      // 2026-12-15: 3Dレイ交差に加え、描画投影上の部位輪郭を必須条件にする。
+      // 旧判定はレイ交差だけで採用し、別部位や低ポリゴン外周への誤命中を許していた。
+      if(q>1)continue;
+      let hitDepth;
+      if(candidate.part==='drone'){
+        if(q>1)continue;
+        hitDepth=candidate.depth;
+      }else{
+        const distance=rayEllipsoidDistance(ray,candidate);
+        if(distance==null)continue;
+        hitDepth=distance*forwardDepth;
+      }
+      if(!first||hitDepth<first.hitDepth||(hitDepth===first.hitDepth&&q<first.q))
+        first={...candidate,q,d:q*Math.min(candidate.sx,candidate.sy),hitDepth,pelletX:pellet.x,pelletY:pellet.y};
+    }
     if(first)pelletContacts.push(first);
   }
   const hitTargets=[...new Map(pelletContacts.map(c=>[c.t.id,c])).values()];
@@ -857,7 +915,8 @@ function render(){
     kick:S.recoil?G.rec*S.recoilAmt:0,flash:S.flash?G.flash:0,shake:S.shake?G.shake:0,
     ads:G.ads,reload:G.reloadT>0?1-G.reloadT/G.reloadDuration:0,
     targetColor:C.targetColor||DEF_CFG.targetColor,
-    targets:G.targets.filter(t=>t.world3d).map(t=>({position:t.world3d.position,radius:t.world3d.radius,kind:t.kind,targetType:t.targetType,yaw:t.worldMove?.yaw,humanMotion:t.humanMotion,humanShape:HUMAN_TARGET,trackHp:t.trackHp,trackHpMax:t.trackHpMax,alpha:tScale(t),marks:t.marks}))});
+    // 2026-12-15: hitbox and renderer now consume the same target yaw; preserve drone path yaw as fallback.
+  targets:G.targets.filter(t=>t.world3d).map(t=>({position:t.world3d.position,radius:t.world3d.radius,kind:t.kind,targetType:t.targetType,yaw:targetYaw(t),humanMotion:t.humanMotion,humanShape:HUMAN_TARGET,trackHp:t.trackHp,trackHpMax:t.trackHpMax,alpha:tScale(t),marks:t.marks}))});
   updateCrosshair();return true;
 }
 
@@ -1034,7 +1093,7 @@ window.__aim = {
     addPop, render, updateCrosshair, updateHUD, requestLock,
     releaseLock, refreshMenu, setCfg, fmtMs, delta, showResult, startLoop,
     stopLoop, loop, condKey, activeTargets, unitR, rpx, curR, tx, ty, pct, newStats, quitToMenu, setCue, weaponInfo, weaponCooldown, WEAPONS,
-    lookLimits, clampView, reachBox, lookBy, mouseLookBy, softStep, LOOK, pixelsPerDegree, viewYawDegrees, humanRegions, HUMAN_TARGET,
+    lookLimits, clampView, reachBox, lookBy, mouseLookBy, softStep, LOOK, pixelsPerDegree, viewYawDegrees, humanRegions, screenRay, rayEllipsoidDistance, HUMAN_TARGET,
     getAudio: () => AC, setAudio: value => { AC = value; }
   }
 };

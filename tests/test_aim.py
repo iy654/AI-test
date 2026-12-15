@@ -37,8 +37,12 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720), init_script=None)
         const cam=cameraOpts(),distance=20,position=Aim3D.pointFromScreen(x,y,distance,cam);
         const focal=W/(2*Math.tan(cam.fov*Math.PI/360));
         const {worldMove,...props}=extra||{};
+        // 2026-12-15: test target coordinates represent the visible torso center, matching the aiming helper.
+        // The renderer's world3d.position is the ground/foot anchor, so offset it below the requested torso center.
+        position[1]-=HUMAN_TARGET.height*HUMAN_TARGET.bodyCenter;
         const target={id:++TID,rn,kind:'sil',st:'on',a:1,marks:[],born:G.t,life:1000,
-          world3d:{position,distance,radius:Math.max(.03,rpx({rn})*distance/focal)},...props};
+          world3d:{position,distance,radius:Math.max(.03,rpx({rn})*distance/focal)},
+          humanMotion:{mode:'normal',elapsed:0,duration:0,offset:0,crouchBlend:0,nextAt:99},...props};
         if(worldMove)target.worldMove={origin:position.slice(),axis:[1,0,0],offset:0,direction:1,range:2,speed:1,...worldMove};
         return target;
       };
@@ -150,6 +154,9 @@ def run(playwright_browser):
     # ---- 2. 照準=マウス位置、命中判定、得点 ----
     t = wait_target(p)
     check('標的が出現する', t is not None)
+    # 2026-12-15: 胴体命中テストは選択した標的だけを残し、別標的の頭部を誤って採点しない。
+    if t:
+        p.evaluate('(id) => { G.targets = G.targets.filter(q => q.id === id); }', t['id'])
     fld = p.evaluate('__aim.field()')
     aim_at(p, t['x'], t['y'])
     a = st(p)['aim']
@@ -183,33 +190,69 @@ def run(playwright_browser):
     sh0 = st(p)['stats']; aim_at(p, 30, 700); shoot(p)
     s = st(p)['stats']
     check('標的外はミスとして記録', s['misses'] == sh0['misses'] + 1 and s['shots'] == sh0['shots'] + 1 and s['score'] == sh0['score'])
-    # 3Dワールド座標から標的を中央に生成し、カメラを既知角度だけ回して外周判定を検証する。
+    # 2026-12-15: 外周試験は足元アンカーでなく、描画される胴体中心と実際の胴体半幅を基準にする。
     p.evaluate("""() => {
       G.view.x=0; G.view.y=0; clampView();
       G.reloadT=0; G.cool=0; G.ammo=weaponInfo().mag; G.triggerHeld=false;
-      const q=__make3DTestTarget(W/2,H/2,.055);
-      G.targets=[q];
-      const radius=curR(q), cam=cameraOpts(), distance=q.world3d.distance;
-      const desired={x:W/2+1.15*radius,y:H/2};
-      q.world3d.position=Aim3D.pointFromScreen(desired.x,desired.y,distance,cam);
-      window.__edgeTargetId=q.id;
+      const q=__make3DTestTarget(W/2,H/2,.055),cam=cameraOpts(),distance=q.world3d.distance;
+      const body=humanRegions(q,cam).find(v=>v.part==='body');
+      const desired={x:W/2+1.25*body.sx,y:H/2};
+      const bodyCenter=Aim3D.pointFromScreen(desired.x,desired.y,distance,cam);
+      bodyCenter[1]-=HUMAN_TARGET.height*HUMAN_TARGET.bodyCenter;
+      q.world3d.position=bodyCenter; G.targets=[q]; window.__edgeTargetId=q.id;
     }""")
     ratio = p.evaluate("""() => {
       const q=G.targets.find(v=>v.id===window.__edgeTargetId);
       if(!q)return null;
-      const projected=Aim3D.projectPoint(q.world3d.position,cameraOpts());
+      const body=humanRegions(q,cameraOpts()).find(v=>v.part==='body');
       const rendered={x:tx(q),y:ty(q)};
-      const radius=curR(q);
-      return {ratio:Math.hypot(projected.x-W/2,projected.y-H/2)/radius,
-              renderedRatio:Math.hypot(rendered.x-W/2,rendered.y-H/2)/radius,
+      return {ratio:Math.hypot(rendered.x-W/2,rendered.y-H/2)/body.sx,
               finite:Number.isFinite(rendered.x)&&Number.isFinite(rendered.y)};
     }""")
     m0 = st(p)['stats']['misses']
     p.evaluate('G.cool = 0')
     shoot(p)
-    check('見た目の縁の外側(1.15r)はミス=見た目と当たり判定が一致',
-          ratio is not None and ratio['finite'] and ratio['ratio'] > 1.1 and ratio['renderedRatio'] > 1.1 and st(p)['stats']['misses'] == m0 + 1,
+    check('見た目の胴体輪郭の外側(1.25倍)はミス=描画と当たり判定が一致',
+          ratio is not None and ratio['finite'] and ratio['ratio'] > 1.2 and st(p)['stats']['misses'] == m0 + 1,
           {'projection':ratio,'stats':st(p)['stats']})
+    # ---- 人型3Dメッシュに沿った当たり判定（正面/斜め・近距離/遠距離） ----
+    hitbox_probe = p.evaluate("""() => {
+      const cases=[], player=cameraOpts().player||{};
+      for(const yaw of [0,60]) for(const distance of [10,40]){
+        const cam={...cameraOpts(),yaw,pitch:0};
+        const info=Aim3D.cameraInfo(cam),eye=[player.x||0,(player.height||1.7)+(player.jumpY||0),7+(player.z||0)];
+        const center=eye.map((v,i)=>v+info.direction[i]*distance);
+        const right=[Math.cos(yaw*Math.PI/180),0,Math.sin(yaw*Math.PI/180)];
+        const body={part:'body',position:center,rx:.16,ry:.39,rz:.09,yaw:0};
+        const head={part:'head',position:center,radius:.10,yaw:0};
+        const project=(point)=>Aim3D.projectPoint(point,cam);
+        const rayAt=(point)=>{const q=project(point);return screenRay(q.x,q.y,cam);};
+        const bodyCenterHit=rayEllipsoidDistance(rayAt(center),body);
+        const bodyHalf=Math.sqrt((body.rx*Math.cos(yaw*Math.PI/180))**2+(body.rz*Math.sin(yaw*Math.PI/180))**2);
+        const bodyOutside=center.map((v,i)=>v+right[i]*bodyHalf*1.12);
+        const bodyOutsideHit=rayEllipsoidDistance(rayAt(bodyOutside),body);
+        const headOutside=center.map((v,i)=>v+right[i]*head.radius*1.12);
+        const headOutsideHit=rayEllipsoidDistance(rayAt(headOutside),head);
+        const focal=W/(2*Math.tan(cam.fov*Math.PI/360));
+        const legacyBodyHalf=body.rx*focal/distance,actualBodyHalf=bodyHalf*focal/distance;
+        cases.push({yaw,distance,bodyCenterHit,bodyOutsideHit,headOutsideHit,
+          legacyWouldAcceptOutside:yaw===60&&bodyHalf*1.12<legacyBodyHalf,
+          actualNarrower:actualBodyHalf<legacyBodyHalf});
+      }
+      const noMotionPosition=Aim3D.pointFromScreen(W/2,H/2,20,cameraOpts());
+      const noMotion={world3d:{position:noMotionPosition,distance:20,radius:3},a:1};
+      return {cases,legacyNoMotionParts:humanRegions(noMotion).map(q=>q.part)};
+    }""")
+    check('人型3Dの頭・胴体判定が正面/斜め・近距離/遠距離で輪郭外へはみ出さない',
+      len(hitbox_probe['cases']) == 4 and all(q['bodyCenterHit'] > 0 and q['bodyOutsideHit'] is None and q['headOutsideHit'] is None for q in hitbox_probe['cases']),
+      hitbox_probe)
+    oblique_cases = [q for q in hitbox_probe['cases'] if q['yaw'] == 60]
+    check('斜め視点では実際の胴体横幅が旧画面楕円より縮小し、旧判定が拾う外側を除外する',
+      len(oblique_cases) == 2 and all(q['legacyWouldAcceptOutside'] and q['actualNarrower'] and q['bodyOutsideHit'] is None for q in oblique_cases),
+      oblique_cases)
+    check('humanMotion未設定の標的も旧中心円ではなく頭・胴体の形状判定を使う',
+      hitbox_probe['legacyNoMotionParts'] == ['head','body'], hitbox_probe['legacyNoMotionParts'])
+
     # 2026-12-14 09:00 JST: 射撃間隔中の入力は保留せず無視する仕様。先行入力を期待していた旧検証を置換。
     p.wait_for_timeout(200)
     sh0 = st(p)['stats']['shots']; aim_at(p, 30, 700)

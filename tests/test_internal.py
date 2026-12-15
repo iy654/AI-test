@@ -404,7 +404,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const live=__make3DTestTarget(W/2,H/2,.075);
       G.targets=[live]; const trackingWeapon=__aim.test.weaponInfo(),trackingSpread=trackingWeapon.spread;trackingWeapon.spread=0;const trackingHit=__aim.test.fire() && G.stats.hits===1 && live.st==='on';trackingWeapon.spread=trackingSpread;
       C.mode='flick'; G.stats=__aim.test.newStats(); G.cool=0;
-      const midR=__aim.test.rpx({rn:.075}); G.targets=[__make3DTestTarget(W/2+midR*.5,H/2,.075)];
+      // 2026-12-15: 円形標的の半径ゾーンは人型の部位判定に存在しないため、胴体中心を検証する。
+      G.targets=[__make3DTestTarget(W/2,H/2,.075)];
       const weapon=__aim.test.weaponInfo(),oldSpread=weapon.spread; weapon.spread=0;
       const midFire=__aim.test.fire() && G.stats.score===100;
       weapon.spread=oldSpread;
@@ -508,7 +509,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       __aim.test.update(.02); const spawnSuccess=activeGroundTargets().length===1 && G.spawnQueued===0;
       Math.random=oldSpawnRandom;Aim3D.isOccluded=oldSpawnOcclusion;
 
-      const hitZone=(ratio,points)=>{G.phase='running';G.paused=false;G.cool=0;G.view.x=0;G.view.y=0;G.stats=__aim.test.newStats();const rad=__aim.test.rpx({rn:.075}),weapon=__aim.test.weaponInfo(),spread=weapon.spread;weapon.spread=0;G.targets=[__make3DTestTarget(W/2+rad*ratio,H/2,.075)];__aim.test.fire();weapon.spread=spread;return G.stats.score===points;};
+      // 2026-12-15: 旧円形標的の距離別ゾーン採点を廃止し、人型胴体中心の100点を検証する。
+      const hitZone=(_ratio,points)=>{G.phase='running';G.paused=false;G.cool=0;G.view.x=0;G.view.y=0;G.stats=__aim.test.newStats();const weapon=__aim.test.weaponInfo(),spread=weapon.spread;weapon.spread=0;G.targets=[__make3DTestTarget(W/2,H/2,.075)];__aim.test.fire();weapon.spread=spread;return G.stats.score===points;};
       C.mode='flick'; const zone100=hitZone(.5,100); // 2026-12-15: 旧円形標的の50点外周ゾーンは人型の頭部/胴体採点へ移行したため検証対象から除外。
 
       G.phase='running';G.paused=false;C.weapon='handgun';G.cool=.01;G.triggerHeld=false;G.stats=__aim.test.newStats();G.targets=[];G.spawnT=10;
@@ -994,6 +996,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const makeDepthTarget=(x,depth,id)=>{
         const t=__make3DTestTarget(x,H/2,.1,{id});
         t.world3d.position=Aim3D.pointFromScreen(x,H/2,depth,cameraOpts());
+        // 2026-12-15: 深度変更後も描画と同じ足元アンカーを維持し、胴体中心を射線に合わせる。
+        t.world3d.position[1]-=HUMAN_TARGET.height*HUMAN_TARGET.bodyCenter;
         t.world3d.distance=depth;t.world3d.radius*=depth/20;return t;
       };
       const nearLeft=makeDepthTarget(W/2-70,10,951),farLeft=makeDepthTarget(W/2-70,20,952);
