@@ -39,7 +39,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         }""")
         check('coverage-expansion: 難易度・武器・頻度の正常値と不正値フォールバック',
               len(helpers['params']) == 4 and len(helpers['weaponNames']) == 6 and
-              helpers['freqAliases'] == ['1','2','3','3','3','3','3'],
+              helpers['freqAliases'] == [1,2,3,3,3,3,3],
               helpers)
         check('coverage-expansion: 視点の非有限値補正・上下限・到達範囲を処理',
               math.isfinite(helpers['view']['after']['x']) and
@@ -64,7 +64,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
           const landed={y:G.player.jumpY,grounded:G.player.grounded};
           G.player.x=1000;G.player.z=-1000;G.keys={w:true};t.updatePlayer(.1);
           const bounded={x:G.player.x,z:G.player.z};
-          G.keys={};Object.assign(G.player,before);
+          G.keys=Object.create(null);Object.assign(G.player,before);
           return {sprint,crouch,jump,landed,bounded};
         }""")
         check('coverage-expansion: プレイヤーの斜め移動・しゃがみ・ジャンプ・着地・範囲折返し',
