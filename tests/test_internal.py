@@ -154,7 +154,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.targets=[]; G.lastSpawn=null; C.move='hv'; const combined=__aim.test.spawnTarget({pos:{x:W*.7,y:H*.35}});
       const spawnDirections=!!horizontal?.worldMove && Math.abs(horizontal.worldMove.axis[0])>.5 && Math.abs(horizontal.worldMove.axis[1])<1e-8 && !!combined?.worldMove && combined.moveType==='hv' && !!combined.humanMotion && !('vx' in horizontal) && !('vy' in horizontal);
       Math.random=old; Aim3D.isOccluded=oldOccluded;
-      return {fallbacks:pp.speed===.2 && pp.rn===.055*.62 && pp.interval===.7 && !!basic && !!repeatFallback && moveFallback,
+      return {fallbacks:pp.speed===.2 && pp.rn===.075 && pp.interval===.7 && !!basic && !!repeatFallback && moveFallback,
         horizontalBlocked,verticalBlocked,full,target:!!target && target.kind==='steel' && target.life===Infinity,lifeFallback,spawnDirections};
     }""")
     check('内部: 難易度・サイズ・頻度の不正値と標的配置の全分岐', r == {'fallbacks': True, 'horizontalBlocked': True, 'verticalBlocked': True, 'full': True, 'target': True, 'lifeFallback': True, 'spawnDirections': True}, r)
