@@ -210,6 +210,8 @@ const DIFFP = {
   normal: { speed: 0.20, interval: 0.7, max: 3 },
   hard: { speed: 0.32, interval: 0.45, max: 4 }
 };
+// 地面型の移動標的は全モードで同じ速度帯を使用。ドローン(最低2.1)とは速度差を維持。
+const GROUND_TARGET_SPEEDS = Object.freeze([1.4, 1.6, 1.8]);
 // 2026-12-15: 旧サイズ選択のフィールド比は、プレイヤー相当の固定人型寸法へ置換。
 /* const SIZER = { L: 0.075, M: 0.055, S: 0.038 }; */
 
@@ -510,9 +512,11 @@ function spawnTarget(opts) {
       // 旧仕様: 視点yawに追従して移動軸を回転させていた。
       // const a=cam.yaw*Math.PI/180,ca=Math.cos(t.ang),sa=Math.sin(t.ang);
       // const axis=C.move==='h'?[Math.cos(a),0,Math.sin(a)]:C.move==='v'?[0,1,0]:[Math.cos(a)*ca,sa,Math.sin(a)*ca];
-      // 2026-12-14: Reverted the over-speed change; ground tracking targets must remain slower than the faster drone class.
-      // Previous over-speed expression (removed from active logic): Math.max(3.4,droneSpeed*1.6).
-      const trackingSpeed=Math.max(.25,p.speed*1.75),axis=[1,0,0];
+      // 2026-12-15: トラッキングの速度を通常の地面移動標的と共通化。ドローン最低速度(2.1)より低い速度帯を使用。
+      // 旧トラッキング専用低速式は、他モードより遅くなる原因のため無効化。
+      /* const trackingSpeed=Math.max(.25,p.speed*1.75); */
+      const speedTier=Math.floor(Math.random()*GROUND_TARGET_SPEEDS.length);
+      const trackingSpeed=GROUND_TARGET_SPEEDS[speedTier],axis=[1,0,0];
       const trackingRange=selectedMove==='none'?Math.min(8,distance*.3):targetMoveRange(point,selectedMove);
       t.worldMove={origin:point.slice(),axis,offset:0,direction:1,range:trackingRange,speed:trackingSpeed};
     } else if(selectedMove==='h'||selectedMove==='hv'){
@@ -521,7 +525,7 @@ function spawnTarget(opts) {
       // const a=cam.yaw*Math.PI/180;
       // const oldAxis=C.move==='h'?[Math.cos(a),0,Math.sin(a)]:[0,1,0];
       // const oldRange=distance*.1*[4,5,6][widthTier];
-      const direction=Math.random()<.5?-1:1,speed=[1.4,1.6,1.8][speedTier];
+      const direction=Math.random()<.5?-1:1,speed=GROUND_TARGET_SPEEDS[speedTier];
       t.worldMove={origin:point.slice(),axis:[1,0,0],offset:0,direction,range:targetMoveRange(point,selectedMove),widthTier,speed,speedTier};
     }
     }
