@@ -20,6 +20,7 @@ let targetFrame=null;
 const P=(x,y,z)=>{if(!targetFrame)return[x,y,z];const dx=x-targetFrame.x,dz=z-targetFrame.z,c=Math.cos(targetFrame.yaw),s=Math.sin(targetFrame.yaw);return[targetFrame.x+dx*c+dz*s,y,targetFrame.z-dx*s+dz*c];}, sub=(a,b)=>a.map((v,i)=>v-b[i]),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>{let l=Math.hypot(...a)||1;return a.map(x=>x/l)};
 function tri(A,B,C,col){let N=norm(cross(sub(B,A),sub(C,A)));for(let q of [A,B,C])a.push(...q,...N,...col);}
 function quad(A,B,C,D,col){tri(A,B,C,col);tri(A,C,D,col);}
+function targetColorFromHex(hex){const match=/^#([0-9a-f]{6})$/i.exec(String(hex||''));const value=match?match[1]:'687568';return [0,2,4].map(i=>parseInt(value.slice(i,i+2),16)/255);}
 function discXY(x,y,z,r,col){for(let i=0;i<32;i++){let t=i*Math.PI/16,u=(i+1)*Math.PI/16;tri(P(x,y,z),P(x+Math.cos(t)*r,y+Math.sin(t)*r,z),P(x+Math.cos(u)*r,y+Math.sin(u)*r,z),col);}}
 function box(x,y,z,w,h,d,c){let x0=x-w/2,x1=x+w/2,y0=y-h/2,y1=y+h/2,z0=z-d/2,z1=z+d/2;quad(P(x0,y0,z1),P(x1,y0,z1),P(x1,y1,z1),P(x0,y1,z1),c);quad(P(x1,y0,z0),P(x0,y0,z0),P(x0,y1,z0),P(x1,y1,z0),c);quad(P(x0,y0,z0),P(x0,y0,z1),P(x0,y1,z1),P(x0,y1,z0),c);quad(P(x1,y0,z1),P(x1,y0,z0),P(x1,y1,z0),P(x1,y1,z1),c);quad(P(x0,y1,z1),P(x1,y1,z1),P(x1,y1,z0),P(x0,y1,z0),c);quad(P(x0,y0,z0),P(x1,y0,z0),P(x1,y0,z1),P(x0,y0,z1),c);}
 // 2026-12-14: HP用の黒背景・水平ワールドバーは、背景なしのプレイヤー向きゲージに置換。
@@ -68,9 +69,11 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
  // Heads and torsos are separate world-space meshes; local vertical dimensions are shared with humanRegions().
  a.length=0;for(const t of o.targets||[]){if(t.targetType==='drone')continue;const p=t.position,r=t.radius,projection=projectPoint(p,o);if(!projection.visible)continue;
    const shape=t.humanShape||{height:1.7,headCenter:.90,bodyCenter:.38,headRadius:.10,torsoWidth:.32,torsoHeight:.78,torsoDepth:.18,crouchHeadDrop:.22,crouchBodyDrop:.08,crouchTorsoShorten:.34},fade=Math.max(.015,Math.min(1,t.alpha??1)),motion=t.humanMotion||{},crouch=Math.max(0,Math.min(1,motion.crouchBlend||0)),offset=motion.offset||0,size=shape.height*fade,ground=-.12+.1*Math.sin(p[0]*.12+p[2]*.04)+.05*Math.cos(p[0]*.24-p[2]*.07),headR=shape.headRadius*size,torsoW=shape.torsoWidth*size,torsoH=shape.torsoHeight*size*(1-shape.crouchTorsoShorten*crouch),torsoD=shape.torsoDepth*size,bodyY=p[1]+offset+size*(shape.bodyCenter-shape.crouchBodyDrop*crouch),headY=p[1]+offset+size*(shape.headCenter-shape.crouchHeadDrop*crouch);
+    const selectedColor=targetColorFromHex(o.targetColor),bodyColor=selectedColor.map(v=>Math.min(1,v*.82)),headColor=selectedColor.map(v=>Math.min(1,v*1.45));
    targetFrame={x:p[0],y:p[1],z:p[2],yaw:t.yaw||0};
-   ellipsoid(p[0],bodyY,p[2],torsoW*.5,torsoH*.5,torsoD*.5,[.34,.38,.35],7,10);
-   ball(p[0],headY,p[2],headR,[.66,.68,.62],8,12);
+   // 2026-12-15: 地面型標的の固定グレー/緑色をユーザー選択色へ置換。旧固定色は body [0.34,0.38,0.35] / head [0.66,0.68,0.62]。
+   ellipsoid(p[0],bodyY,p[2],torsoW*.5,torsoH*.5,torsoD*.5,bodyColor,7,10);
+   ball(p[0],headY,p[2],headR,headColor,8,12);
    const shadowR=.42*r*fade;quad(P(p[0]-shadowR,ground+.025,p[2]),P(p[0],ground+.026,p[2]-shadowR*.6),P(p[0]+shadowR,ground+.025,p[2]),P(p[0],ground+.026,p[2]+shadowR*.6),[.12,.14,.11]);
    // 2026-12-15: 旧2D標的相対マーク描画はワールド座標の人型着弾へ置換。
    /* for(const hit of t.marks||[])discXY(p[0]+hit.dx*r*fade,p[1]+hit.dy*r*fade,p[2]+.03*r*fade,r*.045*fade,[.055,.06,.055]); */

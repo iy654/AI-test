@@ -254,3 +254,24 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('スマホ幅でメニューが画面内に収まる', bb[0] >= 0 and bb[1] <= bb[2] + 1, bb)
     check('スマホ幅で訓練開始ボタンが見える', p.is_visible('#btnStart'))
     close_ctx(ctx)
+    # ---- 地面型標的の色選択・保存・3D描画への反映 ----
+    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 8, 'move': 'none', 'freq': '2'})
+    check('地面型標的の色選択UIが初期色を表示する', p.locator('#selTargetColor').get_attribute('type') == 'color' and p.input_value('#selTargetColor') == '#687568')
+    target_color = p.evaluate("""() => {
+      const original=Aim3D.render;
+      let received=null;
+      Aim3D.render=options=>{received=options.targetColor;};
+      const input=$('selTargetColor');
+      input.value='#e53935';
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+      const persisted=Object.keys(localStorage).some(key=>{
+        try{return JSON.parse(localStorage.getItem(key))?.targetColor==='#e53935';}
+        catch{return false;}
+      });
+      Aim3D.render=original;
+      return {ui:input.value,config:C.targetColor,received,persisted};
+    }""")
+    check('地面型標的の色変更が設定・3D描画へ即時反映されローカル保存される',
+      target_color == {'ui':'#e53935','config':'#e53935','received':'#e53935','persisted':True}, target_color)
+    check('色選択UI操作でブラウザ実行時エラーなし', not errs, errs)
+    close_ctx(ctx)
