@@ -367,6 +367,7 @@ if __name__ == '__main__':
         if which in ('all', 'coverage'): test_coverage_paths.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
         if which in ('all', 'coverage'): test_coverage_expansion.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
         if which in ('all', 'coverage'): test_coverage_residual.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
+        if which in ('all', 'coverage'): test_coverage_complete.run(b, check, new_page, close_ctx)
         # Test modules must close their own contexts; the cleanup below is only a safety net.
         leaked_contexts = list(COVERAGE_CONTEXTS.values())
         check('各テストモジュールがブラウザコンテキストを明示的に閉じる', not leaked_contexts, len(leaked_contexts))
