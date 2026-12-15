@@ -265,7 +265,7 @@ let TID = 0, raf = 0, lastTs = 0;
 const ANIM = 0.14;           // 標的の出現・退場アニメーション秒
 const TRACKING_HP = 100, TRACKING_DAMAGE_PER_SEC = 100, TRACKING_SCORE_PER_SEC = 50, TRACKING_RESPAWN_SEC = .35;
 // 2026-12-15: 人型地面標的の寸法・得点・固有動作を一元管理する。
-const HUMAN_TARGET = Object.freeze({height:1.7,headCenter:.90,bodyCenter:.38,headRadius:.10,torsoWidth:.32,torsoHeight:.78,torsoDepth:.18,headScore:200,bodyScore:100,jumpHeight:.85,jumpDuration:.9,crouchDuration:1.15,crouchScale:.58,actionIntervalMin:2.4,actionIntervalMax:4.2,jumpChance:.12,crouchChance:.12});
+const HUMAN_TARGET = Object.freeze({height:1.7,headCenter:.90,bodyCenter:.38,headRadius:.10,torsoWidth:.32,torsoHeight:.78,torsoDepth:.18,crouchHeadDrop:.22,crouchBodyDrop:.08,crouchTorsoShorten:.34,headScore:200,bodyScore:100,jumpHeight:.85,jumpDuration:.9,crouchDuration:1.15,actionIntervalMin:2.4,actionIntervalMax:4.2,jumpChance:.12,crouchChance:.12});
 // 射撃間隔は選択中の武器ごとに変化する
 function newStats() { return { shots: 0, hits: 0, headshots:0, bodyHits:0, misses: 0, score: 0, fouls: 0, expired: 0, rts: [], errPct: [], errPx: [], impacts: [], trackT: 0, trackTotal: 0, trackingKills: 0 }; }
 Object.assign(G, { stats: newStats(), t: 0, cd: 3, cool: 0, rec: 0, recT: 0, shake: 0, flash: 0, spawnT: 0, trackSpawnT: 0, droneSpawnT: 0, rs: 'wait', rWait: 0, cueT: 0, rFirst: false, limit: 60, cueTimer: 0, lastSpawn: null });
@@ -289,12 +289,12 @@ function tScale(t) { return t.st === 'in' ? t.a : t.st === 'out' ? t.a : 1; }
 function curR(t){if(!t.world3d||!Aim3D?.projectPoint)return NaN;const c=cameraOpts(),regions=humanRegions(t,c);if(regions.length>1){const head=regions.find(q=>q.part==='head'),body=regions.find(q=>q.part==='body');return Math.max(body.sx,body.sy,Math.abs(head.y-body.y)+head.sy);}const p=Aim3D.projectPoint(t.world3d.position,c);return p&&p.visible?t.world3d.radius*W/(2*Math.tan(c.fov*Math.PI/360)*p.depth)*(.35+.65*tScale(t)):NaN;}
 function humanRegions(t,camera=cameraOpts()){
   if(!t?.world3d||t.targetType==='drone')return [];
-  const p=t.world3d.position,pose=t.humanMotion||{offset:0,scale:1},scale=pose.scale??1,foot=p[1]+(pose.offset||0),height=HUMAN_TARGET.height*Math.max(.015,Math.min(1,t.a??1))*scale;
+  const p=t.world3d.position,pose=t.humanMotion||{offset:0,crouchBlend:0},foot=p[1]+(pose.offset||0),height=HUMAN_TARGET.height*Math.max(.015,Math.min(1,t.a??1)),crouch=clamp(pose.crouchBlend||0,0,1);
   // 2026-12-15: 外部テストや旧保存fixtureが作るhumanMotion未設定標的には、互換用に従来の円形領域を維持。
   if(!t.humanMotion){const r=t.world3d.radius*Math.max(.015,Math.min(1,t.a??1)),projection=Aim3D.projectPoint(p,camera);if(!projection?.visible||projection.depth<=.05)return [];const radius=r*W/(2*Math.tan(camera.fov*Math.PI/360)*projection.depth);return [{part:'body',position:p,x:projection.x,y:projection.y,depth:projection.depth,sx:radius,sy:radius,radius,score:HUMAN_TARGET.bodyScore}];}
   const parts=[
-    {part:'head',position:[p[0],foot+height*HUMAN_TARGET.headCenter,p[2]],radius:HUMAN_TARGET.headRadius*height,score:HUMAN_TARGET.headScore},
-    {part:'body',position:[p[0],foot+height*HUMAN_TARGET.bodyCenter,p[2]],rx:HUMAN_TARGET.torsoWidth*height*.5,ry:HUMAN_TARGET.torsoHeight*height*.5,rz:HUMAN_TARGET.torsoDepth*height*.5,score:HUMAN_TARGET.bodyScore}
+    {part:'head',position:[p[0],foot+height*(HUMAN_TARGET.headCenter-HUMAN_TARGET.crouchHeadDrop*crouch),p[2]],radius:HUMAN_TARGET.headRadius*height,score:HUMAN_TARGET.headScore},
+    {part:'body',position:[p[0],foot+height*(HUMAN_TARGET.bodyCenter-HUMAN_TARGET.crouchBodyDrop*crouch),p[2]],rx:HUMAN_TARGET.torsoWidth*height*.5,ry:HUMAN_TARGET.torsoHeight*height*.5*(1-HUMAN_TARGET.crouchTorsoShorten*crouch),rz:HUMAN_TARGET.torsoDepth*height*.5,score:HUMAN_TARGET.bodyScore}
   ];
   return parts.map(q=>{const projection=Aim3D.projectPoint(q.position,camera);if(!projection||!projection.visible||projection.depth<=.05)return null;const focal=W/(2*Math.tan(camera.fov*Math.PI/360)),sx=(q.radius||q.rx)*focal/projection.depth,sy=(q.radius||q.ry)*focal/projection.depth;return {...q,x:projection.x,y:projection.y,depth:projection.depth,sx,sy,radius:Math.max(sx,sy)};}).filter(Boolean);
 }
@@ -458,19 +458,15 @@ function horizontalTargetRange(point) {
 }
 function targetMoveRange(point,type) {
   const horizontal=horizontalTargetRange(point);
-  if(type==='hv')return Math.min(horizontal,(verticalTargetBounds().max-verticalTargetBounds().min)*Math.SQRT2);
-  return type==='h'?horizontal:Math.min(1.5,Math.hypot(point[0]-G.player.originX,point[2]-(7+G.player.originZ))*.12);
+  if(type==='h'||type==='hv')return horizontal;
+  return Math.min(1.5,Math.hypot(point[0]-G.player.originX,point[2]-(7+G.player.originZ))*.12);
 }
-function verticalTargetBounds() {
-  // 2026-12-15: 地面基準位置へ移行したため、旧プレイヤー目線中心の高さ範囲は使用しない。
-  /* const crouchCenter=1.1, jumpApex=5.5*5.5/(2*15); return {min:crouchCenter,max:1.7+jumpApex}; */
-  return {min:0,max:1.5};
-}
-function verticalTargetMove(point, direction, speed, extra={}) {
-  const bounds=verticalTargetBounds(), origin=point.slice(), center=(bounds.min+bounds.max)/2;
-  origin[1]=center;
-  return {origin,axis:[0,1,0],offset:point[1]-center,direction,range:bounds.max-bounds.min,speed,...extra};
-}
+// 2026-12-15: 縦方向の基準座標移動は、標的自身のジャンプ／しゃがみへ置換。
+/* function verticalTargetBounds() { return {min:0,max:1.5}; }
+function verticalTargetMove(point,direction,speed,extra={}) {
+  const bounds=verticalTargetBounds(),origin=point.slice(),center=(bounds.min+bounds.max)/2;
+  origin[1]=center;return {origin,axis:[0,1,0],offset:point[1]-center,direction,range:bounds.max-bounds.min,speed,...extra};
+} */
 function spawnTarget(opts) {
   const p = params();
   if(!Aim3D?.supported)return null;
@@ -478,7 +474,7 @@ function spawnTarget(opts) {
   const selectedMove=!isDrone&&C.move==='r'?['h','v','hv'][Math.floor(Math.random()*3)]:C.move;
   const droneSpeed=Math.max(2.1,p.speed*4);
   const t={id:++TID,targetType:isDrone?'drone':'ground',moveType:isDrone?null:selectedMove,trackHp:C.mode==='tracking'?TRACKING_HP:null,trackHpMax:C.mode==='tracking'?TRACKING_HP:null,rn:p.rn,kind:isDrone?'drone':(opts&&opts.kind)||({reaction:'steel',precision:'prec'}[C.mode]||'sil'),st:'in',a:0,born:G.t,life:Infinity,marks:[],ang:rand(0,Math.PI*2),phase:rand(0,6),spd:isDrone?droneSpeed:p.speed};
-  if(!isDrone)t.humanMotion={mode:'normal',elapsed:0,duration:0,offset:0,scale:1,nextAt:G.t+rand(HUMAN_TARGET.actionIntervalMin,HUMAN_TARGET.actionIntervalMax)};
+  if(!isDrone)t.humanMotion={mode:'normal',elapsed:0,duration:0,offset:0,crouchBlend:0,nextAt:G.t+rand(HUMAN_TARGET.actionIntervalMin,HUMAN_TARGET.actionIntervalMax)};
   const w=weaponInfo(), cam=cameraOpts(); let distance,point;
   {
     // 2026-12-14: Reject ground-target spawn candidates whose player-to-target ray is blocked.
@@ -505,7 +501,8 @@ function spawnTarget(opts) {
       t.worldMove={mode:droneMode,pattern:C.dronePattern==='sweep'?'sweep':'orbit',origin:point.slice(),path,startedAt:G.t,phase:t.phase,phase2:rand(0,Math.PI*2),yaw:rand(0,Math.PI*2),speed:droneSpeed,rangeX:halfX,rangeZ:halfZ,rangeY:1.6};
     } else {
     point[1]=targetGroundY(point[0],point[2]);
-    if(selectedMove==='v'||selectedMove==='hv')point[1]+=rand(verticalTargetBounds().min,verticalTargetBounds().max);
+    // 2026-12-15: 旧縦移動は基準Yを上下させて浮遊していたため無効化。
+    /* if(selectedMove==='v'||selectedMove==='hv')point[1]+=rand(verticalTargetBounds().min,verticalTargetBounds().max); */
       t.world3d={position:point,distance,radius:.35};
     if(C.mode==='tracking'){
       // 旧仕様: 視点yawに追従して移動軸を回転させていた。
@@ -513,17 +510,17 @@ function spawnTarget(opts) {
       // const axis=C.move==='h'?[Math.cos(a),0,Math.sin(a)]:C.move==='v'?[0,1,0]:[Math.cos(a)*ca,sa,Math.sin(a)*ca];
       // 2026-12-14: Reverted the over-speed change; ground tracking targets must remain slower than the faster drone class.
       // Previous over-speed expression (removed from active logic): Math.max(3.4,droneSpeed*1.6).
-      const trackingSpeed=Math.max(.25,p.speed*1.75),axis=selectedMove==='v'?[0,1,0]:selectedMove==='hv'?[Math.SQRT1_2,Math.SQRT1_2,0]:[1,0,0];
+      const trackingSpeed=Math.max(.25,p.speed*1.75),axis=[1,0,0];
       const trackingRange=selectedMove==='none'?Math.min(8,distance*.3):targetMoveRange(point,selectedMove);
-      t.worldMove=selectedMove==='v'?verticalTargetMove(point,1,trackingSpeed):{origin:point.slice(),axis,offset:0,direction:1,range:trackingRange,speed:trackingSpeed};
-    } else if(selectedMove==='h'||selectedMove==='v'||selectedMove==='hv'){
+      if(selectedMove!=='v')t.worldMove={origin:point.slice(),axis,offset:0,direction:1,range:trackingRange,speed:trackingSpeed};
+    } else if(selectedMove==='h'||selectedMove==='hv'){
       const speedTier=Math.floor(Math.random()*3),widthTier=Math.floor(Math.random()*3);
       // 旧仕様: 横移動をカメラyawに結び付け、射程距離から幅を決めていた。
       // const a=cam.yaw*Math.PI/180;
       // const oldAxis=C.move==='h'?[Math.cos(a),0,Math.sin(a)]:[0,1,0];
       // const oldRange=distance*.1*[4,5,6][widthTier];
       const direction=Math.random()<.5?-1:1,speed=[1.4,1.6,1.8][speedTier];
-      t.worldMove=selectedMove==='v'?verticalTargetMove(point,direction,speed,{widthTier,speedTier}):{origin:point.slice(),axis:selectedMove==='hv'?[Math.SQRT1_2,Math.SQRT1_2,0]:[1,0,0],offset:0,direction,range:targetMoveRange(point,selectedMove),widthTier,speed,speedTier};
+      t.worldMove={origin:point.slice(),axis:[1,0,0],offset:0,direction,range:targetMoveRange(point,selectedMove),widthTier,speed,speedTier};
     }
     }
   }
@@ -557,8 +554,8 @@ function moveTarget(t, dt) {
   if(motion){
     if(motion.mode==='normal'&&G.t>=motion.nextAt){
       const roll=Math.random(),jumpEdge=HUMAN_TARGET.jumpChance,crouchEdge=jumpEdge+HUMAN_TARGET.crouchChance;
-      if(roll<jumpEdge){motion.mode='jump';motion.duration=HUMAN_TARGET.jumpDuration;motion.elapsed=0;}
-      else if(roll<crouchEdge){motion.mode='crouch';motion.duration=HUMAN_TARGET.crouchDuration;motion.elapsed=0;}
+      if(roll<jumpEdge){motion.mode='jump';motion.duration=HUMAN_TARGET.jumpDuration;motion.elapsed=0;motion.crouchBlend=0;}
+      else if(roll<crouchEdge){motion.mode='crouch';motion.duration=HUMAN_TARGET.crouchDuration;motion.elapsed=0;motion.crouchBlend=0;}
       else motion.nextAt=G.t+rand(HUMAN_TARGET.actionIntervalMin,HUMAN_TARGET.actionIntervalMax);
     }
     if(motion.mode!=='normal'){
@@ -567,8 +564,8 @@ function moveTarget(t, dt) {
       // 2026-12-15: 旧共通easing値はジャンプ軌道としゃがみ補間を分けたため不要。
       /* const ease=q*q*(3-2*q); */
       if(motion.mode==='jump')motion.offset=HUMAN_TARGET.jumpHeight*Math.sin(Math.PI*q);
-      else {const blend=q<.2?clamp((q/.2)**2*(3-2*q/.2),0,1):q>.8?clamp(((1-q)/.2)**2*(3-2*(1-q)/.2),0,1):1;motion.scale=1-(1-HUMAN_TARGET.crouchScale)*blend;}
-      if(q>=1){motion.mode='normal';motion.offset=0;motion.scale=1;motion.nextAt=G.t+rand(HUMAN_TARGET.actionIntervalMin,HUMAN_TARGET.actionIntervalMax);}
+      else {const blend=q<.2?clamp((q/.2)**2*(3-2*q/.2),0,1):q>.8?clamp(((1-q)/.2)**2*(3-2*(1-q)/.2),0,1):1;motion.crouchBlend=blend;}
+      if(q>=1){motion.mode='normal';motion.offset=0;motion.crouchBlend=0;motion.nextAt=G.t+rand(HUMAN_TARGET.actionIntervalMin,HUMAN_TARGET.actionIntervalMax);}
     }
   }
   if(t.worldMove&&t.world3d&&Aim3D.projectPoint){

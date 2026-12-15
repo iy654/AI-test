@@ -42,9 +42,16 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
 
     # ---- 縦移動 ----
     ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 8, 'diff': 'normal', 'move': 'v', 'freq': 'mid'})
-    start(p); t = wait_target(p); y0 = t['y']; p.wait_for_timeout(500)
-    t2 = [q for q in tg(p) if q['id'] == t['id']]
-    check('縦移動標的はy方向のみ動く', (not t2) or (abs(t2[0]['y'] - y0) > 3 and abs(t2[0]['x'] - t['x']) < 0.5), (t2[0]['x'] - t['x'], t2[0]['y'] - y0) if t2 else 'gone')
+    start(p); t = wait_target(p)
+    vertical_pose = p.evaluate("""(id) => {
+      const target=G.targets.find(q=>q.id===id);if(!target)return null;
+      const oldRandom=Math.random,oldPaused=G.paused;G.paused=true;Math.random=()=>0;
+      target.humanMotion.mode='normal';target.humanMotion.elapsed=0;target.humanMotion.offset=0;target.humanMotion.crouchBlend=0;target.humanMotion.nextAt=G.t;
+      const anchor=target.world3d.position.slice(),headY=humanRegions(target)[0].y;moveTarget(target,.45);
+      const result={noFloatingPath:!target.worldMove,anchorStayed:target.world3d.position.every((v,i)=>v===anchor[i]),jumped:target.humanMotion.mode==='jump'&&target.humanMotion.offset>0,headRose:humanRegions(target)[0].y<headY};
+      Math.random=oldRandom;G.paused=oldPaused;return result;
+    }""", t['id']) if t else None
+    check('縦移動設定は基準Yを保ち、標的自身がジャンプする', bool(vertical_pose) and all(vertical_pose.values()), vertical_pose)
     close_ctx(ctx)
 
     # ---- トラッキング ----

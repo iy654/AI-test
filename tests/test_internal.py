@@ -28,25 +28,27 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const root=Aim3D.pointFromScreen(W/2,H/2,20,cameraOpts()),radius=.34;
       const target={id:++TID,targetType:'ground',kind:'sil',st:'on',a:1,born:0,marks:[],
         world3d:{position:root.slice(),distance:20,radius},
-        humanMotion:{mode:'normal',elapsed:0,duration:0,offset:0,scale:1,nextAt:99}};
+        humanMotion:{mode:'normal',elapsed:0,duration:0,offset:0,crouchBlend:0,nextAt:99}};
       const regions=humanRegions(target),separate=regions.length===2&&regions[0].y+regions[0].sy<regions[1].y-regions[1].sy;
       const originalRandom=Math.random,oldSpread=WEAPONS.handgun.spread;
       Math.random=()=>.5;WEAPONS.handgun.spread=0;C.weapon='handgun';C.mode='flick';G.targets=[target];G.stats=newStats();G.cool=0;G.t=1;
       target.world3d.position[1]=root[1]-HUMAN_TARGET.height*HUMAN_TARGET.bodyCenter;
       fire();const body=G.stats.hits===1&&G.stats.score===HUMAN_TARGET.bodyScore;
-      const headTarget={...target,id:++TID,st:'on',marks:[],born:0,world3d:{position:root.slice(),distance:20,radius},humanMotion:{mode:'normal',elapsed:0,duration:0,offset:0,scale:1,nextAt:99}};
+      const headTarget={...target,id:++TID,st:'on',marks:[],born:0,world3d:{position:root.slice(),distance:20,radius},humanMotion:{mode:'normal',elapsed:0,duration:0,offset:0,crouchBlend:0,nextAt:99}};
       headTarget.world3d.position[1]=root[1]-HUMAN_TARGET.height*HUMAN_TARGET.headCenter;G.targets=[headTarget];G.stats=newStats();G.cool=0;fire();
       const head=G.stats.hits===1&&G.stats.score===HUMAN_TARGET.headScore;
       const anchor=headTarget.world3d.position.slice();headTarget.humanMotion.nextAt=0;G.t=2;Math.random=()=>0;moveTarget(headTarget,.45);
       const jumping=headTarget.humanMotion.mode==='jump'&&headTarget.humanMotion.offset>0&&headTarget.world3d.position.every((v,i)=>v===anchor[i]);
       moveTarget(headTarget,.45);const landed=headTarget.humanMotion.mode==='normal'&&headTarget.humanMotion.offset===0&&headTarget.world3d.position.every((v,i)=>v===anchor[i]);
       headTarget.humanMotion.nextAt=0;G.t=3;Math.random=()=>.13;moveTarget(headTarget,.3);
-      const crouching=headTarget.humanMotion.mode==='crouch'&&headTarget.humanMotion.scale<1&&humanRegions(headTarget)[0].y>regions[0].y;
+      const crouchedRegions=humanRegions(headTarget),crouching=headTarget.humanMotion.mode==='crouch'&&headTarget.humanMotion.crouchBlend>0&&crouchedRegions[0].y>regions[0].y;
+      const headSizePreserved=Math.abs(crouchedRegions[0].radius-regions[0].radius)<1e-9&&Math.abs(crouchedRegions[1].rx-regions[1].rx)<1e-9;
+      const torsoShortened=crouchedRegions[1].ry<regions[1].ry;
       Math.random=originalRandom;WEAPONS.handgun.spread=oldSpread;G.targets=saved.targets;G.stats=saved.stats;G.t=saved.t;G.cool=saved.cool;C.weapon=saved.weapon;C.mode=saved.mode;
-      return {separate,body,head,jumping,landed,crouching,playerSized:HUMAN_TARGET.height===G.player.height,headPointsGreater:HUMAN_TARGET.headScore>HUMAN_TARGET.bodyScore};
+      return {separate,body,head,jumping,landed,crouching,headSizePreserved,torsoShortened,playerSized:HUMAN_TARGET.height===G.player.height,headPointsGreater:HUMAN_TARGET.headScore>HUMAN_TARGET.bodyScore};
     }""")
     check('人型標的: 身長をプレイヤー基準に合わせ、頭部と胴体を別判定・得点する', human_target['separate'] and human_target['body'] and human_target['head'] and human_target['playerSized'] and human_target['headPointsGreater'], human_target)
-    check('人型標的: 標的自身のジャンプ・しゃがみが滑らかに状態遷移し、基準位置を維持する', human_target['jumping'] and human_target['landed'] and human_target['crouching'], human_target)
+    check('人型標的: ジャンプ時は接地基準を維持し、しゃがみ時は頭を下げて胴体だけを短くする', human_target['jumping'] and human_target['landed'] and human_target['crouching'] and human_target['headSizePreserved'] and human_target['torsoShortened'], human_target)
     r = p.evaluate("""() => {
       localStorage.removeItem('__missing_after_reload');
       const missing=__aim.test.loadObj('__missing_after_reload',{v:9});
