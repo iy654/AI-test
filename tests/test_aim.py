@@ -29,7 +29,7 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720), init_script=None)
     c = {'mode': 'flick', 'time': 8, 'diff': 'normal', 'move': 'none', 'freq': 'mid', 'droneEnabled': False}
     c.update(cfg or {})
     # 2026-12-15: file:// の再読込で window.name が初期化される環境があるため、テスト初期値の二重投入防止には同一タブで再読込後も維持される sessionStorage を使用する。
-    page.add_init_script("window.__aimTestMode = true; if (sessionStorage.getItem('__aim_test_seeded') !== '1') { localStorage.setItem('aimtrainer.settings.v1', %s); localStorage.setItem('aimtrainer.config.v1', %s); localStorage.setItem('aimtrainer.drone-visible-v2','1'); sessionStorage.setItem('__aim_test_seeded','1'); }" % (json.dumps(json.dumps(s)), json.dumps(json.dumps(c))))
+    page.add_init_script("window.__aimTestMode = true; if (localStorage.getItem('__aim_test_seeded') !== '1') { localStorage.setItem('aimtrainer.settings.v1', %s); localStorage.setItem('aimtrainer.config.v1', %s); localStorage.setItem('aimtrainer.drone-visible-v2','1'); localStorage.setItem('__aim_test_seeded','1'); }" % (json.dumps(json.dumps(s)), json.dumps(json.dumps(c))))
     if init_script: page.add_init_script(init_script)
     # Keep test-only helpers available after page.reload(); the helper resolves
     # game functions at call time, after the application scripts have loaded.
