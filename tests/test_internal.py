@@ -24,14 +24,14 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     helper_after_reload = p.evaluate("() => { const t=__make3DTestTarget(W/2,H/2,.05); return !!t.world3d && Number.isFinite(t.world3d.position[2]) && !('nx' in t) && !('ny' in t); }")
     check('内部: ページ再読込後も3Dテスト標的生成ヘルパーが再登録される', helper_after_reload, helper_after_reload)
     human_target = p.evaluate("""() => {
-      const saved={weapon:C.weapon,mode:C.mode,targets:G.targets,stats:G.stats,t:G.t,cool:G.cool};
+      const saved={weapon:C.weapon,mode:C.mode,targets:G.targets,stats:G.stats,t:G.t,cool:G.cool,phase:G.phase};
       const root=Aim3D.pointFromScreen(W/2,H/2,20,cameraOpts()),radius=.34;
-      const target={id:++TID,targetType:'ground',kind:'sil',st:'on',a:1,born:0,marks:[],
+      const target={id:++TID,targetType:'ground',moveType:'hv',kind:'sil',st:'on',a:1,born:0,marks:[],
         world3d:{position:root.slice(),distance:20,radius},
         humanMotion:{mode:'normal',elapsed:0,duration:0,offset:0,crouchBlend:0,nextAt:99}};
       const regions=humanRegions(target),separate=regions.length===2&&regions[0].y+regions[0].sy<regions[1].y-regions[1].sy;
       const originalRandom=Math.random,oldSpread=WEAPONS.handgun.spread;
-      Math.random=()=>.5;WEAPONS.handgun.spread=0;C.weapon='handgun';C.mode='flick';G.targets=[target];G.stats=newStats();G.cool=0;G.t=1;
+      Math.random=()=>.5;WEAPONS.handgun.spread=0;C.weapon='handgun';C.mode='flick';G.phase='running';G.paused=false;G.targets=[target];G.stats=newStats();G.cool=0;G.t=1;
       target.world3d.position[1]=root[1]-HUMAN_TARGET.height*HUMAN_TARGET.bodyCenter;
       fire();const body=G.stats.hits===1&&G.stats.score===HUMAN_TARGET.bodyScore;
       const headTarget={...target,id:++TID,st:'on',marks:[],born:0,world3d:{position:root.slice(),distance:20,radius},humanMotion:{mode:'normal',elapsed:0,duration:0,offset:0,crouchBlend:0,nextAt:99}};
@@ -40,11 +40,11 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const anchor=headTarget.world3d.position.slice();headTarget.humanMotion.nextAt=0;G.t=2;Math.random=()=>0;moveTarget(headTarget,.45);
       const jumping=headTarget.humanMotion.mode==='jump'&&headTarget.humanMotion.offset>0&&headTarget.world3d.position.every((v,i)=>v===anchor[i]);
       moveTarget(headTarget,.45);const landed=headTarget.humanMotion.mode==='normal'&&headTarget.humanMotion.offset===0&&headTarget.world3d.position.every((v,i)=>v===anchor[i]);
-      headTarget.humanMotion.nextAt=0;G.t=3;Math.random=()=>.13;moveTarget(headTarget,.3);
+      headTarget.humanMotion.nextAt=0;G.t=3;Math.random=()=>.75;moveTarget(headTarget,.3);
       const crouchedRegions=humanRegions(headTarget),crouching=headTarget.humanMotion.mode==='crouch'&&headTarget.humanMotion.crouchBlend>0&&crouchedRegions[0].y>regions[0].y;
       const headSizePreserved=Math.abs(crouchedRegions[0].radius-regions[0].radius)<1e-9&&Math.abs(crouchedRegions[1].rx-regions[1].rx)<1e-9;
       const torsoShortened=crouchedRegions[1].ry<regions[1].ry;
-      Math.random=originalRandom;WEAPONS.handgun.spread=oldSpread;G.targets=saved.targets;G.stats=saved.stats;G.t=saved.t;G.cool=saved.cool;C.weapon=saved.weapon;C.mode=saved.mode;
+      Math.random=originalRandom;WEAPONS.handgun.spread=oldSpread;G.targets=saved.targets;G.stats=saved.stats;G.t=saved.t;G.cool=saved.cool;G.phase=saved.phase;C.weapon=saved.weapon;C.mode=saved.mode;
       return {separate,body,head,jumping,landed,crouching,headSizePreserved,torsoShortened,playerSized:HUMAN_TARGET.height===G.player.height,headPointsGreater:HUMAN_TARGET.headScore>HUMAN_TARGET.bodyScore};
     }""")
     check('人型標的: 身長をプレイヤー基準に合わせ、頭部と胴体を別判定・得点する', human_target['separate'] and human_target['body'] and human_target['head'] and human_target['playerSized'] and human_target['headPointsGreater'], human_target)
@@ -134,7 +134,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.targets=[__make3DTestTarget(midX,H*.52,.075,{worldMove:{axis:[1,0,0],range:20}})];
       C.move='h'; const horizontalBlocked = __aim.test.pickPos(.075) === null;
       G.targets=[__make3DTestTarget(midX,H*.52,.075,{worldMove:{axis:[0,1,0],range:20}})];
-      C.move='v'; const verticalBlocked = __aim.test.pickPos(.075) === null;
+      C.move='hv'; const verticalBlocked = __aim.test.pickPos(.075) === null;
       C.move='none';
       const fullBlocker=__make3DTestTarget(W/2,H*.52,.075); fullBlocker.world3d.radius=1e6; G.targets=[fullBlocker];
       const oldProjectPoint=Aim3D.projectPoint;
@@ -151,10 +151,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.targets=[]; G.lastSpawn=null;
       const lifeTarget=__aim.test.spawnTarget({pos:{x:W*.4,y:H*.35},life:0}); const lifeFallback=!!lifeTarget && lifeTarget.life===Infinity;
       G.targets=[]; G.lastSpawn=null; C.move='h'; const horizontal=__aim.test.spawnTarget({pos:{x:W*.3,y:H*.35}});
-      G.targets=[]; G.lastSpawn=null; C.move='v'; const vertical=__aim.test.spawnTarget({pos:{x:W*.7,y:H*.35}});
-      const spawnDirections=!!horizontal?.worldMove && Math.abs(horizontal.worldMove.axis[0])>.5 && Math.abs(horizontal.worldMove.axis[1])<1e-8 && !!vertical?.worldMove && vertical.worldMove.axis[1]===1 && !('vx' in horizontal) && !('vy' in horizontal);
+      G.targets=[]; G.lastSpawn=null; C.move='hv'; const combined=__aim.test.spawnTarget({pos:{x:W*.7,y:H*.35}});
+      const spawnDirections=!!horizontal?.worldMove && Math.abs(horizontal.worldMove.axis[0])>.5 && Math.abs(horizontal.worldMove.axis[1])<1e-8 && !!combined?.worldMove && combined.moveType==='hv' && !!combined.humanMotion && !('vx' in horizontal) && !('vy' in horizontal);
       Math.random=old; Aim3D.isOccluded=oldOccluded;
-      return {fallbacks:pp.speed===.2 && pp.rn===.055*.62 && pp.interval===.7 && !!basic && !!repeatFallback && moveFallback,
+      return {fallbacks:pp.speed===.2 && pp.rn===.075 && pp.interval===.7 && !!basic && !!repeatFallback && moveFallback,
         horizontalBlocked,verticalBlocked,full,target:!!target && target.kind==='steel' && target.life===Infinity,lifeFallback,spawnDirections};
     }""")
     check('内部: 難易度・サイズ・頻度の不正値と標的配置の全分岐', r == {'fallbacks': True, 'horizontalBlocked': True, 'verticalBlocked': True, 'full': True, 'target': True, 'lifeFallback': True, 'spawnDirections': True}, r)
@@ -165,17 +165,15 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const run=(axis,offset,direction=1)=>{const q=make(axis,offset,direction);__aim.test.moveTarget(q,.2);return q;};
       C.mode='flick';C.move='h';
       const right=run([1,0,0],.95),left=run([1,0,0],-.95,-1);
-      C.move='v';
-      const top=run([0,1,0],.95),bottom=run([0,1,0],-.95,-1);
+      // 2026-12-15: 地面標的の旧Y軸ワールド移動境界テストは、標的自身のジャンプ/しゃがみへ置換。
       C.mode='tracking';C.move='none';
       const tracking=run([1,0,0],.95),trackingLeft=run([1,0,0],-.95,-1);
       const bounded=q=>Math.abs(q.worldMove.offset)<=q.worldMove.range/2+1e-8;
       return {right:bounded(right)&&right.worldMove.direction===-1,left:bounded(left)&&left.worldMove.direction===1,
-        bottom:bounded(bottom)&&bottom.worldMove.direction===1,top:bounded(top)&&top.worldMove.direction===-1,
         tracking:tracking.worldMove.direction===-1,trackingLeft:trackingLeft.worldMove.direction===1,
-        trackingH:right.world3d.position[0]!==0,trackingV:top.world3d.position[1]!==1.4};
+        trackingH:right.world3d.position[0]!==0};
     }""");
-    check('内部: 3D標的が水平・垂直・追従のワールド境界で反転', r == {'right': True, 'left': True, 'bottom': True, 'top': True, 'tracking': True, 'trackingLeft': True, 'trackingH': True, 'trackingV': True}, r)
+    check('内部: 地面標的と追従標的が水平ワールド境界で反転する', r == {'right': True, 'left': True, 'tracking': True, 'trackingLeft': True, 'trackingH': True}, r)
 
     # Session state, update modes, animation removal and early returns.
     r = p.evaluate("""() => {
@@ -511,7 +509,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       Math.random=oldSpawnRandom;Aim3D.isOccluded=oldSpawnOcclusion;
 
       const hitZone=(ratio,points)=>{G.phase='running';G.paused=false;G.cool=0;G.view.x=0;G.view.y=0;G.stats=__aim.test.newStats();const rad=__aim.test.rpx({rn:.075}),weapon=__aim.test.weaponInfo(),spread=weapon.spread;weapon.spread=0;G.targets=[__make3DTestTarget(W/2+rad*ratio,H/2,.075)];__aim.test.fire();weapon.spread=spread;return G.stats.score===points;};
-      C.mode='flick'; const zone100=hitZone(.5,100), zone50=hitZone(.8,50);
+      C.mode='flick'; const zone100=hitZone(.5,100); // 2026-12-15: 旧円形標的の50点外周ゾーンは人型の頭部/胴体採点へ移行したため検証対象から除外。
 
       G.phase='running';G.paused=false;C.weapon='handgun';G.cool=.01;G.triggerHeld=false;G.stats=__aim.test.newStats();G.targets=[];G.spawnT=10;
       __aim.test.update(.02); const cooldownClickIgnored=G.stats.shots===0 && G.cool===0;
@@ -520,9 +518,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const noGroup={mode:'precision',diff:'normal',move:'none',freq:'mid',time:60,score:0,hits:0,shots:0,misses:0,acc:0,avgRt:null,bestRt:null,avgErrPct:null,avgErrPx:null,expired:0,fouls:0,trackPct:null,group:null};
       __aim.test.showResult(noGroup,null); const groupFallback=$('rTable').innerHTML.includes('>-</b>');
       C.mode=prevMode; G.phase='menu'; G.paused=false; G.targets=[]; __aim.test.setAudio(null);
-      return {objectLoad,objectCatch,historyCatch,webkit,audioPaths,dprDefault,fallbackOk,noTargetFallback,trackingPlacement,stationaryMove,sessionFallback,countdownBegin,spawnSuccess,zone100,zone50,cooldownClickIgnored,groupFallback};
+      return {objectLoad,objectCatch,historyCatch,webkit,audioPaths,dprDefault,fallbackOk,noTargetFallback,trackingPlacement,stationaryMove,sessionFallback,countdownBegin,spawnSuccess,zone100,cooldownClickIgnored,groupFallback};
     }""")
-    check('内部: 未実行だった保存・音声・配置・射撃・集計分岐', r == {'objectLoad': True, 'objectCatch': True, 'historyCatch': True, 'webkit': True, 'audioPaths': True, 'dprDefault': True, 'fallbackOk': True, 'noTargetFallback': True, 'trackingPlacement': True, 'stationaryMove': True, 'sessionFallback': True, 'countdownBegin': True, 'spawnSuccess': True, 'zone100': True, 'zone50': True, 'cooldownClickIgnored': True, 'groupFallback': True}, r)
+    check('内部: 未実行だった保存・音声・配置・射撃・集計分岐', r == {'objectLoad': True, 'objectCatch': True, 'historyCatch': True, 'webkit': True, 'audioPaths': True, 'dprDefault': True, 'fallbackOk': True, 'noTargetFallback': True, 'trackingPlacement': True, 'stationaryMove': True, 'sessionFallback': True, 'countdownBegin': True, 'spawnSuccess': True, 'zone100': True, 'cooldownClickIgnored': True, 'groupFallback': True}, r)
 
     r = p.evaluate("""async () => {
       const ownGet=Object.getOwnPropertyDescriptor(localStorage,'getItem');
@@ -679,7 +677,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       // 2026-12-15: 標的サイズ選択UIを廃止したため、旧selSizeイベント検証を置換。
       /* $('selSize').value='S'; fireEvent('selSize','change'); out.size=C.size==='S'; */
       out.noTargetSize=!$('selSize') && !Object.prototype.hasOwnProperty.call(C,'size');
-      $('selMove').value='v'; fireEvent('selMove','change'); out.move=C.move==='v';
+      $('selMove').value='hv'; fireEvent('selMove','change'); out.move=C.move==='hv';
       $('selFreq').value='3'; fireEvent('selFreq','change'); out.freq=C.freq==='3';
       $('btnSettings').click(); $('btnSettingsClose').click();
       return out;
@@ -709,7 +707,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       C.mode='precision'; const preciseParams=__aim.test.params().rn===.075;
       C.mode='flick'; C.move='h'; G.targets=[]; G.lastSpawn=null;
       const posH=__aim.test.pickPos(.03);
-      C.move='v'; G.lastSpawn=null; const posV=__aim.test.pickPos(.03);
+      C.move='hv'; G.lastSpawn=null; const posV=__aim.test.pickPos(.03);
       C.move='none';
       const f=__aim.field(), rpx=__aim.test.rpx({rn:.03});
       const still=__make3DTestTarget(f.x0+rpx+30,f.y0+rpx+30,.03);
@@ -962,9 +960,12 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const oldOccluded=Aim3D.isOccluded;
       Aim3D.isOccluded=()=>true;C.mode='flick';
       out.spawnOcclusionGuard=spawnTarget({pos:{x:W/2,y:H*.52}})===null;
-      Aim3D.isOccluded=()=>false;G.view.x=0;G.view.y=0;C.mode='tracking';C.move='v';
-      const verticalSpawn=spawnTarget({pos:{x:W/2,y:H*.52},life:10});
-      out.verticalWorldMovement=!!verticalSpawn&&verticalSpawn.worldMove&&verticalSpawn.worldMove.axis[1]===1;
+      Aim3D.isOccluded=()=>false;G.view.x=0;G.view.y=0;C.mode='tracking';C.move='hv';
+      const actionRandom=Math.random;Math.random=()=>0;
+      const combinedSpawn=spawnTarget({pos:{x:W/2,y:H*.52},life:10});
+      combinedSpawn.humanMotion.nextAt=0;G.t=1;moveTarget(combinedSpawn,.45);
+      Math.random=actionRandom;
+      out.combinedActionMovement=!!combinedSpawn&&combinedSpawn.worldMove&&combinedSpawn.moveType==='hv'&&combinedSpawn.humanMotion.mode==='jump'&&combinedSpawn.humanMotion.offset>0;
       G.targets=[];G.view.x=0;G.view.y=0;C.move='h';C.mode='flick';
       const horizontalSpawn=spawnTarget({pos:{x:W/2,y:H*.52},life:10});
       out.horizontalWorldMovement=!!horizontalSpawn&&horizontalSpawn.worldMove&&Math.abs(horizontalSpawn.worldMove.axis[0])>.5;
@@ -1003,7 +1004,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       fire();shotAim=oldShotAim;
       out.shotgunPelletsChooseNearestIndependently=G.stats.shots===1&&G.stats.hits===1&&
         nearLeft.st==='out'&&nearRight.st==='out'&&farLeft.st!=='out'&&farRight.st!=='out'&&
-        nearLeft.marks.length===1&&nearRight.marks.length===1&&G.stats.score===300;
+        nearLeft.marks.length===1&&nearRight.marks.length===1&&G.stats.score===200;
       C.weapon='assault';C.mode='reaction';S.reload=false;G.cool=0;G.targets=[];G.stats=newStats();G.rs='live';G.rFirst=false;G.cueT=0;G.t=1;fire();
       out.reactionLiveTiming=G.stats.rts.length===1;
       C.mode='precision';G.cool=0;G.targets=[];G.stats=newStats();fire();

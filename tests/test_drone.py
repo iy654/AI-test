@@ -40,18 +40,18 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.t=started+1.10;moveTarget(q,.55);const later=q.world3d.position.slice();
       const oldRandom=Math.random,oldPick=pickWorldSpawn,oldOcclusion=Aim3D.isOccluded;
       Math.random=()=>.99;pickWorldSpawn=()=>({distance:20,point:[G.player.originX,1.38,7+G.player.originZ-20]});
-      Aim3D.isOccluded=()=>false;C.move='r';const ground=spawnTarget({});
+      Aim3D.isOccluded=()=>false;C.move='hv';const ground=spawnTarget({});
       Math.random=oldRandom;pickWorldSpawn=oldPick;Aim3D.isOccluded=oldOcclusion;
       return {first:halfway.map((v,i)=>v-before[i]),progress:later.map((v,i)=>v-halfway[i]),
         mode:q.worldMove.mode,pathLength:generatedPath.length,pathFinite:generatedPath.every(p=>p.length===3&&p.every(Number.isFinite)),
-        segmentDuration:2.4,elapsed:G.t-started,groundMove:ground&&ground.moveType,groundAxis:ground&&ground.worldMove.axis};
+        segmentDuration:2.4,elapsed:G.t-started,groundMove:ground&&ground.moveType,groundAxis:ground&&ground.worldMove.axis,groundAction:!!ground&&!!ground.humanMotion};
     }""")
     check('ドローンのランダム移動が生成経路に沿って時間進行する',
       random_motion['mode']=='random' and random_motion['pathLength']==7 and random_motion['pathFinite'] and
       all(math.isfinite(v) for v in random_motion['first']) and all(math.isfinite(v) for v in random_motion['progress']) and
       math.hypot(*random_motion['first'])>.001 and math.hypot(*random_motion['progress'])>.001, random_motion)
-    check('通常標的のランダム移動で水平・垂直を組み合わせる',
-      random_motion['groundMove']=='hv' and random_motion['groundAxis'][0]!=0 and random_motion['groundAxis'][1]!=0, random_motion)
+    check('通常標的の水平移動＋動作は水平軌道とジャンプ・しゃがみ制御を持つ',
+      random_motion['groundMove']=='hv' and random_motion['groundAxis'][0]!=0 and random_motion['groundAxis'][1]==0 and random_motion['groundAction'], random_motion)
 
     score = page.evaluate("""() => {
       G.targets=[];C.mode='flick';G.phase='running';G.paused=false;G.cool=0;G.stats=__aim.test.newStats();
