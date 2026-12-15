@@ -39,7 +39,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         }""")
         check('coverage-expansion: 難易度・武器・頻度の正常値と不正値フォールバック',
               len(helpers['params']) == 4 and len(helpers['weaponNames']) == 6 and
-              helpers['freqAliases'] == ['1','2','3','2','2','2','2'],
+              helpers['freqAliases'] == ['1','2','3','3','3','3','3'],
               helpers)
         check('coverage-expansion: 視点の非有限値補正・上下限・到達範囲を処理',
               math.isfinite(helpers['view']['after']['x']) and
@@ -84,7 +84,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
           C.move='h';const horizontal=t.spawnTarget({});
           if(horizontal)t.moveTarget(horizontal,.2);
           C.move='hv';const action=t.spawnTarget({});
-          if(action){action.humanMotion.nextAt=-1;Math.random=()=>.1;t.moveTarget(action,.25);Math.random=Math.random;}
+          if(action){const originalRandom=Math.random;try{action.humanMotion.nextAt=-1;Math.random=()=>.1;t.moveTarget(action,.25);}finally{Math.random=originalRandom;}}
           const actionMode=action&&action.humanMotion.mode;
           const groundMove=horizontal&&horizontal.world3d.position.slice();
           C.droneMove='free';const free=t.spawnTarget({targetType:'drone'});
