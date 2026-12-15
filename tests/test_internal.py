@@ -26,7 +26,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     human_target = p.evaluate("""() => {
       const saved={weapon:C.weapon,mode:C.mode,targets:G.targets,stats:G.stats,t:G.t,cool:G.cool,phase:G.phase};
       const root=Aim3D.pointFromScreen(W/2,H/2,20,cameraOpts()),radius=.34;
-      const target={id:++TID,targetType:'ground',kind:'sil',st:'on',a:1,born:0,marks:[],
+      const target={id:++TID,targetType:'ground',moveType:'hv',kind:'sil',st:'on',a:1,born:0,marks:[],
         world3d:{position:root.slice(),distance:20,radius},
         humanMotion:{mode:'normal',elapsed:0,duration:0,offset:0,crouchBlend:0,nextAt:99}};
       const regions=humanRegions(target),separate=regions.length===2&&regions[0].y+regions[0].sy<regions[1].y-regions[1].sy;
