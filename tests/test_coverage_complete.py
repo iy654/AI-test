@@ -49,7 +49,9 @@ def run(b, check, new_page, close_ctx):
       run('branch-matrix-update-fire-result',()=>{
         const out={};
         G.phase='countdown';G.cd=.01;G.lastCount=99;T.update(.02);out.countdown=G.phase==='running'||G.phase==='countdown';
-        G.phase='running';C.mode='reaction';G.rs='gap';G.rWait=.001;T.update(.02);out.reactionGap=G.rs==='wait';
+        // 2026-12-15: 各シナリオ間の状態汚染を防ぐ。精密射撃で生成した標的が残ると、reactionの空標的条件に入らない。
+        G.targets=[];G.phase='running';C.mode='reaction';G.rs='gap';G.rWait=.001;T.update(.02);out.reactionGap=G.rs==='wait'&&G.rWait>0;
+        G.targets=[];G.phase='running';C.mode='reaction';G.rs='wait';G.rWait=.001;T.update(.02);out.reactionSpawn=G.rs==='live'||G.rWait>.0;
         C.mode='precision';G.targets=[];G.spawnQueued=1;G.spawnT=0;T.update(.3);out.precisionSpawn=G.targets.length>0||G.spawnQueued>=0;
         C.mode='flick';G.targets=[];G.cool=0;G.reloadT=0;G.ammo=30;G.stats=T.newStats();S.reload=false;T.fire();out.fireMiss=G.stats.shots===1&&G.stats.misses===1;
         C.mode='reaction';G.rs='live';G.rFirst=false;G.cueT=G.t-.3;G.targets=[];G.cool=0;T.fire();out.reactionTiming=G.stats.rts.length>0;
