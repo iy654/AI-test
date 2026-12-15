@@ -96,9 +96,11 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
           if(random){G.t=2.8;t.moveTarget(random,.2);}
           const droneModes=[free,sweep,random].map(q=>q&&q.worldMove.mode);
           const positions=[free,sweep,random].map(q=>q&&q.world3d.position.every(Number.isFinite));
-          const worldSpawn=t.pickPos(.075),bounds=t.reachBox(1);
+          // 2026-12-15: 旧2D画面座標配置 pickPos() は廃止済み。3D配置テストからの呼び出しをコメントアウト。
+          // const worldSpawn=t.pickPos(.075);
+          const bounds=t.reachBox(1);
           Object.assign(C,saved);G.targets=[];
-          return {fixedInfo,groundMove,actionMode,droneModes,positions,worldSpawn,bounds};
+          return {fixedInfo,groundMove,actionMode,droneModes,positions,bounds};
         }""")
         check('coverage-expansion: 地面標的の固定・水平・ジャンプ動作経路',
               targets['fixedInfo'] and targets['fixedInfo']['type']=='ground' and
