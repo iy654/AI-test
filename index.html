@@ -337,7 +337,8 @@ function rayEllipsoidDistance(ray,region){
   return far>1e-5?far:null;
 }
 // 2026-12-15: fullRは旧2D配置pickPos()のテスト用依存として残存。pickPos()を無効化する場合は、同関数とそのテストを同時に除去すること。
-function fullR(t) { return curR(t) / (t.targetType==='drone' ? (0.35 + 0.65 * tScale(t)) : Math.max(.015,tScale(t))); }
+// 2026-12-15: 旧2D配置 pickPos() 専用の画面半径補正。旧配置処理と同時にコメントアウト。
+/* function fullR(t) { return curR(t) / (t.targetType==='drone' ? (0.35 + 0.65 * tScale(t)) : Math.max(.015,tScale(t))); } */
 function cameraOpts() { const fov=S.fov*(1-(G.ads||0)*(1-weaponInfo().adsFov)); return {yaw:viewYawDegrees(),pitch:-(G.view.y/Math.max(1,H))*55,fov,baseFov:S.fov,width:W,height:H,player:G.player}; }
 function areaBounds() { const a=MOVE_AREA[C.area]||MOVE_AREA.standard; return {x0:G.player.originX-a.width/2,x1:G.player.originX+a.width/2,z0:G.player.originZ-a.depth/2,z1:G.player.originZ+a.depth/2}; }
 function keepTargetOutsideMoveArea(point, cam) {
@@ -445,6 +446,8 @@ function activeTargets() { return G.targets.filter(t => t.st !== 'out'); }
 function activeGroundTargets() { return activeTargets().filter(t=>t.targetType!=='drone'); }
 function activeDroneTargets() { return activeTargets().filter(t=>t.targetType==='drone'); }
 
+// 2026-12-15: 旧2D画面座標ベースの標的配置。現行の spawnTarget() は pickWorldSpawn() で3Dワールド座標を生成するため、この旧処理をコメントアウト。
+/*
 function pickPos(rn) {
   const r = rn * unitR(), m = r * 1.25, f = reachBox(m);
   if (f.x1 < f.x0 || f.y1 < f.y0) return null;
@@ -481,6 +484,7 @@ function pickPos(rn) {
   if (act.length) return null;
   const x=rand(f.x0,f.x1), y=rand(f.y0,f.y1); G.lastSpawn={x,y}; return {x,y};
 }
+*/
 // 標的は視点ではなく、開始地点を基準にした前方の固定レーンから生成する。
 function pickWorldSpawn(cam, weapon, rn) {
   const bounds=areaBounds(), laneHalf=bounds.x1-bounds.x0>0?(bounds.x1-bounds.x0)/2+6:14;
@@ -1089,7 +1093,7 @@ window.__aim = {
   state: () => ({ phase: G.phase, paused: G.paused, t: G.t, cd: G.cd, rs: G.rs, stats: G.stats, aim: { x: W / 2, y: H / 2 }, view: { ...G.view }, rec: G.rec, raf: !!raf, locked: !!document.pointerLockElement, cool: G.cool, limit: G.limit }),
   size: () => ({ W,H }),
   test: {
-    loadObj, saveObj, saveHist, vol, tone, noise, audioInit, params, pickPos,
+    loadObj, saveObj, saveHist, vol, tone, noise, audioInit, params,
     resize, spawnTarget, moveTarget, killTarget, beginRun, update, animTargets, fire,
     addPop, render, updateCrosshair, updateHUD, requestLock,
     releaseLock, refreshMenu, setCfg, fmtMs, delta, showResult, startLoop,
