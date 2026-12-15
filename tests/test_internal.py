@@ -799,12 +799,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.targets = []; G.lastSpawn = null; C.move = 'none';
       const moving = {st:'on',a:1,world3d:{position:[0,1.4,-20],distance:27,radius:.3},worldMove:{origin:[0,1.4,-20],axis:[1,0,0],offset:0,direction:1,range:4,speed:1}};
       C.mode = 'tracking'; C.move = 'h';
-      const oldProject=Aim3D.projectPoint, oldSupport=Aim3D.supported;
+      const oldProject=Aim3D.projectPoint, oldSupport=Aim3D.supported, oldOccluded=Aim3D.isOccluded;
       try {
-        // 2026-12-14 09:00 JST: moveTarget() は3D投影APIが有効なときだけ移動する。fixtureにも必要なWebGL投影契約を与えてワールド移動自体を検証。
-        Aim3D.supported=true; Aim3D.projectPoint=()=>({x:W/2,y:H/2,depth:20,visible:true});
+        // 2026-12-15: ワールド移動テストを環境依存にしないため、投影成功に加えて遮蔽なしを固定する。
+        // 実際の遮蔽・折返しは worldMoveOcclusionReverse の専用テストで別途検証する。
+        Aim3D.supported=true; Aim3D.projectPoint=()=>({x:W/2,y:H/2,depth:20,visible:true}); Aim3D.isOccluded=()=>false;
         moveTarget(moving,.1);
-      } finally { Aim3D.projectPoint=oldProject; Aim3D.supported=oldSupport; }
+      } finally { Aim3D.projectPoint=oldProject; Aim3D.supported=oldSupport; Aim3D.isOccluded=oldOccluded; }
       out.worldTargetMove = moving.world3d.position[0] > 0 && moving.nx === undefined && moving.ny === undefined;
       out.conditionKeyDefault = condKey({mode:'flick',diff:'normal',move:'none',freq:'2',time:60}).endsWith('standard');
 
