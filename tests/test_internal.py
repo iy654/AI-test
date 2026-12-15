@@ -996,6 +996,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const makeDepthTarget=(x,depth,id)=>{
         const t=__make3DTestTarget(x,H/2,.1,{id});
         t.world3d.position=Aim3D.pointFromScreen(x,H/2,depth,cameraOpts());
+        // 2026-12-15: 深度変更後も描画と同じ足元アンカーを維持し、胴体中心を射線に合わせる。
+        t.world3d.position[1]-=HUMAN_TARGET.height*HUMAN_TARGET.bodyCenter;
         t.world3d.distance=depth;t.world3d.radius*=depth/20;return t;
       };
       const nearLeft=makeDepthTarget(W/2-70,10,951),farLeft=makeDepthTarget(W/2-70,20,952);
