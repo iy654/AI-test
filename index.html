@@ -265,7 +265,7 @@ let TID = 0, raf = 0, lastTs = 0;
 const ANIM = 0.14;           // 標的の出現・退場アニメーション秒
 const TRACKING_HP = 100, TRACKING_DAMAGE_PER_SEC = 100, TRACKING_SCORE_PER_SEC = 50, TRACKING_RESPAWN_SEC = .35;
 // 2026-12-15: 人型地面標的の寸法・得点・固有動作を一元管理する。
-const HUMAN_TARGET = Object.freeze({height:1.7,headCenter:.90,bodyCenter:.38,headRadius:.10,torsoWidth:.32,torsoHeight:.78,torsoDepth:.18,crouchHeadDrop:.22,crouchBodyDrop:.08,crouchTorsoShorten:.34,headScore:200,bodyScore:100,jumpHeight:.85,jumpDuration:.9,crouchDuration:1.15,actionIntervalMin:2.4,actionIntervalMax:4.2,jumpChance:.12,crouchChance:.12});
+const HUMAN_TARGET = Object.freeze({height:1.7,headCenter:.90,bodyCenter:.38,headRadius:.10,torsoWidth:.32,torsoHeight:.78,torsoDepth:.18,crouchHeadDrop:.22,crouchBodyDrop:.08,crouchTorsoShorten:.34,headScore:200,bodyScore:100,jumpHeight:.85,jumpDuration:.9,crouchDuration:1.15,actionTransitionMin:.2,actionTransitionMax:.45,/* 2026-12-15: 従来の低確率抽選と長い棒立ち待機を廃止。jumpChance:.12,crouchChance:.12,actionIntervalMin:2.4,actionIntervalMax:4.2 */});
 // 射撃間隔は選択中の武器ごとに変化する
 function newStats() { return { shots: 0, hits: 0, headshots:0, bodyHits:0, misses: 0, score: 0, fouls: 0, expired: 0, rts: [], errPct: [], errPx: [], impacts: [], trackT: 0, trackTotal: 0, trackingKills: 0 }; }
 Object.assign(G, { stats: newStats(), t: 0, cd: 3, cool: 0, rec: 0, recT: 0, shake: 0, flash: 0, spawnT: 0, trackSpawnT: 0, droneSpawnT: 0, rs: 'wait', rWait: 0, cueT: 0, rFirst: false, limit: 60, cueTimer: 0, lastSpawn: null });
@@ -474,7 +474,7 @@ function spawnTarget(opts) {
   const selectedMove=!isDrone?C.move:'none';
   const droneSpeed=Math.max(2.1,p.speed*4);
   const t={id:++TID,targetType:isDrone?'drone':'ground',moveType:isDrone?null:selectedMove,trackHp:C.mode==='tracking'?TRACKING_HP:null,trackHpMax:C.mode==='tracking'?TRACKING_HP:null,rn:p.rn,kind:isDrone?'drone':(opts&&opts.kind)||({reaction:'steel',precision:'prec'}[C.mode]||'sil'),st:'in',a:0,born:G.t,life:Infinity,marks:[],ang:rand(0,Math.PI*2),phase:rand(0,6),spd:isDrone?droneSpeed:p.speed};
-  if(!isDrone)t.humanMotion={mode:'normal',elapsed:0,duration:0,offset:0,crouchBlend:0,nextAt:G.t+rand(HUMAN_TARGET.actionIntervalMin,HUMAN_TARGET.actionIntervalMax)};
+  if(!isDrone)t.humanMotion={mode:'normal',elapsed:0,duration:0,offset:0,crouchBlend:0,nextAt:G.t+rand(HUMAN_TARGET.actionTransitionMin,HUMAN_TARGET.actionTransitionMax)};
   const w=weaponInfo(), cam=cameraOpts(); let distance,point;
   {
     // 2026-12-14: Reject ground-target spawn candidates whose player-to-target ray is blocked.
@@ -553,10 +553,9 @@ function moveTarget(t, dt) {
   const motion=t.humanMotion;
   if(motion&&t.moveType==='hv'){
     if(motion.mode==='normal'&&G.t>=motion.nextAt){
-      const roll=Math.random(),jumpEdge=HUMAN_TARGET.jumpChance,crouchEdge=jumpEdge+HUMAN_TARGET.crouchChance;
-      if(roll<jumpEdge){motion.mode='jump';motion.duration=HUMAN_TARGET.jumpDuration;motion.elapsed=0;motion.crouchBlend=0;}
-      else if(roll<crouchEdge){motion.mode='crouch';motion.duration=HUMAN_TARGET.crouchDuration;motion.elapsed=0;motion.crouchBlend=0;}
-      else motion.nextAt=G.t+rand(HUMAN_TARGET.actionIntervalMin,HUMAN_TARGET.actionIntervalMax);
+      const roll=Math.random();
+      if(roll<.5){motion.mode='jump';motion.duration=HUMAN_TARGET.jumpDuration;motion.elapsed=0;motion.crouchBlend=0;}
+      else {motion.mode='crouch';motion.duration=HUMAN_TARGET.crouchDuration;motion.elapsed=0;motion.crouchBlend=0;}
     }
     if(motion.mode!=='normal'){
       motion.elapsed=Math.min(motion.duration,motion.elapsed+dt);
@@ -565,7 +564,7 @@ function moveTarget(t, dt) {
       /* const ease=q*q*(3-2*q); */
       if(motion.mode==='jump')motion.offset=HUMAN_TARGET.jumpHeight*Math.sin(Math.PI*q);
       else {const blend=q<.2?clamp((q/.2)**2*(3-2*q/.2),0,1):q>.8?clamp(((1-q)/.2)**2*(3-2*(1-q)/.2),0,1):1;motion.crouchBlend=blend;}
-      if(q>=1){motion.mode='normal';motion.offset=0;motion.crouchBlend=0;motion.nextAt=G.t+rand(HUMAN_TARGET.actionIntervalMin,HUMAN_TARGET.actionIntervalMax);}
+      if(q>=1){motion.mode='normal';motion.offset=0;motion.crouchBlend=0;motion.nextAt=G.t+rand(HUMAN_TARGET.actionTransitionMin,HUMAN_TARGET.actionTransitionMax);}
     }
   }
   if(t.worldMove&&t.world3d&&Aim3D.projectPoint){
