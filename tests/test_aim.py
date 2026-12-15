@@ -135,6 +135,22 @@ def start(page):
     page.click('#btnStart')
     return wait_phase(page, 'running', 12)
 
+# 2026-12-15: 1モジュール内の予期しない例外で後続モジュールを止めず、失敗を最後に一括報告する。
+def run_module(name, fn):
+    before = set(COVERAGE_CONTEXTS)
+    try:
+        fn()
+    except Exception as e:
+        detail = '%s: %s' % (type(e).__name__, e)
+        print('MODULE ERROR: %s | %s' % (name, detail), flush=True)
+        check('モジュール実行例外: ' + name, False, detail)
+    finally:
+        # Keep coverage from contexts opened before an exception, then close only
+        # contexts owned by this module so later suites can execute independently.
+        for key, ctx in list(COVERAGE_CONTEXTS.items()):
+            if key not in before:
+                close_ctx(ctx)
+
 def run(playwright_browser):
     b = playwright_browser
 
@@ -358,16 +374,16 @@ if __name__ == '__main__':
         import test_coverage_expansion
         import test_coverage_residual
         import test_coverage_complete
-        if which in ('all', 'core'): run(b)
-        if which in ('all', 'modes'): test_modes.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
-        if which in ('all', 'edge'): test_edge_cases.run(b, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
-        if which in ('all', 'view'): test_view.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
-        if which in ('all', 'internal'): test_internal.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
-        if which in ('all', 'drone'): test_drone.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
-        if which in ('all', 'coverage'): test_coverage_paths.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
-        if which in ('all', 'coverage'): test_coverage_expansion.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
-        if which in ('all', 'coverage'): test_coverage_residual.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot)
-        if which in ('all', 'coverage'): test_coverage_complete.run(b, check, new_page, close_ctx)
+        if which in ('all', 'core'): run_module('core', lambda: run(b))
+        if which in ('all', 'modes'): run_module('modes', lambda: test_modes.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot))
+        if which in ('all', 'edge'): run_module('edge', lambda: test_edge_cases.run(b, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot))
+        if which in ('all', 'view'): run_module('view', lambda: test_view.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot))
+        if which in ('all', 'internal'): run_module('internal', lambda: test_internal.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot))
+        if which in ('all', 'drone'): run_module('drone', lambda: test_drone.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot))
+        if which in ('all', 'coverage'): run_module('coverage-paths', lambda: test_coverage_paths.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot))
+        if which in ('all', 'coverage'): run_module('coverage-expansion', lambda: test_coverage_expansion.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot))
+        if which in ('all', 'coverage'): run_module('coverage-residual', lambda: test_coverage_residual.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot))
+        if which in ('all', 'coverage'): run_module('coverage-complete', lambda: test_coverage_complete.run(b, check, new_page, close_ctx))
         # Test modules must close their own contexts; the cleanup below is only a safety net.
         leaked_contexts = list(COVERAGE_CONTEXTS.values())
         check('各テストモジュールがブラウザコンテキストを明示的に閉じる', not leaked_contexts, len(leaked_contexts))
