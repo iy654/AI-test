@@ -294,15 +294,47 @@ function curR(t){if(!t.world3d||!Aim3D?.projectPoint)return NaN;const c=cameraOp
 function humanRegions(t,camera=cameraOpts()){
   if(!t?.world3d||t.targetType==='drone')return [];
   const p=t.world3d.position,pose=t.humanMotion||{offset:0,crouchBlend:0},foot=p[1]+(pose.offset||0),height=HUMAN_TARGET.height*Math.max(.015,Math.min(1,t.a??1)),crouch=clamp(pose.crouchBlend||0,0,1);
-  // 2026-12-15: 外部テストや旧保存fixtureが作るhumanMotion未設定標的には、互換用に従来の円形領域を維持。
+  // 2026-12-15: 旧fixture向けの中心円判定は、描画中の人型3D形状より広く命中するため廃止。
+  // 旧判定（world3d.radiusを画面投影した円）は、humanMotion未設定時に見た目の胴体幅を超えていた。
+  /*
   if(!t.humanMotion){const r=t.world3d.radius*Math.max(.015,Math.min(1,t.a??1)),projection=Aim3D.projectPoint(p,camera);if(!projection?.visible||projection.depth<=.05)return [];const radius=r*W/(2*Math.tan(camera.fov*Math.PI/360)*projection.depth);return [{part:'body',position:p,x:projection.x,y:projection.y,depth:projection.depth,sx:radius,sy:radius,radius,score:HUMAN_TARGET.bodyScore}];}
+  */
   const parts=[
     {part:'head',position:[p[0],foot+height*(HUMAN_TARGET.headCenter-HUMAN_TARGET.crouchHeadDrop*crouch),p[2]],radius:HUMAN_TARGET.headRadius*height,score:HUMAN_TARGET.headScore},
     {part:'body',position:[p[0],foot+height*(HUMAN_TARGET.bodyCenter-HUMAN_TARGET.crouchBodyDrop*crouch),p[2]],rx:HUMAN_TARGET.torsoWidth*height*.5,ry:HUMAN_TARGET.torsoHeight*height*.5*(1-HUMAN_TARGET.crouchTorsoShorten*crouch),rz:HUMAN_TARGET.torsoDepth*height*.5,score:HUMAN_TARGET.bodyScore}
   ];
-  return parts.map(q=>{const projection=Aim3D.projectPoint(q.position,camera);if(!projection||!projection.visible||projection.depth<=.05)return null;const focal=W/(2*Math.tan(camera.fov*Math.PI/360)),sx=(q.radius||q.rx)*focal/projection.depth,sy=(q.radius||q.ry)*focal/projection.depth;return {...q,x:projection.x,y:projection.y,depth:projection.depth,sx,sy,radius:Math.max(sx,sy)};}).filter(Boolean);
+  const yaw=Number(t.worldMove?.yaw)||0;
+  return parts.map(q=>{const projection=Aim3D.projectPoint(q.position,camera);if(!projection||!projection.visible||projection.depth<=.05)return null;const focal=W/(2*Math.tan(camera.fov*Math.PI/360)),sx=(q.radius||q.rx)*focal/projection.depth,sy=(q.radius||q.ry)*focal/projection.depth;return {...q,yaw,x:projection.x,y:projection.y,depth:projection.depth,sx,sy,radius:Math.max(sx,sy)};}).filter(Boolean);
 }
-function fullR(t) { return curR(t) / (t.humanMotion?Math.max(.015,tScale(t)):(0.35 + 0.65 * tScale(t))); }
+// Convert a screen-space pellet to a world-space ray using the same camera basis as the renderer.
+function screenRay(x,y,camera){
+  if(!Aim3D?.pointFromScreen)return null;
+  const player=camera.player||{},origin=[player.x||0,(player.height||1.7)+(player.jumpY||0),7+(player.z||0)],point=Aim3D.pointFromScreen(x,y,1,camera);
+  const vector=point.map((v,i)=>v-origin[i]),length=Math.hypot(...vector);
+  if(!Number.isFinite(length)||length<=1e-8)return null;
+  return {origin,direction:vector.map(v=>v/length),forward:Aim3D.cameraInfo(camera).direction};
+}
+// Ray/ellipsoid intersection is conservative relative to the low-poly meshes used by renderer3d.js.
+function rayEllipsoidDistance(ray,region){
+  if(!ray||!region?.position)return null;
+  const yaw=Number(region.yaw)||0,c=Math.cos(yaw),s=Math.sin(yaw),center=region.position;
+  const ox=ray.origin[0]-center[0],oz=ray.origin[2]-center[2];
+  const localOrigin=[ox*c-oz*s,ray.origin[1]-center[1],ox*s+oz*c];
+  const d=ray.direction,localDirection=[d[0]*c-d[2]*s,d[1],d[0]*s+d[2]*c];
+  // Mesh inset prevents the smooth mathematical ellipsoid from exceeding the faceted visible mesh silhouette.
+  const radii=region.part==='head'
+    ? [region.radius*.965,region.radius*.965,region.radius*.965]
+    : [region.rx*.94,region.ry*.97,region.rz*.94];
+  if(!radii.every(v=>Number.isFinite(v)&&v>0))return null;
+  const a=localDirection.reduce((sum,v,i)=>sum+(v/radii[i])**2,0);
+  const b=2*localOrigin.reduce((sum,v,i)=>sum+v*localDirection[i]/(radii[i]**2),0);
+  const q=localOrigin.reduce((sum,v,i)=>sum+(v/radii[i])**2,0)-1,disc=b*b-4*a*q;
+  if(disc<0||a<=1e-12)return null;
+  const root=Math.sqrt(disc),near=(-b-root)/(2*a),far=(-b+root)/(2*a);
+  if(near>1e-5)return near;
+  return far>1e-5?far:null;
+}
+function fullR(t) { return curR(t) / (Math.max(.015,tScale(t))); }
 function cameraOpts() { const fov=S.fov*(1-(G.ads||0)*(1-weaponInfo().adsFov)); return {yaw:viewYawDegrees(),pitch:-(G.view.y/Math.max(1,H))*55,fov,baseFov:S.fov,width:W,height:H,player:G.player}; }
 function areaBounds() { const a=MOVE_AREA[C.area]||MOVE_AREA.standard; return {x0:G.player.originX-a.width/2,x1:G.player.originX+a.width/2,z0:G.player.originZ-a.depth/2,z1:G.player.originZ+a.depth/2}; }
 function keepTargetOutsideMoveArea(point, cam) {
@@ -750,8 +782,25 @@ function fire() {
     else for(const region of humanRegions(candidate.t,shotCamera))hitRegions.push({...candidate,...region});
   }
   const pelletContacts=[];
-  for(const pellet of pellets){let first=null;
-    for(const candidate of hitRegions){const nx=(pellet.x-candidate.x)/Math.max(1,candidate.sx),ny=(pellet.y-candidate.y)/Math.max(1,candidate.sy),q=Math.hypot(nx,ny);if(q<=1&&(!first||candidate.depth<first.depth||(candidate.depth===first.depth&&q<first.q)))first={...candidate,q,d:q*Math.min(candidate.sx,candidate.sy),pelletX:pellet.x,pelletY:pellet.y};}
+  for(const pellet of pellets){
+    const ray=screenRay(pellet.x,pellet.y,shotCamera);
+    if(!ray)continue;
+    const forwardDepth=ray.direction.reduce((sum,v,i)=>sum+v*ray.forward[i],0);
+    let first=null;
+    for(const candidate of hitRegions){
+      const nx=(pellet.x-candidate.x)/Math.max(1,candidate.sx),ny=(pellet.y-candidate.y)/Math.max(1,candidate.sy),q=Math.hypot(nx,ny);
+      let hitDepth;
+      if(candidate.part==='drone'){
+        if(q>1)continue;
+        hitDepth=candidate.depth;
+      }else{
+        const distance=rayEllipsoidDistance(ray,candidate);
+        if(distance==null)continue;
+        hitDepth=distance*forwardDepth;
+      }
+      if(!first||hitDepth<first.hitDepth||(hitDepth===first.hitDepth&&q<first.q))
+        first={...candidate,q,d:q*Math.min(candidate.sx,candidate.sy),hitDepth,pelletX:pellet.x,pelletY:pellet.y};
+    }
     if(first)pelletContacts.push(first);
   }
   const hitTargets=[...new Map(pelletContacts.map(c=>[c.t.id,c])).values()];
@@ -1038,7 +1087,7 @@ window.__aim = {
     addPop, render, updateCrosshair, updateHUD, requestLock,
     releaseLock, refreshMenu, setCfg, fmtMs, delta, showResult, startLoop,
     stopLoop, loop, condKey, activeTargets, unitR, rpx, curR, tx, ty, pct, newStats, quitToMenu, setCue, weaponInfo, weaponCooldown, WEAPONS,
-    lookLimits, clampView, reachBox, lookBy, mouseLookBy, softStep, LOOK, pixelsPerDegree, viewYawDegrees, humanRegions, HUMAN_TARGET,
+    lookLimits, clampView, reachBox, lookBy, mouseLookBy, softStep, LOOK, pixelsPerDegree, viewYawDegrees, humanRegions, screenRay, rayEllipsoidDistance, HUMAN_TARGET,
     getAudio: () => AC, setAudio: value => { AC = value; }
   }
 };
