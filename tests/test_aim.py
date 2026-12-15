@@ -240,13 +240,14 @@ def run(playwright_browser):
       return {cases,legacyNoMotionParts:humanRegions(noMotion).map(q=>q.part)};
     }""")
     check('人型3Dの頭・胴体判定が正面/斜め・近距離/遠距離で輪郭外へはみ出さない',
-      hitbox_probe.cases.length===4 && hitbox_probe.cases.every(q=>q.bodyCenterHit>0&&q.bodyOutsideHit===null&&q.headOutsideHit===null),
+      len(hitbox_probe['cases']) == 4 and all(q['bodyCenterHit'] > 0 and q['bodyOutsideHit'] is None and q['headOutsideHit'] is None for q in hitbox_probe['cases']),
       hitbox_probe)
+    oblique_cases = [q for q in hitbox_probe['cases'] if q['yaw'] == 60]
     check('斜め視点では実際の胴体横幅が旧画面楕円より縮小し、旧判定が拾う外側を除外する',
-      hitbox_probe.cases.filter(q=>q.yaw===60).every(q=>q.legacyWouldAcceptOutside&&q.actualNarrower&&q.bodyOutsideHit===null),
-      hitbox_probe.cases.filter(q=>q.yaw===60))
+      len(oblique_cases) == 2 and all(q['legacyWouldAcceptOutside'] and q['actualNarrower'] and q['bodyOutsideHit'] is None for q in oblique_cases),
+      oblique_cases)
     check('humanMotion未設定の標的も旧中心円ではなく頭・胴体の形状判定を使う',
-      hitbox_probe.legacyNoMotionParts.join(',')==='head,body',hitbox_probe.legacyNoMotionParts)
+      hitbox_probe['legacyNoMotionParts'] == ['head','body'], hitbox_probe['legacyNoMotionParts'])
 
     # 2026-12-14 09:00 JST: 射撃間隔中の入力は保留せず無視する仕様。先行入力を期待していた旧検証を置換。
     p.wait_for_timeout(200)
