@@ -26,7 +26,8 @@ button.primary{background:#55652f;border-color:var(--acc);font-weight:700;paddin
 button.danger{border-color:#7a4a3a;color:#e0b0a0}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim)}
-select,input[type=number]{font:inherit;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:7px}
+select,input[type=number],input[type=color]{font:inherit;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:7px}
+input[type=color]{width:100%;height:36px;padding:3px;cursor:pointer}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
 .note{font-size:12px;color:var(--dim);line-height:1.6;margin:8px 0}
 .slider{display:grid;grid-template-columns:130px 1fr 52px;gap:8px;align-items:center;font-size:13px;margin:6px 0}
@@ -80,6 +81,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
    <label class="f">制限時間<select id="selTime"><option value="30">30 秒</option><option value="60">60 秒</option><option value="90">90 秒</option></select></label>
    <label class="f">難易度<select id="selDiff"><option value="easy">初級</option><option value="normal">標準</option><option value="hard">上級</option></select></label>
    <label class="f">標的移動<select id="selMove"><option value="none">固定</option><option value="h">水平移動</option><option value="hv">水平移動＋動作</option></select></label>
+   <label class="f">地面型標的の色<input id="selTargetColor" type="color" value="#687568" aria-label="地面型標的の色"></label>
    <label class="f">標的の上限数<select id="selFreq"><option value="1">1体</option><option value="2">2体</option><option value="3">3体</option><option value="4">4体</option><option value="5">5体</option></select></label>
   </div>
   <h2>ドローン型標的</h2>
@@ -173,7 +175,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const KEY_S = 'aimtrainer.settings.v1', KEY_C = 'aimtrainer.config.v1', KEY_H = 'aimtrainer.history.v1';
 // lock is retained for test fixtures and old saves; live FPS play always uses relative pointer input.
 const DEF_SET = { sensX: 1, sensY: 1, fov: 90, recoil: true, recoilAmt: 1, shake: true, flash: true, reload: true, volume: 0.6, mute: false, crossColor: '#e8f06a', crossType: 'cross', crossSize: 10, crossThickness: 2, lock: true, quality: 'standard' };
-const DEF_CFG = { mode: 'flick', time: 60, diff: 'normal', move: 'none', freq: '2', weapon: 'assault', area: 'standard', droneEnabled: true, droneMax: '1', droneMove: 'free', dronePattern: 'orbit' };
+const DEF_CFG = { mode: 'flick', time: 60, diff: 'normal', move: 'none', freq: '2', weapon: 'assault', area: 'standard', targetColor: '#687568', droneEnabled: true, droneMax: '1', droneMove: 'free', dronePattern: 'orbit' };
 const MOVE_AREA = { standard: { width: 16, depth: 12 } };
 const WEAPONS = { handgun:{name:'ハンドガン',cooldown:.28,recoil:.72,automatic:false,mag:12,reload:1.25,spread:0.42,adsFov:.68,range:[5,20],targetSize:.82}, shotgun:{name:'ショットガン',cooldown:.82,recoil:1.9,automatic:false,mag:6,reload:2.1,spread:1.6,pellets:8,adsFov:.76,range:[5,15],targetSize:1.25}, sniper:{name:'スナイパーライフル',cooldown:1.05,recoil:2.2,automatic:false,mag:5,reload:2.25,spread:0.12,adsFov:.34,range:[20,30],targetSize:.7}, assault:{name:'アサルトライフル',cooldown:.105,recoil:1,automatic:true,mag:30,reload:1.8,spread:0.30,adsFov:.62,range:[10,30],targetSize:.9}, smg:{name:'SMG',cooldown:.065,recoil:1.35,automatic:true,mag:30,reload:1.55,spread:0.58,adsFov:.72,range:[5,20],targetSize:1.05} };
 function weaponInfo(){ return WEAPONS[C.weapon] || WEAPONS.assault; }
@@ -854,6 +856,7 @@ function render(){
   Aim3D.render({...cam,quality:S.quality||'standard',boundary:areaBounds(),weapon:C.weapon||'assault',
     kick:S.recoil?G.rec*S.recoilAmt:0,flash:S.flash?G.flash:0,shake:S.shake?G.shake:0,
     ads:G.ads,reload:G.reloadT>0?1-G.reloadT/G.reloadDuration:0,
+    targetColor:C.targetColor||DEF_CFG.targetColor,
     targets:G.targets.filter(t=>t.world3d).map(t=>({position:t.world3d.position,radius:t.world3d.radius,kind:t.kind,targetType:t.targetType,yaw:t.worldMove?.yaw,humanMotion:t.humanMotion,humanShape:HUMAN_TARGET,trackHp:t.trackHp,trackHpMax:t.trackHpMax,alpha:tScale(t),marks:t.marks}))});
   updateCrosshair();return true;
 }
@@ -933,7 +936,7 @@ window.addEventListener('resize', resize);
 /* ============ メニュー・設定・結果 ============ */
 function refreshMenu() {
   document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('sel', b.dataset.mode === C.mode));
-  $('selTime').value = C.time; $('selWeapon').value = C.weapon || 'assault'; $('selDiff').value = C.diff; $('selMove').value = C.move; $('selFreq').value = C.freq;
+  $('selTime').value = C.time; $('selWeapon').value = C.weapon || 'assault'; $('selDiff').value = C.diff; $('selMove').value = C.move; $('selFreq').value = C.freq; $('selTargetColor').value = C.targetColor || DEF_CFG.targetColor;
   $('modeDesc').textContent = MODE_DESC[C.mode];
   const h = loadHist().filter(x => x.key === condKey(C));
   $('histInfo').innerHTML = h.length ? '記録 ' + h.length + ' 回 ／ 最高スコア <b>' + Math.max(...h.map(x => x.score)) + '</b> ／ 直近スコア <b>' + h[h.length - 1].score + '</b>（命中率 ' + h[h.length - 1].acc.toFixed(1) + '%）' : 'この条件の記録はまだありません。';
@@ -945,6 +948,7 @@ function setCfg(k, v) {
 document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', () => setCfg('mode', b.dataset.mode)));
 [['sDroneEnabled','droneEnabled','checked'],['sDroneMax','droneMax','value'],['sDroneMove','droneMove','value'],['sDronePattern','dronePattern','value']].forEach(([id,key,prop])=>{const el=$(id);el[prop]=C[key]??DEF_CFG[key];el.addEventListener('change',e=>{setCfg(key,prop==='checked'?e.target.checked:e.target.value);if(key==='droneEnabled'&&!C.droneEnabled)for(const t of activeDroneTargets())killTarget(t);if(key==='droneMax')for(const t of activeDroneTargets().slice(Number(C.droneMax)))killTarget(t);render();});});
 ['Time:time', 'Move:move', 'Freq:freq', 'Weapon:weapon'].forEach(s => { const [id, k] = s.split(':'); $('sel' + id).addEventListener('change', e => { setCfg(k, e.target.value); render(); updateHUD(); }); });
+$('selTargetColor').addEventListener('input', e => { const value=/^#[0-9a-f]{6}$/i.test(e.target.value)?e.target.value:DEF_CFG.targetColor; setCfg('targetColor',value); render(); });
 $('selDiff').addEventListener('change', e => { const p = PRESET[e.target.value]; C.diff = e.target.value; Object.assign(C, p); saveObj(KEY_C, C); refreshMenu(); });
 $('btnStart').addEventListener('click', startSession);
 $('btnSettings').addEventListener('click', () => { $('settings').classList.remove('hidden'); });
@@ -1046,6 +1050,7 @@ window.__aim = {
   if(C.move==='v'||C.move==='r'){C.move='hv';saveObj(KEY_C,C);}
   if(!['none','h','hv'].includes(C.move)){C.move=DEF_CFG.move;saveObj(KEY_C,C);}
   if(!['orbit','sweep'].includes(C.dronePattern))C.dronePattern=DEF_CFG.dronePattern;
+  if(!/^#[0-9a-f]{6}$/i.test(String(C.targetColor||''))){C.targetColor=DEF_CFG.targetColor;saveObj(KEY_C,C);}
   $('sDroneEnabled').checked=C.droneEnabled;$('sDroneMax').value=C.droneMax;$('sDroneMove').value=C.droneMove;$('sDronePattern').value=C.dronePattern;
   C.freq = normalizedFreq(C.freq, DEF_CFG.freq);
   resize();refreshMenu();if(!window.Aim3D||!Aim3D.supported){$('graphicsError').classList.remove('hidden');$('btnStart').disabled=true;}else{$('btnStart').disabled=false;render();}
