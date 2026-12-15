@@ -39,7 +39,7 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720), init_script=None)
         const {worldMove,...props}=extra||{};
         // 2026-12-15: test target coordinates represent the visible torso center, matching the aiming helper.
         // The renderer's world3d.position is the ground/foot anchor, so offset it below the requested torso center.
-        position[1]-=HUMAN_TARGET.bodyCenter;
+        position[1]-=HUMAN_TARGET.height*HUMAN_TARGET.bodyCenter;
         const target={id:++TID,rn,kind:'sil',st:'on',a:1,marks:[],born:G.t,life:1000,
           world3d:{position,distance,radius:Math.max(.03,rpx({rn})*distance/focal)},
           humanMotion:{mode:'normal',elapsed:0,duration:0,offset:0,crouchBlend:0,nextAt:99},...props};
