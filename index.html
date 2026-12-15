@@ -291,6 +291,7 @@ function params() {
 function rpx(t) { return t.rn * unitR() * 1.0; }                  // 標的の基準半径(px)
 function tScale(t) { return t.st === 'in' ? t.a : t.st === 'out' ? t.a : 1; }
 function curR(t){if(!t.world3d||!Aim3D?.projectPoint)return NaN;const c=cameraOpts(),regions=humanRegions(t,c);if(regions.length>1){const head=regions.find(q=>q.part==='head'),body=regions.find(q=>q.part==='body');return Math.max(body.sx,body.sy,Math.abs(head.y-body.y)+head.sy);}const p=Aim3D.projectPoint(t.world3d.position,c);return p&&p.visible?t.world3d.radius*W/(2*Math.tan(c.fov*Math.PI/360)*p.depth)*(.35+.65*tScale(t)):NaN;}
+function targetYaw(t){return Number(t?.yaw??t?.worldMove?.yaw??0)||0;}
 function humanRegions(t,camera=cameraOpts()){
   if(!t?.world3d||t.targetType==='drone')return [];
   const p=t.world3d.position,pose=t.humanMotion||{offset:0,crouchBlend:0},foot=p[1]+(pose.offset||0),height=HUMAN_TARGET.height*Math.max(.015,Math.min(1,t.a??1)),crouch=clamp(pose.crouchBlend||0,0,1);
@@ -304,7 +305,7 @@ function humanRegions(t,camera=cameraOpts()){
     {part:'body',position:[p[0],foot+height*(HUMAN_TARGET.bodyCenter-HUMAN_TARGET.crouchBodyDrop*crouch),p[2]],rx:HUMAN_TARGET.torsoWidth*height*.5,ry:HUMAN_TARGET.torsoHeight*height*.5*(1-HUMAN_TARGET.crouchTorsoShorten*crouch),rz:HUMAN_TARGET.torsoDepth*height*.5,score:HUMAN_TARGET.bodyScore}
   ];
   // 2026-12-15: renderer3d.js rotates the mesh with target.yaw, not worldMove.yaw.
-  const yaw=Number(t.yaw)||0;
+  const yaw=targetYaw(t);
   return parts.map(q=>{const projection=Aim3D.projectPoint(q.position,camera);if(!projection||!projection.visible||projection.depth<=.05)return null;const focal=W/(2*Math.tan(camera.fov*Math.PI/360)),sx=(q.radius||q.rx)*focal/projection.depth,sy=(q.radius||q.ry)*focal/projection.depth;return {...q,yaw,x:projection.x,y:projection.y,depth:projection.depth,sx,sy,radius:Math.max(sx,sy)};}).filter(Boolean);
 }
 // Convert a screen-space pellet to a world-space ray using the same camera basis as the renderer.
@@ -912,7 +913,7 @@ function render(){
     ads:G.ads,reload:G.reloadT>0?1-G.reloadT/G.reloadDuration:0,
     targetColor:C.targetColor||DEF_CFG.targetColor,
     // 2026-12-15: hitbox and renderer now consume the same target yaw; preserve drone path yaw as fallback.
-  targets:G.targets.filter(t=>t.world3d).map(t=>({position:t.world3d.position,radius:t.world3d.radius,kind:t.kind,targetType:t.targetType,yaw:t.yaw??t.worldMove?.yaw??0,humanMotion:t.humanMotion,humanShape:HUMAN_TARGET,trackHp:t.trackHp,trackHpMax:t.trackHpMax,alpha:tScale(t),marks:t.marks}))});
+  targets:G.targets.filter(t=>t.world3d).map(t=>({position:t.world3d.position,radius:t.world3d.radius,kind:t.kind,targetType:t.targetType,yaw:targetYaw(t),humanMotion:t.humanMotion,humanShape:HUMAN_TARGET,trackHp:t.trackHp,trackHpMax:t.trackHpMax,alpha:tScale(t),marks:t.marks}))});
   updateCrosshair();return true;
 }
 
