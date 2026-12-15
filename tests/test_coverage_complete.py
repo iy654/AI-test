@@ -159,7 +159,7 @@ def run(b, check, new_page, close_ctx):
         const cam=cameraOpts(),p=Aim3D.pointFromScreen(W/2,H/2,18,cam);
         const human={position:p,radius:.4,alpha:1,targetType:'ground',yaw:0,
           humanMotion:{offset:0,crouchBlend:0},trackHp:100,trackHpMax:100,
-          marks:[{position:[p[0],p[1]+.4,p[2]}]};
+          marks:[{position:[p[0],p[1]+.4,p[2]]}]};
         const drone={position:[p[0]+1,p[1]+1,p[2]-2],radius:.4,alpha:.5,targetType:'drone',
           trackHp:0,trackHpMax:100};
         for(const quality of ['low','standard','high'])for(const weapon of ['handgun','shotgun','sniper','assault','smg'])
