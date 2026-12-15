@@ -40,18 +40,38 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('未撃破の標的は時間切れで消えない', expired_done and expired_value == 0, expired_value)
     close_ctx(ctx)
 
-    # ---- 縦移動 ----
-    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 8, 'diff': 'normal', 'move': 'v', 'freq': 'mid'})
-    start(p); t = wait_target(p)
-    vertical_pose = p.evaluate("""(id) => {
-      const target=G.targets.find(q=>q.id===id);if(!target)return null;
-      const oldRandom=Math.random,oldPaused=G.paused;G.paused=true;Math.random=()=>0;
-      target.humanMotion.mode='normal';target.humanMotion.elapsed=0;target.humanMotion.offset=0;target.humanMotion.crouchBlend=0;target.humanMotion.nextAt=G.t;
-      const anchor=target.world3d.position.slice(),headY=humanRegions(target)[0].y;moveTarget(target,.45);
-      const result={noFloatingPath:!target.worldMove,anchorStayed:target.world3d.position.every((v,i)=>v===anchor[i]),jumped:target.humanMotion.mode==='jump'&&target.humanMotion.offset>0,headRose:humanRegions(target)[0].y<headY};
-      Math.random=oldRandom;G.paused=oldPaused;return result;
-    }""", t['id']) if t else None
-    check('縦移動設定は基準Yを保ち、標的自身がジャンプする', bool(vertical_pose) and all(vertical_pose.values()), vertical_pose)
+    # ---- 地面標的の3種類の移動 ----
+    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 8, 'diff': 'normal', 'move': 'none', 'freq': 'mid'})
+    start(p)
+    movement_modes = p.evaluate("""() => {
+      const oldPick=pickWorldSpawn,oldOcclusion=Aim3D.isOccluded,oldRandom=Math.random,oldT=G.t;
+      const results={};
+      try {
+        pickWorldSpawn=()=>({point:[G.player.originX,0,7+G.player.originZ-20],distance:20});
+        Aim3D.isOccluded=()=>false;Math.random=()=>0;G.t=2;
+        for(const mode of ['none','h','hv']){
+          C.move=mode;G.targets=[];
+          const target=spawnTarget({});
+          if(!target){results[mode]=null;continue;}
+          target.humanMotion.nextAt=0;moveTarget(target,.45);
+          results[mode]={moveType:target.moveType,worldMove:!!target.worldMove,
+            action:target.humanMotion.mode,offset:target.humanMotion.offset,
+            crouchBlend:target.humanMotion.crouchBlend};
+        }
+      } finally {pickWorldSpawn=oldPick;Aim3D.isOccluded=oldOcclusion;Math.random=oldRandom;G.t=oldT;C.move='none';G.targets=[];}
+      return results;
+    }""")
+    check('固定は移動・ジャンプ・しゃがみを行わない',
+      movement_modes['none'] is not None and movement_modes['none']['moveType']=='none' and
+      not movement_modes['none']['worldMove'] and movement_modes['none']['action']=='normal', movement_modes)
+    check('水平移動は水平移動のみでジャンプ・しゃがみを行わない',
+      movement_modes['h'] is not None and movement_modes['h']['moveType']=='h' and
+      movement_modes['h']['worldMove'] and movement_modes['h']['action']=='normal', movement_modes)
+    check('水平移動＋動作は水平移動と標的自身のジャンプ・しゃがみを行う',
+      movement_modes['hv'] is not None and movement_modes['hv']['moveType']=='hv' and
+      movement_modes['hv']['worldMove'] and movement_modes['hv']['action']=='jump' and
+      movement_modes['hv']['offset']>0, movement_modes)
+    check('3種類の移動設定でブラウザ実行時エラーなし', not errs, errs)
     close_ctx(ctx)
 
     # ---- トラッキング ----
