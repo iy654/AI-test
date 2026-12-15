@@ -3,8 +3,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     ctx, page, errs, reqs = new_page(
         b,
         cfg={
-            'mode': 'flick', 'time': 20, 'diff': 'normal', 'size': 'M',
-            'move': 'none', 'freq': '1', 'droneEnabled': True,
+            'mode': 'flick', 'time': 20, 'diff': 'normal', 'move': 'none', 'freq': '1', 'droneEnabled': True,
             'droneMax': '2', 'droneMove': 'free', 'dronePattern': 'orbit'
         },
         settings={'lock': False, 'volume': 0}

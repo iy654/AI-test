@@ -26,7 +26,7 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720), init_script=None)
     page.on('request', lambda r: reqs.append(r.url))
     s = {'lock': False, 'volume': 0}
     s.update(settings or {})
-    c = {'mode': 'flick', 'time': 8, 'diff': 'normal', 'size': 'M', 'move': 'none', 'freq': 'mid', 'droneEnabled': False}
+    c = {'mode': 'flick', 'time': 8, 'diff': 'normal', 'move': 'none', 'freq': 'mid', 'droneEnabled': False}
     c.update(cfg or {})
     page.add_init_script("window.__aimTestMode = true; if (window.name !== '__aim_test_seeded') { localStorage.setItem('aimtrainer.settings.v1', %s); localStorage.setItem('aimtrainer.config.v1', %s); localStorage.setItem('aimtrainer.drone-visible-v2','1'); window.name = '__aim_test_seeded'; }" % (json.dumps(json.dumps(s)), json.dumps(json.dumps(c))))
     if init_script: page.add_init_script(init_script)
@@ -137,7 +137,7 @@ def run(playwright_browser):
     ctx, p, errs, reqs = new_page(b)
     s = st(p)
     check('初期画面はメニュー表示でゲーム未開始', s['phase'] == 'menu' and p.is_visible('#menu') and not s['raf'])
-    check('初期画面で訓練条件(モード/時間/サイズ/移動/頻度/難易度)の選択肢がある', all(p.is_visible(i) for i in ['#modes', '#selTime', '#selSize', '#selMove', '#selFreq', '#selDiff']))
+    check('初期画面にサイズ選択がなく、ほかの訓練条件を選べる', all(p.is_visible(i) for i in ['#modes', '#selTime', '#selMove', '#selFreq', '#selDiff']) and p.locator('#selSize').count() == 0)
     p.click('#btnStart')
     s = st(p)
     check('開始ボタンでカウントダウンに遷移しメニュー非表示', s['phase'] == 'countdown' and not p.is_visible('#menu') and p.is_visible('#hud'))

@@ -23,6 +23,30 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('内部: 壊れたJSONを読み込んでも設定・履歴が既定値へ復旧', p.evaluate("S.sensX===1 && C.mode==='flick' && __aim.loadHist().length===0"))
     helper_after_reload = p.evaluate("() => { const t=__make3DTestTarget(W/2,H/2,.05); return !!t.world3d && Number.isFinite(t.world3d.position[2]) && !('nx' in t) && !('ny' in t); }")
     check('内部: ページ再読込後も3Dテスト標的生成ヘルパーが再登録される', helper_after_reload, helper_after_reload)
+    human_target = p.evaluate("""() => {
+      const saved={weapon:C.weapon,mode:C.mode,targets:G.targets,stats:G.stats,t:G.t,cool:G.cool};
+      const root=Aim3D.pointFromScreen(W/2,H/2,20,cameraOpts()),radius=.34;
+      const target={id:++TID,targetType:'ground',kind:'sil',st:'on',a:1,born:0,marks:[],
+        world3d:{position:root.slice(),distance:20,radius},
+        humanMotion:{mode:'normal',elapsed:0,duration:0,offset:0,scale:1,nextAt:99}};
+      const regions=humanRegions(target),separate=regions.length===2&&regions[0].y+regions[0].sy<regions[1].y-regions[1].sy;
+      const originalRandom=Math.random,oldSpread=WEAPONS.handgun.spread;
+      Math.random=()=>.5;WEAPONS.handgun.spread=0;C.weapon='handgun';C.mode='flick';G.targets=[target];G.stats=newStats();G.cool=0;G.t=1;
+      target.world3d.position[1]=root[1]-HUMAN_TARGET.height*HUMAN_TARGET.bodyCenter;
+      fire();const body=G.stats.hits===1&&G.stats.score===HUMAN_TARGET.bodyScore;
+      const headTarget={...target,id:++TID,st:'on',marks:[],born:0,world3d:{position:root.slice(),distance:20,radius},humanMotion:{mode:'normal',elapsed:0,duration:0,offset:0,scale:1,nextAt:99}};
+      headTarget.world3d.position[1]=root[1]-HUMAN_TARGET.height*HUMAN_TARGET.headCenter;G.targets=[headTarget];G.stats=newStats();G.cool=0;fire();
+      const head=G.stats.hits===1&&G.stats.score===HUMAN_TARGET.headScore;
+      const anchor=headTarget.world3d.position.slice();headTarget.humanMotion.nextAt=0;G.t=2;Math.random=()=>0;moveTarget(headTarget,.45);
+      const jumping=headTarget.humanMotion.mode==='jump'&&headTarget.humanMotion.offset>0&&headTarget.world3d.position.every((v,i)=>v===anchor[i]);
+      moveTarget(headTarget,.45);const landed=headTarget.humanMotion.mode==='normal'&&headTarget.humanMotion.offset===0&&headTarget.world3d.position.every((v,i)=>v===anchor[i]);
+      headTarget.humanMotion.nextAt=0;G.t=3;Math.random=()=>.13;moveTarget(headTarget,.3);
+      const crouching=headTarget.humanMotion.mode==='crouch'&&headTarget.humanMotion.scale<1&&humanRegions(headTarget)[0].y>regions[0].y;
+      Math.random=originalRandom;WEAPONS.handgun.spread=oldSpread;G.targets=saved.targets;G.stats=saved.stats;G.t=saved.t;G.cool=saved.cool;C.weapon=saved.weapon;C.mode=saved.mode;
+      return {separate,body,head,jumping,landed,crouching,playerSized:HUMAN_TARGET.height===G.player.height,headPointsGreater:HUMAN_TARGET.headScore>HUMAN_TARGET.bodyScore};
+    }""")
+    check('人型標的: 身長をプレイヤー基準に合わせ、頭部と胴体を別判定・得点する', human_target['separate'] and human_target['body'] and human_target['head'] and human_target['playerSized'] and human_target['headPointsGreater'], human_target)
+    check('人型標的: 標的自身のジャンプ・しゃがみが滑らかに状態遷移し、基準位置を維持する', human_target['jumping'] and human_target['landed'] and human_target['crouching'], human_target)
     r = p.evaluate("""() => {
       localStorage.removeItem('__missing_after_reload');
       const missing=__aim.test.loadObj('__missing_after_reload',{v:9});
@@ -97,7 +121,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     # Fallbacks and deterministic spawn-selection rejection branches.
     r = p.evaluate("""() => {
       const old = Math.random, oldOccluded = Aim3D.isOccluded; Math.random = () => .5; Aim3D.isOccluded = () => false;
-      C.mode='precision'; C.diff='bad'; C.size='bad'; C.freq='bad';
+      C.mode='precision'; C.diff='bad'; C.freq='bad';
       const pp = __aim.test.params();
       C.mode='flick'; C.move='none'; G.targets=[]; G.lastSpawn=null;
       const basic = __aim.test.pickPos(.055);
@@ -222,7 +246,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const oldTargets=G.targets; G.targets=kinds.map((kind,i)=>__make3DTestTarget(W/2+i*W*.01,H*.35,.055,{id:i+1,kind}));
       __aim.test.render(); G.targets=oldTargets;
       __aim.test.updateCrosshair(); __aim.test.updateHUD();
-      const noShots={mode:'flick',diff:'normal',size:'M',move:'none',freq:'mid',time:8,score:0,hits:0,shots:0,misses:0,acc:0,avgRt:null,bestRt:null,avgErrPct:null,avgErrPx:null,expired:0,fouls:0,trackPct:null,group:null};
+      const noShots={mode:'flick',diff:'normal',move:'none',freq:'mid',time:8,score:0,hits:0,shots:0,misses:0,acc:0,avgRt:null,bestRt:null,avgErrPct:null,avgErrPx:null,expired:0,fouls:0,trackPct:null,group:null};
       __aim.test.showResult(noShots,null); const noShotAdvice=$('rAdvice').textContent;
       const poor={...noShots,mode:'reaction',shots:1,misses:1,acc:0,avgRt:1,avgErrPct:60,avgErrPx:20,expired:4,fouls:2};
       __aim.test.showResult(poor,null); const poorAdvice=$('rAdvice').textContent;
@@ -454,9 +478,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       __aim.test.resize(); const dprDefault=$('world3d').width>0;
       if(oldDpr) Object.defineProperty(window,'devicePixelRatio',oldDpr); else delete window.devicePixelRatio;
 
-      C.diff='invalid'; C.size='invalid'; C.freq='invalid'; C.mode='flick';
+      C.diff='invalid'; C.freq='invalid'; C.mode='flick';
       const fallbackParams=__aim.test.params();
-      const fallbackOk=fallbackParams.speed===DIFFP.normal.speed && fallbackParams.rn===SIZER.M && fallbackParams.interval===DIFFP.normal.interval;
+      const fallbackOk=fallbackParams.speed===DIFFP.normal.speed && fallbackParams.rn===.075 && fallbackParams.interval===DIFFP.normal.interval;
 
       const oldRandom=Math.random; Math.random=()=>.5;
       const f=__aim.field(), unit=__aim.test.unitR(), rr=.055*unit;
@@ -491,7 +515,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       __aim.test.update(.02); const cooldownClickIgnored=G.stats.shots===0 && G.cool===0;
 
       const prevMode=C.mode; C.mode='precision';
-      const noGroup={mode:'precision',diff:'normal',size:'M',move:'none',freq:'mid',time:60,score:0,hits:0,shots:0,misses:0,acc:0,avgRt:null,bestRt:null,avgErrPct:null,avgErrPx:null,expired:0,fouls:0,trackPct:null,group:null};
+      const noGroup={mode:'precision',diff:'normal',move:'none',freq:'mid',time:60,score:0,hits:0,shots:0,misses:0,acc:0,avgRt:null,bestRt:null,avgErrPct:null,avgErrPx:null,expired:0,fouls:0,trackPct:null,group:null};
       __aim.test.showResult(noGroup,null); const groupFallback=$('rTable').innerHTML.includes('>-</b>');
       C.mode=prevMode; G.phase='menu'; G.paused=false; G.targets=[]; __aim.test.setAudio(null);
       return {objectLoad,objectCatch,historyCatch,webkit,audioPaths,dprDefault,fallbackOk,noTargetFallback,trackingPlacement,stationaryMove,sessionFallback,countdownBegin,spawnSuccess,zone100,zone50,cooldownClickIgnored,groupFallback};
@@ -649,8 +673,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       $('sRecoil').checked=false; fireEvent('sRecoil','change'); out.recoil=S.recoil===false;
       $('sShake').checked=false; fireEvent('sShake','change'); out.shake=S.shake===false;
       $('sFlash').checked=false; fireEvent('sFlash','change'); out.flash=S.flash===false;
-      $('selDiff').value='easy'; fireEvent('selDiff','change'); out.diff=C.diff==='easy' && C.size==='L';
-      $('selSize').value='S'; fireEvent('selSize','change'); out.size=C.size==='S';
+      $('selDiff').value='easy'; fireEvent('selDiff','change'); out.diff=C.diff==='easy' && C.freq==='1';
+      // 2026-12-15: 標的サイズ選択UIを廃止したため、旧selSizeイベント検証を置換。
+      /* $('selSize').value='S'; fireEvent('selSize','change'); out.size=C.size==='S'; */
+      out.noTargetSize=!$('selSize') && !Object.prototype.hasOwnProperty.call(C,'size');
       $('selMove').value='v'; fireEvent('selMove','change'); out.move=C.move==='v';
       $('selFreq').value='3'; fireEvent('selFreq','change'); out.freq=C.freq==='3';
       $('btnSettings').click(); $('btnSettingsClose').click();
@@ -677,8 +703,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       S.mute=true; __aim.test.tone(440,.05); __aim.test.noise(.02,.1); const mutedEarly=true;
       S.mute=false; S.volume=.5; __aim.test.tone(440,.05); __aim.test.noise(.02,.1);
       const oldAim=G.aim; G.aim=null; __aim.test.resize(); const nullAim=G.aim===null; G.aim=oldAim;
-      C.mode='flick'; C.diff='normal'; C.size='M'; C.freq='mid'; const ordinaryParams=__aim.test.params().rn===SIZER.M;
-      C.mode='precision'; const preciseParams=Math.abs(__aim.test.params().rn-SIZER.M*.62)<1e-9;
+      C.mode='flick'; C.diff='normal'; C.freq='mid'; const ordinaryParams=__aim.test.params().rn===.075;
+      C.mode='precision'; const preciseParams=__aim.test.params().rn===.075;
       C.mode='flick'; C.move='h'; G.targets=[]; G.lastSpawn=null;
       const posH=__aim.test.pickPos(.03);
       C.move='v'; G.lastSpawn=null; const posV=__aim.test.pickPos(.03);
@@ -751,9 +777,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       Aim3D.supported=oldSupported;resize();out.noCanvas2d=typeof cv.getContext==='undefined';
 
       out.frequencyFallback = normalizedFreq('invalid', '4') === '4' && normalizedFreq('high', '2') === '3';
-      C.diff = 'invalid'; C.size = 'invalid'; C.freq = 'invalid'; C.mode = 'flick';
+      C.diff = 'invalid'; C.freq = 'invalid'; C.mode = 'flick';
       const fallbackParams = params();
-      out.parameterFallback = fallbackParams.speed === DIFFP.normal.speed && fallbackParams.rn === SIZER.M;
+      out.parameterFallback = fallbackParams.speed === DIFFP.normal.speed && fallbackParams.rn === .075;
       const oldArea = C.area; C.area = 'invalid';
       const bounds = areaBounds();
       out.areaFallback = bounds.x0 === G.player.originX - MOVE_AREA.standard.width / 2;
@@ -797,7 +823,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         moveTarget(moving,.1);
       } finally { Aim3D.projectPoint=oldProject; Aim3D.supported=oldSupport; }
       out.worldTargetMove = moving.world3d.position[0] > 0 && moving.nx === undefined && moving.ny === undefined;
-      out.conditionKeyDefault = condKey({mode:'flick',diff:'normal',size:'M',move:'none',freq:'2',time:60}).endsWith('standard');
+      out.conditionKeyDefault = condKey({mode:'flick',diff:'normal',move:'none',freq:'2',time:60}).endsWith('standard');
 
       const oldTestMode = window.__aimTestMode, oldFsEnabled = Object.getOwnPropertyDescriptor(document,'fullscreenEnabled');
       const oldRequestFs = Object.getOwnPropertyDescriptor(document.documentElement,'requestFullscreen');
@@ -850,7 +876,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       render();updateHUD();out.normalRenderAndHud=true;C.weapon=oldWeaponForRender;
       G.reloadT = .5; updateHUD(); G.reloadT = 0; G.cool = .1; updateHUD(); G.cool = 0;
       S.lock = false; requestLock(); out.lockDisabled = G.lockWanted === false;
-      C.diff='normal'; C.size='M'; C.freq='2'; C.area='standard'; C.mode='flick'; C.move='none';
+      C.diff='normal'; C.freq='2'; C.area='standard'; C.mode='flick'; C.move='none';
       refreshMenu(); out.menuRefresh = $('modeDesc').textContent.length > 0;
 
       if(Aim3D && Aim3D.supported){
@@ -893,7 +919,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       if(oldDpr)Object.defineProperty(window,'devicePixelRatio',oldDpr);else delete window.devicePixelRatio;
       out.sceneFallbackAndClipping=typeof cv.getContext==='undefined'&&$('world3d').width>0;
 
-      C.size='invalid'; out.sizeFallback = __aim.test.params().rn === SIZER.M;
+      out.noTargetSizeField=!Object.prototype.hasOwnProperty.call(C,'size') && __aim.test.params().rn === .075;
       const p0=[1,1,7.1], moved=keepTargetOutsideMoveArea(p0,cameraOpts());
       out.nonzeroMoveAreaVector = Number.isFinite(moved.x) && Number.isFinite(moved.z);
 

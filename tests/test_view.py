@@ -2,7 +2,7 @@ import math
 
 def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot):
     ctx, p, errs, reqs = new_page(
-        b, cfg={'mode':'flick','time':90,'diff':'normal','size':'M','move':'none','freq':'mid'},
+        b, cfg={'mode':'flick','time':90,'diff':'normal','move':'none','freq':'mid'},
         settings={'lock':False}
     )
     check('視点: 訓練開始', start(p))

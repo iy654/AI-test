@@ -3,7 +3,7 @@ import math, time, json
 def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot):
 
     # ---- フリック: 撃破まで維持・重なり・移動の滑らかさ ----
-    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 8, 'diff': 'hard', 'size': 'S', 'move': 'h', 'freq': 'high'})
+    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 8, 'diff': 'hard', 'move': 'h', 'freq': 'high'})
     start(p)
     maxn, maxjump, okfield = 0, 0, True
     prev = {}
@@ -41,14 +41,14 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     close_ctx(ctx)
 
     # ---- 縦移動 ----
-    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 8, 'diff': 'normal', 'size': 'M', 'move': 'v', 'freq': 'mid'})
+    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 8, 'diff': 'normal', 'move': 'v', 'freq': 'mid'})
     start(p); t = wait_target(p); y0 = t['y']; p.wait_for_timeout(500)
     t2 = [q for q in tg(p) if q['id'] == t['id']]
     check('縦移動標的はy方向のみ動く', (not t2) or (abs(t2[0]['y'] - y0) > 3 and abs(t2[0]['x'] - t['x']) < 0.5), (t2[0]['x'] - t['x'], t2[0]['y'] - y0) if t2 else 'gone')
     close_ctx(ctx)
 
     # ---- トラッキング ----
-    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'tracking', 'time': 8, 'diff': 'normal', 'size': 'L', 'move': 'none', 'freq': 'mid'})
+    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'tracking', 'time': 8, 'diff': 'normal', 'move': 'none', 'freq': 'mid'})
     p.evaluate("""() => {
       window.__oldPickWorldSpawn=pickWorldSpawn;window.__oldTrackingOcclusion=Aim3D.isOccluded;
       pickWorldSpawn=(cam,weapon,rn)=>{const distance=20,x=G.player.originX,z=7+G.player.originZ-distance,point=[x,1.38,z];return{point,distance};};
@@ -103,7 +103,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     p.evaluate("""() => {pickWorldSpawn=window.__oldPickWorldSpawn;Aim3D.isOccluded=window.__oldTrackingOcclusion;}""")
     close_ctx(ctx)
     # 追わない場合は低い
-    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'tracking', 'time': 6, 'diff': 'hard', 'size': 'S', 'move': 'none', 'freq': 'mid'})
+    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'tracking', 'time': 6, 'diff': 'hard', 'move': 'none', 'freq': 'mid'})
     start(p); aim_at(p, 20, 700)
     no_follow_done = wait_phase(p, 'result', 25)
     no_follow_pct = p.evaluate('G.last ? G.last.trackPct : null')
@@ -111,7 +111,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     close_ctx(ctx)
 
     # ---- 反応速度 ----
-    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'reaction', 'time': 12, 'diff': 'normal', 'size': 'M', 'move': 'none', 'freq': 'mid'})
+    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'reaction', 'time': 12, 'diff': 'normal', 'move': 'none', 'freq': 'mid'})
     start(p); p.wait_for_timeout(150)
     sh0 = st(p)['stats']; aim_at(p, 640, 300); shoot(p)
     s = st(p)
@@ -131,7 +131,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     close_ctx(ctx)
 
     # ---- 精密射撃 ----
-    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'precision', 'time': 10, 'diff': 'normal', 'size': 'M', 'move': 'none', 'freq': 'mid'})
+    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'precision', 'time': 10, 'diff': 'normal', 'move': 'none', 'freq': 'mid'})
     start(p)
     # 2026-12-14 17:35 JST: 実時間スポーン待ち・カメラ再投影の揺らぎで精密射撃の命中回帰が不安定になったため、
     # 射撃判定と着弾記録を分離して検証できるよう、各射撃直前に既知の3D中心座標へテスト標的を配置する。
@@ -163,7 +163,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     close_ctx(ctx)
 
     # ---- 前回比・難易度別記録 ----
-    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 6, 'diff': 'easy', 'size': 'L', 'move': 'none', 'freq': 'low'})
+    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'flick', 'time': 6, 'diff': 'easy', 'move': 'none', 'freq': 'low'})
     comparison = p.evaluate("""() => {
       __aim.test.saveHist([]);
       const run = score => {
@@ -181,7 +181,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     p.click('#btnMenu')
     check('メニューへ戻ると同条件の記録回数が表示される', '2 回' in p.inner_text('#histInfo'), p.inner_text('#histInfo'))
     p.select_option('#selDiff', 'hard')
-    check('難易度変更でサイズ/移動/頻度の初期値が切り替わる', p.input_value('#selSize') == 'S' and p.input_value('#selMove') == 'h' and p.input_value('#selFreq') == '3')
+    check('難易度変更で移動/頻度の初期値が切り替わり、サイズ選択はない', p.input_value('#selMove') == 'h' and p.input_value('#selFreq') == '3' and p.locator('#selSize').count() == 0)
     check('難易度ごとに記録が別々に扱われる', '記録はまだありません' in p.inner_text('#histInfo'), p.inner_text('#histInfo'))
     # ---- CSV(ローカルのみ)・削除確認 ----
     with p.expect_download() as dl: p.click('#btnCsv')

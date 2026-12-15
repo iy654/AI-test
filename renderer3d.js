@@ -58,11 +58,24 @@ function drawBoundary(o){const q=o.boundary;if(!q)return;const zoff=7,pts=[[q.x0
 function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,d=Math.min(devicePixelRatio||1,cap),w=Math.floor(innerWidth*d),h=Math.floor(innerHeight*d);if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
  let b=basis(o),eye=b.eye,center=eye.map((v,i)=>v+b.forward[i]*20),fov=2*Math.atan(Math.tan((o.fov||68)*Math.PI/360)/(w/h)),m=mult(persp(fov,w/h,.1,420),view(eye,center,b.right));gl.uniformMatrix4fv(L.m,false,m);gl.uniform3f(L.cameraPos,eye[0],eye[1],eye[2]);gl.uniform3f(L.fog,.62,.72,.78);
  gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.drawArrays(gl.TRIANGLES,0,env);drawBoundary(o);
- // Grounded target boards, support posts, feet and contact shadows share the world camera and depth buffer.
+ // 2026-12-15: 旧的平板標的・支柱・同心円描画は、人型3D標的への置換で不要。
+ /*
  a.length=0;for(const t of o.targets||[]){if(t.targetType==='drone')continue;const p=t.position,r=t.radius,k=projectPoint(p,o);if(!k.visible)continue;targetFrame={x:p[0],y:p[1],z:p[2],yaw:Math.atan2(basis(o).eye[0]-p[0],basis(o).eye[2]-p[2])};const ground=-.12+.1*Math.sin(p[0]*.12+p[2]*.04)+.05*Math.cos(p[0]*.24-p[2]*.07),fade=Math.max(.015,Math.min(1,t.alpha??1)),hh=r*2.5*fade,ww=r*2.65*fade,by=p[1]-hh/2,shade=[.12,.13,.11],board=t.kind==='steel'?[.43,.46,.48]:[.48,.47,.39];quad(P(p[0]-r*1.3*fade,ground+.018,p[2]),P(p[0],ground+.02,p[2]-r*.62*fade),P(p[0]+r*1.3*fade,ground+.018,p[2]),P(p[0],ground+.02,p[2]+r*.62*fade),shade);box(p[0],ground+(by-ground)/2,p[2],.075*fade,Math.max(.01,by-ground),.075*fade,[.24,.25,.23]);box(p[0],by+hh/2,p[2],ww,hh,.10*fade,board);box(p[0],ground+.09*fade,p[2],r*1.5*fade,.16*fade,r*.75*fade,[.27,.28,.25]);box(p[0]-ww*.38,by+hh*.52,p[2],.045*fade,hh*1.04,.07*fade,[.30,.31,.29]);box(p[0]+ww*.38,by+hh*.52,p[2],.045*fade,hh*1.04,.07*fade,[.30,.31,.29]);
    for(const side of [-1,1]){let zz=p[2]+side*.056*fade;discXY(p[0],p[1],zz,r*.98*fade,[.18,.19,.17]);discXY(p[0],p[1],zz+side*.001*fade,r*.66*fade,[.69,.68,.59]);discXY(p[0],p[1],zz+side*.002*fade,r*.33*fade,[.16,.17,.15]);for(const hit of t.marks||[])discXY(p[0]+hit.dx*r*fade,p[1]+hit.dy*r*fade,zz+side*.004*fade,r*.055*fade,[.055,.06,.055]);}
    billboardHpBar(p[0],p[1]+r*1.55*fade,p[2],r,t.trackHp,t.trackHpMax,fade,b);
  targetFrame=null;}
+ */
+ // Heads and torsos are separate world-space meshes; local vertical dimensions are shared with humanRegions().
+ a.length=0;for(const t of o.targets||[]){if(t.targetType==='drone')continue;const p=t.position,r=t.radius,projection=projectPoint(p,o);if(!projection.visible)continue;
+   const shape=t.humanShape||{height:1.7,headCenter:.90,bodyCenter:.38,headRadius:.10,torsoWidth:.32,torsoHeight:.78,torsoDepth:.18},fade=Math.max(.015,Math.min(1,t.alpha??1)),motion=t.humanMotion||{},poseScale=motion.scale??1,offset=motion.offset||0,size=shape.height*fade,ground=-.12+.1*Math.sin(p[0]*.12+p[2]*.04)+.05*Math.cos(p[0]*.24-p[2]*.07),headR=shape.headRadius*size*poseScale,torsoW=shape.torsoWidth*size*poseScale,torsoH=shape.torsoHeight*size*poseScale,torsoD=shape.torsoDepth*size*poseScale,bodyY=p[1]+offset+size*shape.bodyCenter*poseScale,headY=p[1]+offset+size*shape.headCenter*poseScale;
+   targetFrame={x:p[0],y:p[1],z:p[2],yaw:t.yaw||0};
+   ellipsoid(p[0],bodyY,p[2],torsoW*.5,torsoH*.5,torsoD*.5,[.34,.38,.35],7,10);
+   ball(p[0],headY,p[2],headR,[.66,.68,.62],8,12);
+   const shadowR=.42*r*fade;quad(P(p[0]-shadowR,ground+.025,p[2]),P(p[0],ground+.026,p[2]-shadowR*.6),P(p[0]+shadowR,ground+.025,p[2]),P(p[0],ground+.026,p[2]+shadowR*.6),[.12,.14,.11]);
+   // 2026-12-15: 旧2D標的相対マーク描画はワールド座標の人型着弾へ置換。
+   /* for(const hit of t.marks||[])discXY(p[0]+hit.dx*r*fade,p[1]+hit.dy*r*fade,p[2]+.03*r*fade,r*.045*fade,[.055,.06,.055]); */
+   targetFrame=null;for(const hit of t.marks||[])if(hit.position)ball(hit.position[0],hit.position[1],hit.position[2],r*.045*fade,[.055,.06,.055],4,6);
+   billboardHpBar(p[0],headY+headR*1.8,p[2],r,t.trackHp,t.trackHpMax,fade,b);targetFrame=null;}
  for(const t of o.targets||[]){if(t.targetType!=='drone')continue;const p=t.position,k=projectPoint(p,o);if(!k.visible)continue;const fade=Math.max(.05,Math.min(1,t.alpha??1)),s=fade*(t.radius||.43)/.43;targetFrame={x:p[0],y:p[1],z:p[2],yaw:t.yaw||0};
    // A compact quadcopter body, four arms and raised rotor pods are ordinary world-space meshes.
    box(p[0],p[1],p[2],.48*s,.18*s,.34*s,[.19,.23,.24]);

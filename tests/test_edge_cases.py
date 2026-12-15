@@ -5,7 +5,7 @@ from test_aim import check
 def run(b, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot):
     # Camera/crosshair interaction, including cases not covered by the original suite.
     ctx, p, errs, reqs = new_page(
-        b, cfg={'mode': 'flick', 'time': 8, 'diff': 'normal', 'size': 'M', 'move': 'none', 'freq': 'mid'},
+        b, cfg={'mode': 'flick', 'time': 8, 'diff': 'normal', 'move': 'none', 'freq': 'mid'},
         settings={'lock': False}
     )
     s = st(p)
