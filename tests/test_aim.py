@@ -154,6 +154,9 @@ def run(playwright_browser):
     # ---- 2. 照準=マウス位置、命中判定、得点 ----
     t = wait_target(p)
     check('標的が出現する', t is not None)
+    # 2026-12-15: 胴体命中テストは選択した標的だけを残し、別標的の頭部を誤って採点しない。
+    if t:
+        p.evaluate('(id) => { G.targets = G.targets.filter(q => q.id === id); }', t['id'])
     fld = p.evaluate('__aim.field()')
     aim_at(p, t['x'], t['y'])
     a = st(p)['aim']
@@ -187,32 +190,30 @@ def run(playwright_browser):
     sh0 = st(p)['stats']; aim_at(p, 30, 700); shoot(p)
     s = st(p)['stats']
     check('標的外はミスとして記録', s['misses'] == sh0['misses'] + 1 and s['shots'] == sh0['shots'] + 1 and s['score'] == sh0['score'])
-    # 3Dワールド座標から標的を中央に生成し、カメラを既知角度だけ回して外周判定を検証する。
+    # 2026-12-15: 外周試験は足元アンカーでなく、描画される胴体中心と実際の胴体半幅を基準にする。
     p.evaluate("""() => {
       G.view.x=0; G.view.y=0; clampView();
       G.reloadT=0; G.cool=0; G.ammo=weaponInfo().mag; G.triggerHeld=false;
-      const q=__make3DTestTarget(W/2,H/2,.055);
-      G.targets=[q];
-      const radius=curR(q), cam=cameraOpts(), distance=q.world3d.distance;
-      const desired={x:W/2+1.15*radius,y:H/2};
-      q.world3d.position=Aim3D.pointFromScreen(desired.x,desired.y,distance,cam);
-      window.__edgeTargetId=q.id;
+      const q=__make3DTestTarget(W/2,H/2,.055),cam=cameraOpts(),distance=q.world3d.distance;
+      const body=humanRegions(q,cam).find(v=>v.part==='body');
+      const desired={x:W/2+1.25*body.sx,y:H/2};
+      const bodyCenter=Aim3D.pointFromScreen(desired.x,desired.y,distance,cam);
+      bodyCenter[1]-=HUMAN_TARGET.height*HUMAN_TARGET.bodyCenter;
+      q.world3d.position=bodyCenter; G.targets=[q]; window.__edgeTargetId=q.id;
     }""")
     ratio = p.evaluate("""() => {
       const q=G.targets.find(v=>v.id===window.__edgeTargetId);
       if(!q)return null;
-      const projected=Aim3D.projectPoint(q.world3d.position,cameraOpts());
+      const body=humanRegions(q,cameraOpts()).find(v=>v.part==='body');
       const rendered={x:tx(q),y:ty(q)};
-      const radius=curR(q);
-      return {ratio:Math.hypot(projected.x-W/2,projected.y-H/2)/radius,
-              renderedRatio:Math.hypot(rendered.x-W/2,rendered.y-H/2)/radius,
+      return {ratio:Math.hypot(rendered.x-W/2,rendered.y-H/2)/body.sx,
               finite:Number.isFinite(rendered.x)&&Number.isFinite(rendered.y)};
     }""")
     m0 = st(p)['stats']['misses']
     p.evaluate('G.cool = 0')
     shoot(p)
-    check('見た目の縁の外側(1.15r)はミス=見た目と当たり判定が一致',
-          ratio is not None and ratio['finite'] and ratio['ratio'] > 1.1 and ratio['renderedRatio'] > 1.1 and st(p)['stats']['misses'] == m0 + 1,
+    check('見た目の胴体輪郭の外側(1.25倍)はミス=描画と当たり判定が一致',
+          ratio is not None and ratio['finite'] and ratio['ratio'] > 1.2 and st(p)['stats']['misses'] == m0 + 1,
           {'projection':ratio,'stats':st(p)['stats']})
     # ---- 人型3Dメッシュに沿った当たり判定（正面/斜め・近距離/遠距離） ----
     hitbox_probe = p.evaluate("""() => {
