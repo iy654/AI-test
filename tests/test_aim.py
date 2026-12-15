@@ -235,7 +235,7 @@ def run(playwright_browser):
           legacyWouldAcceptOutside:yaw===60&&bodyHalf*1.12<legacyBodyHalf,
           actualNarrower:actualBodyHalf<legacyBodyHalf});
       }
-      const noMotion={world3d:{position:center=[0,1,-20],distance:20,radius:3},a:1};
+      const noMotion={world3d:{position:[0,1,-20],distance:20,radius:3},a:1};
       return {cases,legacyNoMotionParts:humanRegions(noMotion).map(q=>q.part)};
     }""")
     check('人型3Dの頭・胴体判定が正面/斜め・近距離/遠距離で輪郭外へはみ出さない',
