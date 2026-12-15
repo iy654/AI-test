@@ -179,26 +179,27 @@ def run(b, check, new_page, close_ctx):
       }catch(e){out.restoreError=String(e);}
       return out;
     }""");
-    check('coverage-batch: 3Dカメラ・レイ・人型領域の正常系と境界系',
-      not str(batch['human-ray-regions']).startswith('ERR') &&
-      batch['human-ray-regions'].regions.includes('head') &&
-      batch['human-ray-regions'].regions.includes('body') &&
-      batch['human-ray-regions'].invalidRay===null, batch['human-ray-regions']);
+    hr=batch['human-ray-regions']
+    pp=batch['player-and-view-edges']
+    lifecycle=batch['spawn-and-target-lifecycle']
+    modes=batch['mode-update-matrix']
+    firing=batch['fire-reload-matrix']
+    ui=batch['summary-ui-menu']
+    renderer=batch['renderer-target-combinations']
+    check('coverage-batch: 3Dカメラ・レイ・人型領域の正常系と境界',
+      not str(hr).startswith('ERR') and 'head' in hr.get('regions',[]) and
+      'body' in hr.get('regions',[]) and hr.get('invalidRay') is None, hr)
     check('coverage-batch: プレイヤー移動・ジャンプ・着地・視点境界',
-      not str(batch['player-and-view-edges']).startswith('ERR') &&
-      batch['player-and-view-edges'].jumped && batch['player-and-view-edges'].landed, batch['player-and-view-edges']);
+      not str(pp).startswith('ERR') and pp.get('jumped') is True and pp.get('landed') is True, pp)
     check('coverage-batch: 標的生成失敗・複数移動方式・撃破・退場',
-      not str(batch['spawn-and-target-lifecycle']).startswith('ERR') &&
-      batch['spawn-and-target-lifecycle'].created>=3, batch['spawn-and-target-lifecycle']);
+      not str(lifecycle).startswith('ERR') and lifecycle.get('created',0)>=3, lifecycle)
     check('coverage-batch: 反応・精密・追従の更新分岐',
-      not str(batch['mode-update-matrix']).startswith('ERR'), batch['mode-update-matrix']);
+      not str(modes).startswith('ERR'), modes)
     check('coverage-batch: 射撃・リロード・散弾・反応フライング',
-      not str(batch['fire-reload-matrix']).startswith('ERR') &&
-      batch['fire-reload-matrix'].fouls>=1, batch['fire-reload-matrix']);
+      not str(firing).startswith('ERR') and firing.get('fouls',0)>=1, firing)
     check('coverage-batch: 集計・HUD・結果・メニュー',
-      not str(batch['summary-ui-menu']).startswith('ERR') &&
-      batch['summary-ui-menu'].resultVisible, batch['summary-ui-menu']);
+      not str(ui).startswith('ERR') and ui.get('resultVisible') is True, ui)
     check('coverage-batch: 全武器モデル・人型/ドローン3D描画経路',
-      batch['renderer-target-combinations']===true, batch['renderer-target-combinations']);
+      renderer is True, renderer)
     check('coverage-complete: 追加シナリオでブラウザエラーなし',not errs,errs)
     close_ctx(ctx)
