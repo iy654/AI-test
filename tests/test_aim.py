@@ -374,8 +374,8 @@ if __name__ == '__main__':
         coverage_pct = coverage_report()
         check('V8カバレッジ計測セッションをすべて回収', not COVERAGE_ERRORS and not COVERAGE_SESSIONS,
               {'captureErrors': COVERAGE_ERRORS, 'openSessions': len(COVERAGE_SESSIONS)})
-        check('V8カバレッジ集計を正常完了', coverage_pct > 0 and not COVERAGE_REPORT_ERRORS,
-              {'coverage': coverage_pct, 'reportErrors': COVERAGE_REPORT_ERRORS})
+        check('V8 JavaScriptブロック／関数カバレッジ100%必須', abs(coverage_pct - 100.0) < 1e-9 and not COVERAGE_REPORT_ERRORS,
+              {'coverage': coverage_pct, 'required': 100.0, 'reportErrors': COVERAGE_REPORT_ERRORS})
         b.close()
     bad = [r for r in RESULTS if not r[1]]
     print('\n===== %d/%d passed =====' % (len(RESULTS) - len(bad), len(RESULTS)))
