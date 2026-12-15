@@ -253,7 +253,7 @@ def run(b, check, new_page, close_ctx):
       return out;
     }""")
     check('coverage-ui: メニュー・設定・記録・CSV・FPS入力・一時停止/再開/終了イベント',
-      !ui_result.error && ui_result.paused && ui_result.resumed && ui_result.menu &&
+      not ui_result.get('error') and ui_result.paused && ui_result.resumed && ui_result.menu &&
       ui_result.settingsHidden && ui_result.confirmHidden,ui_result)
     check('coverage-ui: 操作イベント中にブラウザ実行時エラーなし',not ui_errs,ui_errs)
     close_ctx(ui_ctx)
