@@ -53,7 +53,7 @@ def run(b, check, new_page, close_ctx):
         C.mode='precision';G.targets=[];G.spawnQueued=1;G.spawnT=0;T.update(.3);out.precisionSpawn=G.targets.length>0||G.spawnQueued>=0;
         C.mode='flick';G.targets=[];G.cool=0;G.reloadT=0;G.ammo=30;G.stats=T.newStats();S.reload=false;T.fire();out.fireMiss=G.stats.shots===1&&G.stats.misses===1;
         C.mode='reaction';G.rs='live';G.rFirst=false;G.cueT=G.t-.3;G.targets=[];G.cool=0;T.fire();out.reactionTiming=G.stats.rts.length>0;
-        const summary=T.summarize();out.summary=summary&&Number.isFinite(summary.acc);
+        const summary=__aim.summarize();out.summary=summary&&Number.isFinite(summary.acc);
         T.showResult({...summary,mode:'flick',shots:0,hits:0,misses:0,avgRt:null,bestRt:null,avgErrPct:null,avgErrPx:null,group:null},null);out.result=document.querySelector('#result').classList.contains('hidden')===false;
         return Object.values(out).every(Boolean);
       });
