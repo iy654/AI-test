@@ -36,6 +36,6 @@ jobs:
         run: |
           python -m pip install playwright==1.66.0
           python -m playwright install --with-deps chromium
-      # The all target includes test_coverage_paths.py (real WebGL render and unsupported-WebGL fallback).
-      - name: Run all browser regression and coverage-path tests
+      # The all target includes test_coverage_paths.py (real WebGL/fallback) and test_coverage_expansion.py (application logic, lifecycle, boundary and storage-error paths).
+      - name: Run all browser regression, edge-case and coverage-expansion tests
         run: python tests/test_aim.py all
