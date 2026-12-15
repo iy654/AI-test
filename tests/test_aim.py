@@ -160,27 +160,24 @@ def run(playwright_browser):
     sc0 = st(p)['stats']['score']
     shoot(p)
     s = st(p)['stats']
-    check('中心射撃で命中し150点', s['hits'] == 1 and s['score'] - sc0 == 150, (s['hits'], s['score']))
+    check('人型標的の胴体中心射撃で命中し100点', s['hits'] == 1 and s['score'] - sc0 == 100, (s['hits'], s['score']))
     check('命中位置と標的中心の距離が記録される', len(s['errPx']) == 1 and s['errPx'][0] < 12, s['errPx'])
     p.wait_for_timeout(250)
     check('命中した標的が退場する', all(q['id'] != t['id'] for q in tg(p)))
-    # 外周ゾーンの判定: 中央に単独標的を置き、視点限界や別標的の影響を除いて半径0.8倍を撃つ
+    # 人型標的の頭部は胴体と独立して判定し、現行仕様の200点を加算する。
     t = p.evaluate("""() => {
       G.targets=[]; G.view.x=0; G.view.y=0; G.lastSpawn=null; G.cool=0;
-      const q=__aim.test.spawnTarget({pos:{x:W/2,y:H*.38},life:20});
+      const q=__aim.test.spawnTarget({});
       if(q){q.st='on';q.a=1;}
-      return q ? __aim.targets()[0] : null;
+      return q ? {id:q.id,head:humanRegions(q)[0]} : null;
     }""")
-    p.evaluate("""(id) => {
-      const q=G.targets.find(v=>v.id===id);if(!q||!q.world3d)return;
-      const radius=curR(q),distance=q.world3d.distance;
-      q.world3d.position=Aim3D.pointFromScreen(W/2+radius*.8,H/2,distance,cameraOpts());
-    }""", t['id'])
-    ratio = p.evaluate('(id) => { const q = __aim.targets().find(v => v.id === id); return q ? Math.hypot(q.x - W/2, q.y - H/2) / q.r : null; }', t['id'])
-    sc0 = st(p)['stats']['score']; p.wait_for_timeout(120); p.evaluate('G.cool = 0')
-    shoot(p)
-    d = st(p)['stats']['score'] - sc0
-    check('外周付近(r*0.8)で50点(ゾーン判定)', d == 50, {'score':d,'actualRadiusRatio':ratio})
+    check('人型標的の頭部領域を取得できる', t is not None and t['head']['part']=='head', t)
+    if t:
+        aim_at(p, t['head']['x'], t['head']['y'])
+        sc0 = st(p)['stats']['score']; p.wait_for_timeout(120); p.evaluate('G.cool = 0')
+        shoot(p)
+        d = st(p)['stats']['score'] - sc0
+        check('人型標的の頭部射撃で200点', d == 200, {'score':d,'head':t['head']})
     # ミス
     p.wait_for_timeout(150)
     sh0 = st(p)['stats']; aim_at(p, 30, 700); shoot(p)
