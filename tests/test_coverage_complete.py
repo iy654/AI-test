@@ -55,11 +55,14 @@ def run(b, check, new_page, close_ctx):
         C.mode='reaction';G.rs='live';G.rFirst=false;G.cueT=G.t-.3;G.targets=[];G.cool=0;T.fire();out.reactionTiming=G.stats.rts.length>0;
         const summary=__aim.summarize();out.summary=summary&&Number.isFinite(summary.acc);
         T.showResult({...summary,mode:'flick',shots:0,hits:0,misses:0,avgRt:null,bestRt:null,avgErrPct:null,avgErrPx:null,group:null},null);out.result=document.querySelector('#result').classList.contains('hidden')===false;
+        window.__branchMatrixDiag=out;
         return Object.values(out).every(Boolean);
       });
       return o;
     }""")
     failures={k:v for k,v in result.items() if v is not True}
+    if 'branch-matrix-update-fire-result' in failures:
+        failures['branch-matrix-update-fire-result.details']=p.evaluate('window.__branchMatrixDiag || {}')
     check('coverage-complete: 3D・射撃・更新・集計の追加シナリオ',not failures,failures)
     check('coverage-complete: 追加シナリオでブラウザエラーなし',not errs,errs)
     close_ctx(ctx)
