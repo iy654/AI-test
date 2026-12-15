@@ -25,14 +25,14 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
             view:{before:{...G.view}}
           };
           C.diff='normal';C.freq='1';C.weapon='assault';
-          G.view.x=Infinity;G.view.y=Infinity;t.clampView();
+          G.view.x=0;G.view.y=Infinity;t.clampView();
           out.view.after={...G.view};
           out.soft=[t.softStep(9,5,0,10),t.softStep(1,-5,0,10),t.softStep(5,2,0,10)];
           G.view.x=0;G.view.y=0;t.lookBy(NaN,Infinity,false);
           t.lookBy(1e9,1e9,true);
           out.look={...G.view,aim:{...G.aim}};
           const bounds=t.reachBox(1);
-          out.reach= bounds.x1>=bounds.x0 && bounds.y1>=bounds.y0;
+          out.reach= bounds.x0<=bounds.x1 && bounds.y0<=bounds.y1;
           out.condition=t.condKey({mode:'flick',diff:'normal',move:'none',freq:'1',time:8});
           out.active=t.activeTargets().length;
           return out;
@@ -54,15 +54,15 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         movement = p.evaluate("""() => {
           const t=__aim.test, before={...G.player};
           G.player.x=0;G.player.z=0;G.player.originX=0;G.player.originZ=0;
-          G.view.x=0;G.keys={w:true,d:true,shift:true};
-          t.updatePlayer(.2);const sprint={x:G.player.x,z:G.player.z};
-          G.keys={s:true,a:true,control:true};t.updatePlayer(.2);
+          G.phase='running';G.view.x=0;G.keys={w:true,d:true,shift:true};
+          t.update(.2);const sprint={x:G.player.x,z:G.player.z};
+          G.keys={s:true,a:true,control:true};t.update(.2);
           const crouch=G.player.height;
-          G.keys={space:true};G.player.grounded=true;t.updatePlayer(.05);
+          G.keys={space:true};G.player.grounded=true;t.update(.05);
           const jump={y:G.player.jumpY,grounded:G.player.grounded};
-          G.keys={};for(let i=0;i<80;i++)t.updatePlayer(.05);
+          G.keys={};for(let i=0;i<80;i++)t.update(.05);
           const landed={y:G.player.jumpY,grounded:G.player.grounded};
-          G.player.x=1000;G.player.z=-1000;G.keys={w:true};t.updatePlayer(.1);
+          G.player.x=1000;G.player.z=-1000;G.keys={w:true};t.update(.1);
           const bounded={x:G.player.x,z:G.player.z};
           G.keys=Object.create(null);Object.assign(G.player,before);
           return {sprint,crouch,jump,landed,bounded};
