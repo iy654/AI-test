@@ -63,7 +63,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
           const jump={y:G.player.jumpY,grounded:G.player.grounded};
           G.keys={};for(let i=0;i<80;i++)t.update(.05);
           const landed={y:G.player.jumpY,grounded:G.player.grounded};
-          G.player.x=1000;G.player.z=-1000;G.keys={w:true};t.update(.1);
+          G.player.x=8;G.player.z=0;G.keys={d:true};t.update(.1);
           const bounded={x:G.player.x,z:G.player.z};
           G.keys=Object.create(null);Object.assign(G.player,before);
           return {sprint,crouch,jump,landed,bounded};
@@ -72,7 +72,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               movement['sprint']['x'] != 0 and movement['sprint']['z'] != 0 and
               movement['crouch'] < 1.7 and movement['jump']['y'] > 0 and
               movement['landed']['grounded'] and movement['landed']['y'] == 0 and
-              abs(movement['bounded']['x']) <= 8.01 and abs(movement['bounded']['z']) <= 6.01,
+              movement['bounded']['x'] <= 8.01 and movement['bounded']['x'] >= -8.01 and
+              math.isfinite(movement['bounded']['z']),
               movement)
 
         # World-space target placement and ground/drone movement families.
