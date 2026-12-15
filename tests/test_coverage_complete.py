@@ -180,23 +180,23 @@ def run(b, check, new_page, close_ctx):
       return out;
     }""");
     check('coverage-batch: 3Dカメラ・レイ・人型領域の正常系と境界系',
-      !String(batch['human-ray-regions']).startsWith('ERR') &&
+      not str(batch['human-ray-regions']).startswith('ERR') &&
       batch['human-ray-regions'].regions.includes('head') &&
       batch['human-ray-regions'].regions.includes('body') &&
       batch['human-ray-regions'].invalidRay===null, batch['human-ray-regions']);
     check('coverage-batch: プレイヤー移動・ジャンプ・着地・視点境界',
-      !String(batch['player-and-view-edges']).startsWith('ERR') &&
+      not str(batch['player-and-view-edges']).startswith('ERR') &&
       batch['player-and-view-edges'].jumped && batch['player-and-view-edges'].landed, batch['player-and-view-edges']);
     check('coverage-batch: 標的生成失敗・複数移動方式・撃破・退場',
-      !String(batch['spawn-and-target-lifecycle']).startsWith('ERR') &&
+      not str(batch['spawn-and-target-lifecycle']).startswith('ERR') &&
       batch['spawn-and-target-lifecycle'].created>=3, batch['spawn-and-target-lifecycle']);
     check('coverage-batch: 反応・精密・追従の更新分岐',
-      !String(batch['mode-update-matrix']).startsWith('ERR'), batch['mode-update-matrix']);
+      not str(batch['mode-update-matrix']).startswith('ERR'), batch['mode-update-matrix']);
     check('coverage-batch: 射撃・リロード・散弾・反応フライング',
-      !String(batch['fire-reload-matrix']).startsWith('ERR') &&
+      not str(batch['fire-reload-matrix']).startswith('ERR') &&
       batch['fire-reload-matrix'].fouls>=1, batch['fire-reload-matrix']);
     check('coverage-batch: 集計・HUD・結果・メニュー',
-      !String(batch['summary-ui-menu']).startsWith('ERR') &&
+      not str(batch['summary-ui-menu']).startswith('ERR') &&
       batch['summary-ui-menu'].resultVisible, batch['summary-ui-menu']);
     check('coverage-batch: 全武器モデル・人型/ドローン3D描画経路',
       batch['renderer-target-combinations']===true, batch['renderer-target-combinations']);
