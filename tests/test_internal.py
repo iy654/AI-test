@@ -165,17 +165,15 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const run=(axis,offset,direction=1)=>{const q=make(axis,offset,direction);__aim.test.moveTarget(q,.2);return q;};
       C.mode='flick';C.move='h';
       const right=run([1,0,0],.95),left=run([1,0,0],-.95,-1);
-      C.move='v';
-      const top=run([0,1,0],.95),bottom=run([0,1,0],-.95,-1);
+      // 2026-12-15: 地面標的の旧Y軸ワールド移動境界テストは、標的自身のジャンプ/しゃがみへ置換。
       C.mode='tracking';C.move='none';
       const tracking=run([1,0,0],.95),trackingLeft=run([1,0,0],-.95,-1);
       const bounded=q=>Math.abs(q.worldMove.offset)<=q.worldMove.range/2+1e-8;
       return {right:bounded(right)&&right.worldMove.direction===-1,left:bounded(left)&&left.worldMove.direction===1,
-        bottom:bounded(bottom)&&bottom.worldMove.direction===1,top:bounded(top)&&top.worldMove.direction===-1,
         tracking:tracking.worldMove.direction===-1,trackingLeft:trackingLeft.worldMove.direction===1,
-        trackingH:right.world3d.position[0]!==0,trackingV:top.world3d.position[1]!==1.4};
+        trackingH:right.world3d.position[0]!==0};
     }""");
-    check('内部: 3D標的が水平・垂直・追従のワールド境界で反転', r == {'right': True, 'left': True, 'bottom': True, 'top': True, 'tracking': True, 'trackingLeft': True, 'trackingH': True, 'trackingV': True}, r)
+    check('内部: 地面標的と追従標的が水平ワールド境界で反転する', r == {'right': True, 'left': True, 'tracking': True, 'trackingLeft': True, 'trackingH': True}, r)
 
     # Session state, update modes, animation removal and early returns.
     r = p.evaluate("""() => {
