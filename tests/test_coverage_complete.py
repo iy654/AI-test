@@ -202,4 +202,59 @@ def run(b, check, new_page, close_ctx):
     check('coverage-batch: 全武器モデル・人型/ドローン3D描画経路',
       renderer is True, renderer)
     check('coverage-complete: 追加シナリオでブラウザエラーなし',not errs,errs)
+    # 2026-12-15: 未実行だった実ユーザー操作イベント（メニュー・設定・入力・終了）を独立ページでまとめて実行。
+    # 現行3DゲームのUI操作経路を通すための回帰テスト。旧2D処理やカバレッジ専用分岐は追加しない。
+    ui_ctx,ui,ui_errs,ui_reqs=new_page(b,settings={'lock':False,'volume':0,'reload':True})
+    ui_result=ui.evaluate("""() => {
+      const out={},fire=(el,type,props={})=>el.dispatchEvent(new Event(type,{bubbles:true,...props}));
+      const set=(id,value)=>{const el=document.getElementById(id);el.value=value;fire(el,'change');};
+      try{
+        for(const mode of ['flick','tracking','reaction','precision'])
+          document.querySelector('#modes [data-mode="'+mode+'"]').click();
+        set('selTime','30');set('selMove','hv');set('selFreq','4');set('selWeapon','smg');set('selDiff','hard');
+        set('sDroneMax','3');set('sDroneMove','pattern');set('sDronePattern','sweep');
+        const drone=document.querySelector('#sDroneEnabled');drone.checked=!drone.checked;fire(drone,'change');
+        const color=document.querySelector('#selTargetColor');color.value='#345678';fire(color,'input');
+        document.querySelector('#btnSettings').click();
+        for(const [id,value] of [['sSensX','1.4'],['sSensY','1.3'],['sFov','100'],['sRecoilAmt','1.4'],['sVol','0.4'],['sCrossSize','14'],['sCrossThickness','3']]){
+          const el=document.getElementById(id);el.value=value;fire(el,'input');
+        }
+        for(const id of ['sReload','sRecoil','sShake','sFlash','sMute']){
+          const el=document.getElementById(id);el.checked=!el.checked;fire(el,'change');
+        }
+        set('sCrossColor','#ffffff');set('sCrossType','dot');set('sQuality','high');
+        document.querySelector('#btnSettingsClose').click();
+        document.querySelector('#btnReset').click();document.querySelector('#btnConfirmNo').click();
+        document.querySelector('#btnReset').click();document.querySelector('#btnConfirmYes').click();
+        document.querySelector('#btnCsv').click();
+        document.querySelector('#btnStart').click();
+        G.phase='running';G.paused=false;G.cool=0;G.reloadT=0;G.ammo=0;G.triggerHeld=false;
+        document.dispatchEvent(new KeyboardEvent('keydown',{key:'v',bubbles:true}));
+        document.dispatchEvent(new KeyboardEvent('keydown',{key:'r',bubbles:true}));
+        document.dispatchEvent(new KeyboardEvent('keyup',{key:'r',bubbles:true}));
+        cv.dispatchEvent(new MouseEvent('mousedown',{button:2,bubbles:true,cancelable:true}));
+        document.dispatchEvent(new MouseEvent('mouseup',{button:2,bubbles:true}));
+        document.dispatchEvent(new KeyboardEvent('keydown',{key:'w',bubbles:true}));
+        document.dispatchEvent(new KeyboardEvent('keydown',{key:' ',bubbles:true,cancelable:true}));
+        document.dispatchEvent(new KeyboardEvent('keyup',{key:' ',bubbles:true}));
+        document.dispatchEvent(new KeyboardEvent('keyup',{key:'w',bubbles:true}));
+        document.dispatchEvent(new MouseEvent('mousemove',{movementX:12,movementY:-7,bubbles:true}));
+        document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+        const paused=G.paused;
+        document.querySelector('#btnPauseSettings').click();
+        document.querySelector('#btnSettingsClose').click();
+        document.querySelector('#btnResume').click();
+        const resumed=!G.paused;
+        document.querySelector('#btnQuit').click();
+        out={paused,resumed,menu:G.phase==='menu',mode:C.mode,weapon:C.weapon,quality:S.quality,
+          settingsHidden:document.querySelector('#settings').classList.contains('hidden'),
+          confirmHidden:document.querySelector('#confirm').classList.contains('hidden')};
+      }catch(e){out.error=String(e&&e.stack||e);}
+      return out;
+    }""")
+    check('coverage-ui: メニュー・設定・記録・CSV・FPS入力・一時停止/再開/終了イベント',
+      !ui_result.error && ui_result.paused && ui_result.resumed && ui_result.menu &&
+      ui_result.settingsHidden && ui_result.confirmHidden,ui_result)
+    check('coverage-ui: 操作イベント中にブラウザ実行時エラーなし',not ui_errs,ui_errs)
+    close_ctx(ui_ctx)
     close_ctx(ctx)
