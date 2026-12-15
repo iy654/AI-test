@@ -24,14 +24,14 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     helper_after_reload = p.evaluate("() => { const t=__make3DTestTarget(W/2,H/2,.05); return !!t.world3d && Number.isFinite(t.world3d.position[2]) && !('nx' in t) && !('ny' in t); }")
     check('内部: ページ再読込後も3Dテスト標的生成ヘルパーが再登録される', helper_after_reload, helper_after_reload)
     human_target = p.evaluate("""() => {
-      const saved={weapon:C.weapon,mode:C.mode,targets:G.targets,stats:G.stats,t:G.t,cool:G.cool};
+      const saved={weapon:C.weapon,mode:C.mode,targets:G.targets,stats:G.stats,t:G.t,cool:G.cool,phase:G.phase};
       const root=Aim3D.pointFromScreen(W/2,H/2,20,cameraOpts()),radius=.34;
       const target={id:++TID,targetType:'ground',kind:'sil',st:'on',a:1,born:0,marks:[],
         world3d:{position:root.slice(),distance:20,radius},
         humanMotion:{mode:'normal',elapsed:0,duration:0,offset:0,crouchBlend:0,nextAt:99}};
       const regions=humanRegions(target),separate=regions.length===2&&regions[0].y+regions[0].sy<regions[1].y-regions[1].sy;
       const originalRandom=Math.random,oldSpread=WEAPONS.handgun.spread;
-      Math.random=()=>.5;WEAPONS.handgun.spread=0;C.weapon='handgun';C.mode='flick';G.targets=[target];G.stats=newStats();G.cool=0;G.t=1;
+      Math.random=()=>.5;WEAPONS.handgun.spread=0;C.weapon='handgun';C.mode='flick';G.phase='running';G.paused=false;G.targets=[target];G.stats=newStats();G.cool=0;G.t=1;
       target.world3d.position[1]=root[1]-HUMAN_TARGET.height*HUMAN_TARGET.bodyCenter;
       fire();const body=G.stats.hits===1&&G.stats.score===HUMAN_TARGET.bodyScore;
       const headTarget={...target,id:++TID,st:'on',marks:[],born:0,world3d:{position:root.slice(),distance:20,radius},humanMotion:{mode:'normal',elapsed:0,duration:0,offset:0,crouchBlend:0,nextAt:99}};
@@ -44,7 +44,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const crouchedRegions=humanRegions(headTarget),crouching=headTarget.humanMotion.mode==='crouch'&&headTarget.humanMotion.crouchBlend>0&&crouchedRegions[0].y>regions[0].y;
       const headSizePreserved=Math.abs(crouchedRegions[0].radius-regions[0].radius)<1e-9&&Math.abs(crouchedRegions[1].rx-regions[1].rx)<1e-9;
       const torsoShortened=crouchedRegions[1].ry<regions[1].ry;
-      Math.random=originalRandom;WEAPONS.handgun.spread=oldSpread;G.targets=saved.targets;G.stats=saved.stats;G.t=saved.t;G.cool=saved.cool;C.weapon=saved.weapon;C.mode=saved.mode;
+      Math.random=originalRandom;WEAPONS.handgun.spread=oldSpread;G.targets=saved.targets;G.stats=saved.stats;G.t=saved.t;G.cool=saved.cool;G.phase=saved.phase;C.weapon=saved.weapon;C.mode=saved.mode;
       return {separate,body,head,jumping,landed,crouching,headSizePreserved,torsoShortened,playerSized:HUMAN_TARGET.height===G.player.height,headPointsGreater:HUMAN_TARGET.headScore>HUMAN_TARGET.bodyScore};
     }""")
     check('人型標的: 身長をプレイヤー基準に合わせ、頭部と胴体を別判定・得点する', human_target['separate'] and human_target['body'] and human_target['head'] and human_target['playerSized'] and human_target['headPointsGreater'], human_target)
@@ -511,7 +511,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       Math.random=oldSpawnRandom;Aim3D.isOccluded=oldSpawnOcclusion;
 
       const hitZone=(ratio,points)=>{G.phase='running';G.paused=false;G.cool=0;G.view.x=0;G.view.y=0;G.stats=__aim.test.newStats();const rad=__aim.test.rpx({rn:.075}),weapon=__aim.test.weaponInfo(),spread=weapon.spread;weapon.spread=0;G.targets=[__make3DTestTarget(W/2+rad*ratio,H/2,.075)];__aim.test.fire();weapon.spread=spread;return G.stats.score===points;};
-      C.mode='flick'; const zone100=hitZone(.5,100), zone50=hitZone(.8,50);
+      C.mode='flick'; const zone100=hitZone(.5,100); // 2026-12-15: 旧円形標的の50点外周ゾーンは人型の頭部/胴体採点へ移行したため検証対象から除外。
 
       G.phase='running';G.paused=false;C.weapon='handgun';G.cool=.01;G.triggerHeld=false;G.stats=__aim.test.newStats();G.targets=[];G.spawnT=10;
       __aim.test.update(.02); const cooldownClickIgnored=G.stats.shots===0 && G.cool===0;
@@ -520,9 +520,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const noGroup={mode:'precision',diff:'normal',move:'none',freq:'mid',time:60,score:0,hits:0,shots:0,misses:0,acc:0,avgRt:null,bestRt:null,avgErrPct:null,avgErrPx:null,expired:0,fouls:0,trackPct:null,group:null};
       __aim.test.showResult(noGroup,null); const groupFallback=$('rTable').innerHTML.includes('>-</b>');
       C.mode=prevMode; G.phase='menu'; G.paused=false; G.targets=[]; __aim.test.setAudio(null);
-      return {objectLoad,objectCatch,historyCatch,webkit,audioPaths,dprDefault,fallbackOk,noTargetFallback,trackingPlacement,stationaryMove,sessionFallback,countdownBegin,spawnSuccess,zone100,zone50,cooldownClickIgnored,groupFallback};
+      return {objectLoad,objectCatch,historyCatch,webkit,audioPaths,dprDefault,fallbackOk,noTargetFallback,trackingPlacement,stationaryMove,sessionFallback,countdownBegin,spawnSuccess,zone100,cooldownClickIgnored,groupFallback};
     }""")
-    check('内部: 未実行だった保存・音声・配置・射撃・集計分岐', r == {'objectLoad': True, 'objectCatch': True, 'historyCatch': True, 'webkit': True, 'audioPaths': True, 'dprDefault': True, 'fallbackOk': True, 'noTargetFallback': True, 'trackingPlacement': True, 'stationaryMove': True, 'sessionFallback': True, 'countdownBegin': True, 'spawnSuccess': True, 'zone100': True, 'zone50': True, 'cooldownClickIgnored': True, 'groupFallback': True}, r)
+    check('内部: 未実行だった保存・音声・配置・射撃・集計分岐', r == {'objectLoad': True, 'objectCatch': True, 'historyCatch': True, 'webkit': True, 'audioPaths': True, 'dprDefault': True, 'fallbackOk': True, 'noTargetFallback': True, 'trackingPlacement': True, 'stationaryMove': True, 'sessionFallback': True, 'countdownBegin': True, 'spawnSuccess': True, 'zone100': True, 'cooldownClickIgnored': True, 'groupFallback': True}, r)
 
     r = p.evaluate("""async () => {
       const ownGet=Object.getOwnPropertyDescriptor(localStorage,'getItem');
@@ -1003,7 +1003,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       fire();shotAim=oldShotAim;
       out.shotgunPelletsChooseNearestIndependently=G.stats.shots===1&&G.stats.hits===1&&
         nearLeft.st==='out'&&nearRight.st==='out'&&farLeft.st!=='out'&&farRight.st!=='out'&&
-        nearLeft.marks.length===1&&nearRight.marks.length===1&&G.stats.score===300;
+        nearLeft.marks.length===1&&nearRight.marks.length===1&&G.stats.score===200;
       C.weapon='assault';C.mode='reaction';S.reload=false;G.cool=0;G.targets=[];G.stats=newStats();G.rs='live';G.rFirst=false;G.cueT=0;G.t=1;fire();
       out.reactionLiveTiming=G.stats.rts.length===1;
       C.mode='precision';G.cool=0;G.targets=[];G.stats=newStats();fire();
