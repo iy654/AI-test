@@ -1,14 +1,13 @@
 """Deterministic tests for residual branches identified by V8 precise coverage."""
 def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot):
     # Exercise init-time migrations using a legacy persisted configuration.
-    legacy = """() => {
-      localStorage.setItem('aimtrainer.config.v1', JSON.stringify({
-        mode:'unknown-mode', area:'unknown-area', move:'v', freq:'invalid',
-        droneEnabled:false, droneMax:'99', droneMove:'invalid', dronePattern:'invalid',
-        targetColor:'not-a-color', size:'L'
-      }));
-    }"""
-    ctx, page, errs, reqs = new_page(b, settings={'lock':False,'volume':0}, init_script=legacy)
+    # 2026-12-15: add_init_script の複数スクリプト実行順は保証されないため、旧設定は new_page の cfg 引数で最初から保存する。
+    legacy_cfg = {
+        'mode':'unknown-mode', 'area':'unknown-area', 'move':'v', 'freq':'invalid',
+        'droneEnabled':False, 'droneMax':'99', 'droneMove':'invalid', 'dronePattern':'invalid',
+        'targetColor':'not-a-color', 'size':'L'
+    }
+    ctx, page, errs, reqs = new_page(b, cfg=legacy_cfg, settings={'lock':False,'volume':0})
     try:
         init = page.evaluate("""() => ({
           mode:C.mode, area:C.area, move:C.move, freq:C.freq,
@@ -54,7 +53,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
             const thrown=calls===2;
             return {success,alreadyActive,disabled,thrown};
           } finally {
-            window.__aimTestMode=true; __aim.quitToMenu();
+            window.__aimTestMode=true; __aim.test.quitToMenu();
             for(const [key,descriptor] of Object.entries(descriptors)){
               const target=key==='request'?root:key==='pointer'?cv:document;
               const prop=key==='enabled'?'fullscreenEnabled':key==='element'?'fullscreenElement':key==='request'?'requestFullscreen':'requestPointerLock';
