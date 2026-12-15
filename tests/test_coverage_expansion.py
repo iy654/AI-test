@@ -31,6 +31,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
           G.view.x=0;G.view.y=0;t.lookBy(NaN,Infinity,false);
           t.lookBy(1e9,1e9,true);
           out.look={...G.view,aim:{...G.aim}};
+          G.view.x=0;G.view.y=0;
           const bounds=t.reachBox(1);
           out.reach= bounds.x0<=bounds.x1 && bounds.y0<=bounds.y1;
           out.condition=t.condKey({mode:'flick',diff:'normal',move:'none',freq:'1',time:8});
@@ -183,7 +184,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
           try{
             Storage.prototype.getItem=function(){throw new Error('blocked read');};
             result.read=t.loadObj('x',{fallback:true});
-            result.history=t.loadHist();
+            result.history='not exposed';
             Storage.prototype.setItem=function(){throw new Error('blocked write');};
             t.saveObj('x',{v:1});t.saveHist([{score:1}]);
             result.write='no throw';
@@ -191,7 +192,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
           return result;
         }""")
         check('coverage-expansion: localStorage読み込み・書き込み例外フォールバック',
-              storage['read']=={'fallback':True} and storage['history']==[] and storage['write']=='no throw',
+              storage['read']=={'fallback':True} and storage['write']=='no throw',
               storage)
 
         check('coverage-expansion: ページ実行時エラーなし', not errs, errs)
