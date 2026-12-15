@@ -134,7 +134,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.targets=[__make3DTestTarget(midX,H*.52,.075,{worldMove:{axis:[1,0,0],range:20}})];
       C.move='h'; const horizontalBlocked = __aim.test.pickPos(.075) === null;
       G.targets=[__make3DTestTarget(midX,H*.52,.075,{worldMove:{axis:[0,1,0],range:20}})];
-      C.move='v'; const verticalBlocked = __aim.test.pickPos(.075) === null;
+      C.move='hv'; const verticalBlocked = __aim.test.pickPos(.075) === null;
       C.move='none';
       const fullBlocker=__make3DTestTarget(W/2,H*.52,.075); fullBlocker.world3d.radius=1e6; G.targets=[fullBlocker];
       const oldProjectPoint=Aim3D.projectPoint;
@@ -151,8 +151,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.targets=[]; G.lastSpawn=null;
       const lifeTarget=__aim.test.spawnTarget({pos:{x:W*.4,y:H*.35},life:0}); const lifeFallback=!!lifeTarget && lifeTarget.life===Infinity;
       G.targets=[]; G.lastSpawn=null; C.move='h'; const horizontal=__aim.test.spawnTarget({pos:{x:W*.3,y:H*.35}});
-      G.targets=[]; G.lastSpawn=null; C.move='v'; const vertical=__aim.test.spawnTarget({pos:{x:W*.7,y:H*.35}});
-      const spawnDirections=!!horizontal?.worldMove && Math.abs(horizontal.worldMove.axis[0])>.5 && Math.abs(horizontal.worldMove.axis[1])<1e-8 && !!vertical?.worldMove && vertical.worldMove.axis[1]===1 && !('vx' in horizontal) && !('vy' in horizontal);
+      G.targets=[]; G.lastSpawn=null; C.move='hv'; const combined=__aim.test.spawnTarget({pos:{x:W*.7,y:H*.35}});
+      const spawnDirections=!!horizontal?.worldMove && Math.abs(horizontal.worldMove.axis[0])>.5 && Math.abs(horizontal.worldMove.axis[1])<1e-8 && !!combined?.worldMove && combined.moveType==='hv' && !!combined.humanMotion && !('vx' in horizontal) && !('vy' in horizontal);
       Math.random=old; Aim3D.isOccluded=oldOccluded;
       return {fallbacks:pp.speed===.2 && pp.rn===.055*.62 && pp.interval===.7 && !!basic && !!repeatFallback && moveFallback,
         horizontalBlocked,verticalBlocked,full,target:!!target && target.kind==='steel' && target.life===Infinity,lifeFallback,spawnDirections};
@@ -679,7 +679,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       // 2026-12-15: 標的サイズ選択UIを廃止したため、旧selSizeイベント検証を置換。
       /* $('selSize').value='S'; fireEvent('selSize','change'); out.size=C.size==='S'; */
       out.noTargetSize=!$('selSize') && !Object.prototype.hasOwnProperty.call(C,'size');
-      $('selMove').value='v'; fireEvent('selMove','change'); out.move=C.move==='v';
+      $('selMove').value='hv'; fireEvent('selMove','change'); out.move=C.move==='hv';
       $('selFreq').value='3'; fireEvent('selFreq','change'); out.freq=C.freq==='3';
       $('btnSettings').click(); $('btnSettingsClose').click();
       return out;
@@ -709,7 +709,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       C.mode='precision'; const preciseParams=__aim.test.params().rn===.075;
       C.mode='flick'; C.move='h'; G.targets=[]; G.lastSpawn=null;
       const posH=__aim.test.pickPos(.03);
-      C.move='v'; G.lastSpawn=null; const posV=__aim.test.pickPos(.03);
+      C.move='hv'; G.lastSpawn=null; const posV=__aim.test.pickPos(.03);
       C.move='none';
       const f=__aim.field(), rpx=__aim.test.rpx({rn:.03});
       const still=__make3DTestTarget(f.x0+rpx+30,f.y0+rpx+30,.03);
@@ -962,9 +962,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const oldOccluded=Aim3D.isOccluded;
       Aim3D.isOccluded=()=>true;C.mode='flick';
       out.spawnOcclusionGuard=spawnTarget({pos:{x:W/2,y:H*.52}})===null;
-      Aim3D.isOccluded=()=>false;G.view.x=0;G.view.y=0;C.mode='tracking';C.move='v';
-      const verticalSpawn=spawnTarget({pos:{x:W/2,y:H*.52},life:10});
-      out.verticalWorldMovement=!!verticalSpawn&&verticalSpawn.worldMove&&verticalSpawn.worldMove.axis[1]===1;
+      Aim3D.isOccluded=()=>false;G.view.x=0;G.view.y=0;C.mode='tracking';C.move='hv';
+      const combinedSpawn=spawnTarget({pos:{x:W/2,y:H*.52},life:10});
+      combinedSpawn.humanMotion.nextAt=0;G.t=1;moveTarget(combinedSpawn,.45);
+      out.combinedActionMovement=!!combinedSpawn&&combinedSpawn.worldMove&&combinedSpawn.moveType==='hv'&&combinedSpawn.humanMotion.mode==='jump'&&combinedSpawn.humanMotion.offset>0;
       G.targets=[];G.view.x=0;G.view.y=0;C.move='h';C.mode='flick';
       const horizontalSpawn=spawnTarget({pos:{x:W/2,y:H*.52},life:10});
       out.horizontalWorldMovement=!!horizontalSpawn&&horizontalSpawn.worldMove&&Math.abs(horizontalSpawn.worldMove.axis[0])>.5;
