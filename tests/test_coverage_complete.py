@@ -21,10 +21,10 @@ def run(b, check, new_page, close_ctx):
       run('branch-matrix-player-camera-spawn',()=>{
         const out={};
         G.phase='running';G.paused=false;G.player.x=0;G.player.z=0;G.player.height=1.7;G.player.grounded=true;G.player.jumpY=0;G.player.vy=0;
-        G.keys={w:true,shift:true,control:true};updatePlayer(.1);out.playerMove=Number.isFinite(G.player.x)&&Number.isFinite(G.player.z)&&G.player.height<1.7;
-        G.keys={space:true};updatePlayer(.05);out.jump=!G.player.grounded;G.keys={};updatePlayer(2);out.land=G.player.grounded;
+        G.keys={w:true,shift:true,control:true};T.update(.1);out.playerMove=Number.isFinite(G.player.x)&&Number.isFinite(G.player.z)&&G.player.height<1.7;
+        G.keys={space:true};T.update(.05);out.jump=!G.player.grounded;G.keys={};T.update(2);out.land=G.player.grounded;
         const oldBlock=Aim3D.isPlayerBlocked;Aim3D.isPlayerBlocked=(x,z)=>x>0.1;
-        G.player.x=0;G.player.z=0;G.keys={d:true,w:true};updatePlayer(.1);out.collisionSlide=Number.isFinite(G.player.x)&&Number.isFinite(G.player.z);
+        G.player.x=0;G.player.z=0;G.keys={d:true,w:true};T.update(.1);out.collisionSlide=Number.isFinite(G.player.x)&&Number.isFinite(G.player.z);
         Aim3D.isPlayerBlocked=oldBlock;G.keys={};
         const point=[G.player.originX,1.2,7+G.player.originZ],outside=keepTargetOutsideMoveArea(point,cameraOpts());out.spawnOutside=Number.isFinite(outside.x)&&Number.isFinite(outside.z);
         out.range=horizontalTargetRange([G.player.originX,0,0])>0&&targetMoveRange([G.player.originX,0,0],'h')>0&&targetMoveRange([G.player.originX,0,0],'none')>=0;
