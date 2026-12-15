@@ -961,8 +961,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       Aim3D.isOccluded=()=>true;C.mode='flick';
       out.spawnOcclusionGuard=spawnTarget({pos:{x:W/2,y:H*.52}})===null;
       Aim3D.isOccluded=()=>false;G.view.x=0;G.view.y=0;C.mode='tracking';C.move='hv';
+      const actionRandom=Math.random;Math.random=()=>0;
       const combinedSpawn=spawnTarget({pos:{x:W/2,y:H*.52},life:10});
       combinedSpawn.humanMotion.nextAt=0;G.t=1;moveTarget(combinedSpawn,.45);
+      Math.random=actionRandom;
       out.combinedActionMovement=!!combinedSpawn&&combinedSpawn.worldMove&&combinedSpawn.moveType==='hv'&&combinedSpawn.humanMotion.mode==='jump'&&combinedSpawn.humanMotion.offset>0;
       G.targets=[];G.view.x=0;G.view.y=0;C.move='h';C.mode='flick';
       const horizontalSpawn=spawnTarget({pos:{x:W/2,y:H*.52},life:10});
