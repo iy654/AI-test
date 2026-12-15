@@ -911,7 +911,8 @@ function render(){
     kick:S.recoil?G.rec*S.recoilAmt:0,flash:S.flash?G.flash:0,shake:S.shake?G.shake:0,
     ads:G.ads,reload:G.reloadT>0?1-G.reloadT/G.reloadDuration:0,
     targetColor:C.targetColor||DEF_CFG.targetColor,
-    targets:G.targets.filter(t=>t.world3d).map(t=>({position:t.world3d.position,radius:t.world3d.radius,kind:t.kind,targetType:t.targetType,yaw:t.worldMove?.yaw,humanMotion:t.humanMotion,humanShape:HUMAN_TARGET,trackHp:t.trackHp,trackHpMax:t.trackHpMax,alpha:tScale(t),marks:t.marks}))});
+    // 2026-12-15: hitbox and renderer now consume the same target yaw; preserve drone path yaw as fallback.
+  targets:G.targets.filter(t=>t.world3d).map(t=>({position:t.world3d.position,radius:t.world3d.radius,kind:t.kind,targetType:t.targetType,yaw:t.yaw??t.worldMove?.yaw??0,humanMotion:t.humanMotion,humanShape:HUMAN_TARGET,trackHp:t.trackHp,trackHpMax:t.trackHpMax,alpha:tScale(t),marks:t.marks}))});
   updateCrosshair();return true;
 }
 
