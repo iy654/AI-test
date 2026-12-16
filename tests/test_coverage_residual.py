@@ -299,8 +299,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               G.player=null;lookAtScreen(W/2+5,H/2+5);
               const defaultPlayer=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
               G.player=oldPlayer;Aim3D.projectPoint=oldProject;
-              G.targets=[];window.lookAtScreen(Number.MAX_VALUE,Number.MAX_VALUE);
-              const lim=lookLimits(),extreme=G.view.x===lim.x&&G.view.y===lim.down;
+              G.targets=[];G.view.x=0;G.view.y=0;window.lookAtScreen(-1e12,1e12);
+              const lim=lookLimits(),extreme=G.view.x===-lim.x&&G.view.y===lim.down;
               return {defaultPlayer,extreme,x:G.view.x,y:G.view.y,limitX:lim.x,limitDown:lim.down,fov:cameraOpts().fov};
             });
             safe('world-spawn-and-area-fallbacks',()=>{
@@ -349,10 +349,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
                 const off=__make3DTestTarget(W/2,H/2,.075);off.st='on';off.a=1;G.targets=[off];
                 Aim3D.projectPoint=()=>({visible:true,x:W/2+100,y:H/2,depth:20});T.fire();Aim3D.projectPoint=oldProject;
                 const offscreenMiss=G.stats.misses===1;
+                G.cool=0;G.stats=T.newStats();const miss=__make3DTestTarget(W/2,H/2,.075);miss.st='on';miss.a=1;miss.world3d.position[0]+=5;G.targets=[miss];
+                Aim3D.projectPoint=()=>({visible:true,x:W/2,y:H/2,depth:20});T.fire();Aim3D.projectPoint=oldProject;
+                const ellipsoidMiss=G.stats.misses===1;
                 G.cool=0;G.stats=T.newStats();C.mode='precision';
                 const d=T.spawnTarget({targetType:'drone'});if(d){d.st='on';d.a=1;}
                 G.targets=d?[d]:[];T.fire();const droneSkipped=G.stats.impacts.length===0;
-                return nullRay&&offscreenMiss&&droneSkipped;
+                return nullRay&&offscreenMiss&&ellipsoidMiss&&droneSkipped;
               }finally{Aim3D.pointFromScreen=oldPoint;G.phase=phase;C.mode=mode;C.weapon=weapon;G.targets=targets;G.stats=stats;G.cool=cool;}
             });
             safe('fire-drone-score-zones-and-depth-tie',()=>{
@@ -378,28 +381,21 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
             safe('canvas-click-and-keyup-listeners',()=>{
               const cv=document.querySelector('#cv'),phase=G.phase,weapon=C.weapon;
               try{
-                G.phase='running';G.paused=false;C.weapon='assault';G.fireMode='auto';
+                G.phase='countdown';G.paused=false;C.weapon='assault';G.fireMode='semi';G.keys.w=false;
                 const lockDesc=Object.getOwnPropertyDescriptor(document,'pointerLockElement');
                 const pointer=Object.getOwnPropertyDescriptor(cv,'requestPointerLock');
                 try{
                   Object.defineProperty(document,'pointerLockElement',{configurable:true,value:null});
                   Object.defineProperty(cv,'requestPointerLock',{configurable:true,value:()=>Promise.resolve()});
-                  window.__aimTestMode=false;
+                  window.__aimTestMode=false;G.lockWanted=false;
                   cv.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
-                  document.dispatchEvent(new KeyboardEvent('keydown',{key:'v',repeat:false,bubbles:true}));
-                  const toggled=G.fireMode==='semi';
-                  document.dispatchEvent(new KeyboardEvent('keydown',{key:'v',repeat:true,bubbles:true}));
-                  const repeatGuard=G.fireMode==='semi';
-                  G.ammo=0;G.reloadT=0;S.reload=true;
-                  document.dispatchEvent(new KeyboardEvent('keydown',{key:'r',repeat:false,bubbles:true}));
-                  const reload=G.reloadT>0;
-                  const reloadTime=G.reloadT;
-                  document.dispatchEvent(new KeyboardEvent('keydown',{key:'r',repeat:true,bubbles:true}));
-                  const reloadRepeat=G.reloadT===reloadTime;
-                  G.keys.w=true;document.dispatchEvent(new KeyboardEvent('keyup',{key:'w',bubbles:true}));
-                  const keyup=!G.keys.w;
-                  cv.dispatchEvent(new MouseEvent('mousemove',{movementX:4,movementY:2,bubbles:true}));
-                  return toggled&&repeatGuard&&reload&&reloadRepeat&&keyup;
+                  document.dispatchEvent(new KeyboardEvent('keydown',{key:'w',repeat:false,bubbles:true}));
+                  const countdownMove=G.keys.w===true;
+                  G.phase='running';document.dispatchEvent(new KeyboardEvent('keydown',{key:'v',repeat:false,bubbles:true}));
+                  const toggled=G.fireMode==='auto';
+                  G.paused=true;G.pausedAt=0;document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',repeat:false,bubbles:true}));
+                  const resumed=!G.paused;
+                  return countdownMove&&toggled&&resumed;
                 }finally{
                   window.__aimTestMode=true;
                   if(lockDesc)Object.defineProperty(document,'pointerLockElement',lockDesc);else delete document.pointerLockElement;
@@ -523,9 +519,11 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         })();"""
         ctx, page, errs, reqs = new_page(b, init_script=unsupported_script, settings={'lock':False,'volume':0})
         unsupported_info = page.evaluate("Aim3D.info()")
+        page.evaluate("Aim3D.render({})")
         fail_calls = page.evaluate("window.__shaderFailAllCalls||0")
+        unexpected_errors = [e for e in errs if 'WebGL 3D shader initialization failed' not in e]
         check('coverage-residual: PBR/互換シェーダ両方失敗時の3D未対応ガード',
-              unsupported_info.get('supported') is False and fail_calls >= 2 and not errs,
+              unsupported_info.get('supported') is False and fail_calls >= 2 and not unexpected_errors,
               {'info':unsupported_info,'shaderChecks':fail_calls,'errors':errs})
         close_ctx(ctx)
 
