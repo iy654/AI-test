@@ -348,9 +348,11 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               try{
                 G.phase='running';G.paused=false;C.mode='flick';C.weapon='handgun';G.view={x:0,y:0};
                 const d=T.spawnTarget({targetType:'drone'});if(!d)return false;d.st='on';d.a=1;G.targets=[d];
-                const r=T.curR(d),base=G.stats.score;
-                window.shotAim=()=>({x:W/2+r*.5,y:H/2});G.cool=0;T.fire();const middle=G.stats.score-base===100;
-                window.shotAim=()=>({x:W/2+r*.8,y:H/2});G.cool=0;T.fire();const outer=G.stats.score-base===150;
+                let r=T.curR(d),base=G.stats.score,cx=tx(d),cy=ty(d);
+                window.shotAim=()=>({x:cx+r*.5,y:cy});G.cool=0;T.fire();const middle=G.stats.score-base===150;
+                d=T.spawnTarget({targetType:'drone'});if(!d)return false;d.st='on';d.a=1;G.targets=[d];
+                r=T.curR(d);cx=tx(d);cy=ty(d);const beforeOuter=G.stats.score;
+                window.shotAim=()=>({x:cx+r*.8,y:cy});G.cool=0;T.fire();const outer=G.stats.score-beforeOuter===100;
                 window.shotAim=()=>({x:W/2,y:H/2});G.cool=0;G.stats=T.newStats();
                 const a=__make3DTestTarget(W/2,H/2,.075),b=__make3DTestTarget(W/2,H/2,.075);
                 a.id=30001;b.id=30002;a.st=b.st='on';a.a=b.a=1;G.targets=[a,b];T.fire();
