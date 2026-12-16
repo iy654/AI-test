@@ -1,8 +1,18 @@
-import json, sys, time, math
+import atexit, json, os, sys, time, math
+from functools import partial
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from threading import Thread
 from playwright.sync_api import sync_playwright
 from v8_coverage import legacy_merge, merge_precise_coverage
 
-URL = 'file://' + __import__('os').path.abspath(__import__('os').path.join(__import__('os').path.dirname(__file__), '..', 'index.html')) + ''
+# 2026-12-16: file://ではlocalStorageの永続性が保証されないため、実ブラウザ同様のHTTP localhost配信で回帰テストする。
+_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+_HTTP_SERVER = ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, directory=_REPO_ROOT))
+Thread(target=_HTTP_SERVER.serve_forever, daemon=True).start()
+# atexitは後登録から実行されるため、先にshutdown、続いてsocket closeとなる。
+atexit.register(_HTTP_SERVER.server_close)
+atexit.register(_HTTP_SERVER.shutdown)
+URL = f'http://127.0.0.1:{_HTTP_SERVER.server_port}/index.html'
 RESULTS = []
 COVERAGE_DATA = []
 COVERAGE_SESSIONS = {}
@@ -29,8 +39,10 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720), init_script=None)
     s.update(settings or {})
     c = {'mode': 'flick', 'time': 8, 'diff': 'normal', 'move': 'none', 'freq': 'mid', 'droneEnabled': False}
     c.update(cfg or {})
-    # 2026-12-15: file:// の再読込で window.name が初期化される環境があるため、テスト初期値の二重投入防止には同一タブで再読込後も維持される sessionStorage を使用する。
-    page.add_init_script("window.__aimTestMode = true; if (window.name !== '__aim_test_seeded') { localStorage.setItem('aimtrainer.settings.v1', %s); localStorage.setItem('aimtrainer.config.v1', %s); localStorage.setItem('aimtrainer.drone-visible-v2','1'); window.name='__aim_test_seeded'; }" % (json.dumps(json.dumps(s)), json.dumps(json.dumps(c))))
+    # 2026-12-16 16:13 JST: file://用のwindow.name初期値ガードはHTTP localhost移行で不要。旧方式は再利用しない理由を残してコメントアウト。
+    # page.add_init_script("window.__aimTestMode = true; if (window.name !== '__aim_test_seeded') { localStorage.setItem('aimtrainer.settings.v1', %s); localStorage.setItem('aimtrainer.config.v1', %s); localStorage.setItem('aimtrainer.drone-visible-v2','1'); window.name='__aim_test_seeded'; }" % (json.dumps(json.dumps(s)), json.dumps(json.dumps(c))))
+    # 2026-12-16: sessionStorageで初期値投入を一度に限定し、HTTP localhost上のlocalStorage実データを再読込後も検証する。
+    page.add_init_script("window.__aimTestMode = true; if (sessionStorage.getItem('__aim_test_seeded') !== '1') { localStorage.setItem('aimtrainer.settings.v1', %s); localStorage.setItem('aimtrainer.config.v1', %s); localStorage.setItem('aimtrainer.drone-visible-v2','1'); sessionStorage.setItem('__aim_test_seeded','1'); }" % (json.dumps(json.dumps(s)), json.dumps(json.dumps(c))))
     if init_script: page.add_init_script(init_script)
     # Keep test-only helpers available after page.reload(); the helper resolves
     # game functions at call time, after the application scripts have loaded.
@@ -404,7 +416,7 @@ def run(playwright_browser):
     check('2回目も正常にrunningへ', wait_phase(p, 'running', 12))
     check('2回目で標的が出現し統計がリセットされる', wait_target(p) is not None and st(p)['stats']['shots'] == 0)
     check('Escで中止→メニューへ戻れる', (p.keyboard.press('Escape') or True) and (p.click('#btnQuit') or True) and st(p)['phase'] == 'menu' and p.is_visible('#menu'))
-    check('エラー・外部通信なし(1)', not errs and all(u.startswith('file:') or u.startswith('data:') or u.startswith('blob:') for u in reqs), (errs, [u for u in reqs if not u.startswith('file:')]))
+    check('エラー・外部通信なし(1)', not errs and all(u.startswith('http://127.0.0.1:') or u.startswith('data:') or u.startswith('blob:') for u in reqs), (errs, [u for u in reqs if not u.startswith('file:')]))
     close_ctx(ctx)
 
     # WebGL-unavailable fallback is a supported runtime path and must remain error-free.
