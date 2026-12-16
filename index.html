@@ -291,6 +291,32 @@ function params() {
 function rpx(t) { return t.rn * unitR() * 1.0; }                  // 標的の基準半径(px)
 function tScale(t) { return t.st === 'in' ? t.a : t.st === 'out' ? t.a : 1; }
 function curR(t){if(!t.world3d||!Aim3D?.projectPoint)return NaN;const c=cameraOpts(),regions=humanRegions(t,c);if(regions.length>1){const head=regions.find(q=>q.part==='head'),body=regions.find(q=>q.part==='body');return Math.max(body.sx,body.sy,Math.abs(head.y-body.y)+head.sy);}const p=Aim3D.projectPoint(t.world3d.position,c);return p&&p.visible?t.world3d.radius*W/(2*Math.tan(c.fov*Math.PI/360)*p.depth)*(.35+.65*tScale(t)):NaN;}
+/*
+ * Tracking uses the same visible-part + 3D ray intersection rule as fire().
+ * Ground targets must intersect the crosshair ray inside the projected head
+ * or torso silhouette. Drones retain their existing projected circular test.
+ */
+function trackingContact(t,camera=cameraOpts(),ray=screenRay(W/2,H/2,camera)){
+  if(!t?.world3d||!Aim3D?.projectPoint)return null;
+  if(t.targetType==='drone'){
+    const projection=Aim3D.projectPoint(t.world3d.position,camera),radius=curR(t);
+    if(!projection?.visible||projection.depth<=.05||!Number.isFinite(radius)||radius<=0)return null;
+    return Math.hypot(W/2-projection.x,H/2-projection.y)<=radius
+      ?{t,depth:projection.depth,part:'drone'}:null;
+  }
+  if(!ray)return null;
+  const forwardDepth=ray.direction.reduce((sum,v,i)=>sum+v*ray.forward[i],0);
+  let first=null;
+  for(const region of humanRegions(t,camera)){
+    const nx=(W/2-region.x)/Math.max(1,region.sx),ny=(H/2-region.y)/Math.max(1,region.sy),q=Math.hypot(nx,ny);
+    if(q>1)continue;
+    const distance=rayEllipsoidDistance(ray,region);
+    if(distance==null)continue;
+    const depth=distance*forwardDepth;
+    if(!first||depth<first.depth)first={t,depth,part:region.part};
+  }
+  return first;
+}
 function targetYaw(t){return Number(t?.yaw??t?.worldMove?.yaw??0)||0;}
 function humanRegions(t,camera=cameraOpts()){
   if(!t?.world3d||t.targetType==='drone')return [];
@@ -709,11 +735,18 @@ function update(dt) {
   } else if (C.mode === 'tracking') {
     // 2026-12-14: old tracking only accumulated aim time and never retired its target; replaced by HP, scoring, and a respawn cycle.
     // const t=G.targets[0]; G.stats.trackTotal+=dt; if(Math.hypot(e.x-tx(t),e.y-ty(t))<=curR(t))G.stats.trackT+=dt;
-    const e=effAim(),trackingTargets=activeTargets().filter(t=>t.st==='on'&&t.trackHp!=null);
+    const trackingTargets=activeTargets().filter(t=>t.st==='on'&&t.trackHp!=null);
     if(trackingTargets.length)G.stats.trackTotal+=dt;
-    const aimed=trackingTargets.map(t=>({t,x:tx(t),y:ty(t),radius:curR(t)})).filter(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)&&Number.isFinite(q.radius)&&q.radius>0&&Math.hypot(e.x-q.x,e.y-q.y)<=q.radius).sort((a,b)=>Math.hypot(e.x-a.x,e.y-a.y)/a.radius-Math.hypot(e.x-b.x,e.y-b.y)/b.radius)[0];
-    if(aimed){const t=aimed.t,scoredDt=Math.min(dt,(t.trackHp??TRACKING_HP)/TRACKING_DAMAGE_PER_SEC);G.stats.trackT+=scoredDt;t.trackHp=Math.max(0,(t.trackHp??TRACKING_HP)-dt*TRACKING_DAMAGE_PER_SEC);
-      if(t.trackHp<=0){G.stats.trackingKills++;killTarget(t);}
+    const ray=screenRay(W/2,H/2,cameraOpts());
+    // A target contributes HP damage and tracking time only while the actual
+    // crosshair ray intersects its visible hit geometry.
+    const aimed=trackingTargets.map(t=>trackingContact(t,cameraOpts(),ray)).filter(Boolean).sort((a,b)=>a.depth-b.depth)[0];
+    if(aimed){
+      const t=aimed.t,remainingHp=Math.max(0,t.trackHp??TRACKING_HP);
+      const scoredDt=Math.min(dt,remainingHp/TRACKING_DAMAGE_PER_SEC);
+      G.stats.trackT+=scoredDt;
+      t.trackHp=Math.max(0,remainingHp-scoredDt*TRACKING_DAMAGE_PER_SEC);
+      if(t.trackHp<=1e-8){t.trackHp=0;G.stats.trackingKills++;killTarget(t);}
     }
     if(activeGroundTargets().length===0){
       G.trackSpawnT=Math.max(0,G.trackSpawnT-dt);
@@ -928,7 +961,7 @@ function updateHUD() {
   $('hAcc').textContent = s.shots ? (s.hits / s.shots * 100).toFixed(1) + '%' : '-';
   $('hShotStats').style.display=C.mode==='tracking'?'none':'';
   // 2026-12-14: 左上に追従HPを重ねていたHUD更新は無効化。標的上部の3Dバーを使用。
-  // const trackTarget=activeTargets().find(t=>t.trackHp!=null); $('hTrackHp').textContent=trackTarget?Math.ceil(trackTarget.trackHp)+'%':'次の標的';
+  // 2026-12-16 09:16 JST: 旧HUDの単一標的HP表示は複数標的・3D接触判定の現行表示設計で使用しないため停止。\n  // const trackTarget=activeTargets().find(t=>t.trackHp!=null); $('hTrackHp').textContent=trackTarget?Math.ceil(trackTarget.trackHp)+'%':'次の標的';
   const left = G.phase === 'countdown' ? G.limit : Math.max(0, G.limit - G.t); $('hTime').textContent = left.toFixed(1);
   $('hReady').textContent = G.reloadT>0 ? 'リロード '+G.reloadT.toFixed(1)+'s' : G.cool > 0 ? '射撃間隔' : (weaponInfo().automatic ? (G.fireMode === 'auto' ? 'AUTO' : 'SEMI') : 'SEMI');
   const rangeTarget=G.targets.find(t=>t.world3d&&Number.isFinite(tx(t)));$('hAmmo').textContent=(S.reload?'／ '+G.ammo+' / '+weaponInfo().mag:'／ 弾数無制限')+(rangeTarget?' ／ '+rangeTarget.world3d.distance.toFixed(0)+'m':'')+(G.ads>0.5?' ／ ADS':'');
@@ -1093,7 +1126,7 @@ window.__aim = {
     addPop, render, updateCrosshair, updateHUD, requestLock,
     releaseLock, refreshMenu, setCfg, fmtMs, delta, showResult, startLoop,
     stopLoop, loop, condKey, activeTargets, unitR, rpx, curR, tx, ty, pct, newStats, quitToMenu, setCue, weaponInfo, weaponCooldown, WEAPONS,
-    lookLimits, clampView, reachBox, lookBy, mouseLookBy, softStep, LOOK, pixelsPerDegree, viewYawDegrees, humanRegions, screenRay, rayEllipsoidDistance, HUMAN_TARGET,
+    lookLimits, clampView, reachBox, lookBy, mouseLookBy, softStep, LOOK, pixelsPerDegree, viewYawDegrees, humanRegions, screenRay, rayEllipsoidDistance, trackingContact, HUMAN_TARGET,
     getAudio: () => AC, setAudio: value => { AC = value; }
   }
 };
