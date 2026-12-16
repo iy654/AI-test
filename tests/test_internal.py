@@ -162,6 +162,38 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     }""");
     check('内部: 地面標的と追従標的が水平ワールド境界で反転する', r == {'right': True, 'left': True, 'tracking': True, 'trackingLeft': True, 'trackingH': True}, r)
 
+    # Tracking: HP and score advance only while the crosshair ray intersects the visible 3D human target.
+    tracking = p.evaluate("""() => {
+      const saved={mode:C.mode,phase:G.phase,targets:G.targets,stats:G.stats,t:G.t,limit:G.limit,trackSpawnT:G.trackSpawnT,keys:G.keys,ads:G.ads};
+      try {
+        C.mode='tracking'; G.phase='running'; G.paused=false; G.t=1; G.limit=9999; G.trackSpawnT=999;
+        G.keys=Object.create(null); G.ads=0; G.stats=newStats();
+        const target=__make3DTestTarget(W/2,H/2,.05);
+        target.targetType='ground';target.trackHp=100;target.trackHpMax=100;
+        const origin=target.world3d.position.slice(); G.targets=[target];
+        // Move the whole target laterally: the crosshair no longer intersects its visible 3D shape.
+        target.world3d.position[0]+=2;
+        update(.2);
+        const miss={hp:target.trackHp,trackT:G.stats.trackT,score:Math.round(G.stats.trackT*TRACKING_SCORE_PER_SEC)};
+        target.world3d.position=origin.slice(); update(.4);
+        const hit={hp:target.trackHp,trackT:G.stats.trackT,score:Math.round(G.stats.trackT*TRACKING_SCORE_PER_SEC)};
+        target.world3d.position[0]+=2; update(.2);
+        const paused={hp:target.trackHp,trackT:G.stats.trackT,score:Math.round(G.stats.trackT*TRACKING_SCORE_PER_SEC)};
+        target.world3d.position=origin.slice(); update(.6);
+        const completed={hp:target.trackHp,trackT:G.stats.trackT,kills:G.stats.trackingKills,score:Math.round(G.stats.trackT*TRACKING_SCORE_PER_SEC),state:target.st};
+        return {miss,hit,paused,completed};
+      } finally {
+        C.mode=saved.mode;G.phase=saved.phase;G.targets=saved.targets;G.stats=saved.stats;G.t=saved.t;G.limit=saved.limit;G.trackSpawnT=saved.trackSpawnT;G.keys=saved.keys;G.ads=saved.ads;
+      }
+    }""")
+    check('トラッキング: 照準が3D標的から外れている間はHP・スコアが変化しない',
+          tracking['miss']['hp']==100 and tracking['miss']['trackT']==0 and tracking['miss']['score']==0 and
+          tracking['hit']['hp']==60 and abs(tracking['hit']['trackT']-.4)<1e-8 and tracking['hit']['score']==20 and
+          tracking['paused']['hp']==60 and abs(tracking['paused']['trackT']-.4)<1e-8 and tracking['paused']['score']==20, tracking)
+    check('トラッキング: 有効照準の累計1秒でHP0・撃破、追従スコア50点',
+          tracking['completed']['hp']==0 and abs(tracking['completed']['trackT']-1)<1e-8 and
+          tracking['completed']['kills']==1 and tracking['completed']['score']==50, tracking)
+
     # Session state, update modes, animation removal and early returns.
     r = p.evaluate("""() => {
       C.mode='tracking'; G.targets=[]; __aim.test.beginRun();
