@@ -99,6 +99,19 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
  const B=(px,py,pz,w,h,d,k)=>matBox(px,py,pz,w,h,d,mat[k].c,mat[k].r,mat[k].m);
  const CZ=(px,py,pz,r,len,k)=>matCylZ(px,py,pz,r,len,mat[k].c,mat[k].r,mat[k].m);
  const CY=(px,py,pz,r,h,k)=>matCyl(px,py,pz,r,h,mat[k].c,12,mat[k].r,mat[k].m);
+ // 2026-12-16 13:10 JST: 旧簡易武器モデル群は、部位別roughness/metalness属性と武器固有ディテールを追加する対応で実行対象外。
+ // 代替処理: 下記のmatBox/CZ/CYと武器カテゴリ別モデル定義。旧描画を復元する場合は新材質属性と頂点stride=11を維持すること。
+ /*
+ // 旧実装（コメントアウト保存）
+ let start=a.length,ads=o.ads||0,reloadDip=Math.sin(Math.PI*Math.max(0,Math.min(1,o.reload||0)))*.32,type=o.weapon||'assault',siteX={handgun:-.12,shotgun:0,sniper:0,assault:.18,smg:.19}[type]||0,siteY={handgun:.15,shotgun:.16,sniper:.24,assault:.23,smg:.19}[type]||.2;let x=1.02*(1-ads)-siteX*ads,y=-.78*(1-ads)-siteY*ads-.42*ads-reloadDip,z=-2.1-(o.kick||0)*.08+.48*ads,metal=[.18,.21,.22],dark=[.06,.075,.08],steel=[.42,.46,.47],wood=[.25,.19,.12];
+ // Five viewmodels use distinct receiver, barrel, stock, magazine and sight silhouettes.
+ if(type==='handgun'){box(x,y,z-.18,.34,.18,.48,metal);box(x,y+.11,z-.2,.3,.045,.42,steel);box(x,y+.015,z-.55,.095,.09,.34,dark);box(x,y-.20,z+.02,.19,.32,.20,dark);box(x,y-.30,z+.03,.17,.07,.14,wood);box(x+.19,y-.08,z-.29,.045,.035,.15,dark);box(x-.12,y+.15,z-.12,.035,.04,.08,steel);box(x+.12,y+.16,z-.08,.045,.045,.16,steel);}
+ else if(type==='shotgun'){box(x,y,z+.03,.38,.23,.55,wood);box(x,y+.02,z-.43,.31,.18,.35,metal);box(x,y+.04,z-.95,.18,.15,.78,steel);cylZ(x-.065,y+.015,z-.88,.052,.92,dark);cylZ(x+.065,y+.015,z-.88,.052,.92,dark);box(x,y-.12,z-.44,.30,.13,.35,wood);box(x,y-.22,z+.20,.22,.28,.22,dark);box(x,y+.16,z-.20,.055,.045,.18,steel);}
+ else if(type==='sniper'){box(x,y,z+.20,.36,.22,.78,wood);box(x,y+.02,z-.38,.28,.17,.50,metal);cylZ(x,y+.025,z-1.15,.052,1.38,steel);box(x,y+.23,z-.46,.09,.12,.55,dark);cyl(x,y+.24,z-.38,.125,.32,dark,12);cyl(x,y+.24,z-.70,.105,.12,steel,12);box(x,y-.26,z-.55,.045,.32,.06,steel);box(x+.14,y-.26,z-.55,.045,.32,.06,steel);box(x,y-.12,z-.24,.17,.28,.16,dark);}
+ else if(type==='smg'){box(x,y,z-.08,.34,.19,.42,metal);box(x,y+.10,z-.11,.29,.045,.34,steel);box(x,y+.015,z-.53,.105,.10,.34,dark);box(x,y-.20,z+.12,.20,.34,.18,dark);box(x,y-.24,z-.38,.15,.34,.15,dark);box(x,y+.19,z-.08,.13,.075,.17,dark);box(x,y-.10,z-.27,.19,.12,.21,steel);box(x-.19,y,z-.12,.045,.09,.30,steel);box(x+.19,y,z-.12,.045,.09,.30,steel);}
+ else {box(x,y,z+.18,.36,.20,.68,wood);box(x,y,z-.25,.34,.20,.45,metal);box(x,y+.02,z-.68,.22,.15,.48,steel);cylZ(x,y+.02,z-1.02,.052,.76,dark);box(x,y-.28,z-.11,.19,.38,.19,dark);box(x,y+.18,z-.27,.18,.09,.23,dark);box(x,y+.23,z-.29,.11,.06,.19,steel);box(x,y-.13,z-.48,.18,.25,.13,dark);box(x,y-.02,z-.68,.30,.12,.22,wood);box(x-.19,y+.10,z-.24,.045,.07,.38,steel);box(x+.19,y+.10,z-.24,.045,.07,.38,steel);box(x,y+.24,z-.25,.08,.08,.34,dark);box(x,y+.29,z-.25,.045,.045,.26,steel);}
+ meta.weaponParts=(a.length-start)/9;const gunData=new Float32Array(a.slice(start));gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,gunData);gl.drawArrays(gl.TRIANGLES,env,gunData.length/9);a.length=start;
+ */
  // 2026-12-16: 既存の5カテゴリと配置・ADS位置を維持し、部位ごとにroughness/metalnessを明示。
  if(type==='handgun'){
    B(x,y,z-.18,.34,.18,.48,'coated');B(x,y+.11,z-.2,.30,.045,.42,'steel');B(x,y+.015,z-.55,.095,.09,.34,'steel');
