@@ -180,7 +180,15 @@ def run(playwright_browser):
     check('標的が出現する', t is not None)
     # 2026-12-15: 胴体命中テストは選択した標的だけを残し、別標的の頭部を誤って採点しない。
     if t:
-        p.evaluate('(id) => { G.targets = G.targets.filter(q => q.id === id); }', t['id'])
+        # 2026-12-16: ランダム生成位置が視野外になるケースで照準/射撃テストが不安定にならないよう、
+        # 生成した実標的を中央20mの3D座標へ固定し、射撃判定だけを決定的に検証する。
+        p.evaluate("""(id) => {
+          G.targets = G.targets.filter(q => q.id === id);
+          const q=G.targets[0],cam=cameraOpts(),point=Aim3D.pointFromScreen(W/2,H/2,20,cam);
+          point[1]-=HUMAN_TARGET.height*HUMAN_TARGET.bodyCenter;
+          q.world3d.position=point;q.world3d.distance=20;
+        }""", t['id'])
+        t = [q for q in tg(p) if q['id'] == t['id']][0]
     fld = p.evaluate('__aim.field()')
     aim_at(p, t['x'], t['y'])
     a = st(p)['aim']
