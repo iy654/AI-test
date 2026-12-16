@@ -8,7 +8,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('武器選択肢が指定順（ハンドガン→SMG→アサルト→ショットガン→スナイパー）で表示される',
           [x[0] for x in weapon_options] == ['handgun','smg','assault','shotgun','sniper'], weapon_options)
     check('武器選択肢の表示名が各武器IDと一致する',
-          [x[1] for x in weapon_options] == ['ハンドガン','SMG（サブマシンガン）','アサルトライフル','ショットガン','スナイパーライフル'], weapon_options)
+          [x[1] for x in weapon_options] == ['ハンドガン','サブマシンガン','アサルトライフル','ショットガン','スナイパーライフル'], weapon_options)
     close_ctx(ctx)
 
     # ---- フリック: 撃破まで維持・重なり・移動の滑らかさ ----
