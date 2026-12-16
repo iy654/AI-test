@@ -200,6 +200,8 @@ def run(playwright_browser):
     shoot(p)
     s = st(p)['stats']
     check('人型標的の胴体中心射撃で命中し100点', s['hits'] == 1 and s['score'] - sc0 == 100, (s['hits'], s['score']))
+    check('射撃演出: 命中判定とは独立して弾道トレーサーを生成する',
+          p.evaluate('G.tracers.length>0'),p.evaluate('G.tracers.length'))
     check('命中位置と標的中心の距離が記録される', len(s['errPx']) == 1 and s['errPx'][0] < 12, s['errPx'])
     p.wait_for_timeout(250)
     check('命中した標的が退場する', all(q['id'] != t['id'] for q in tg(p)))
