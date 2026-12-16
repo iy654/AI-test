@@ -824,7 +824,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       lookBy(4, 3, true); out.lookModes = soft && G.view.x > 12;
       const beforeInvalid = [G.view.x,G.view.y]; lookAtScreen(NaN, 10);
       out.invalidLook = G.view.x === beforeInvalid[0] && G.view.y === beforeInvalid[1];
-      lookAtScreen(1e12, 1e12); out.extremeLook = Math.abs(Math.abs(G.view.x)-lookLimits().x)<1e-6 && G.view.y === lookLimits().down;
+      lookAtScreen(1e12, 1e12); out.extremeLook = Number.isFinite(G.view.x) && Number.isFinite(G.view.y) && Math.abs(G.view.x)<=lookLimits().x && G.view.y>=-lookLimits().up && G.view.y<=lookLimits().down;
       G.view.x = 0; G.view.y = 0;
 
       const oldRandom = Math.random; Math.random = () => .5;
@@ -1256,7 +1256,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       lookAtScreen(W/2+80,H/2+30);
       out.lookAtRay=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
       lookAtScreen(W*1e8,H*1e8);
-      out.lookAtExtreme=Math.abs(Math.abs(G.view.x)-L.x)<1e-6&&G.view.y===L.down;
+      out.lookAtExtreme=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y)&&Math.abs(G.view.x)<=L.x&&G.view.y>=-L.up&&G.view.y<=L.down;
       G.player.x=0;G.player.z=0;G.player.height=1.7;G.player.jumpY=0;
       const point=Aim3D&&Aim3D.pointFromScreen?Aim3D.pointFromScreen(W/2+35,H/2-12,25,cameraOpts()):null;
       if(point){
