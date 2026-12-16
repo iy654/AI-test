@@ -22,6 +22,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     info=p.evaluate("Aim3D.info()")
     check('3D: 地面・森林・草・岩・雲・山のメッシュが生成される',
           info.get('supported') and info.get('vertices',0)>100000 and info.get('trees',0)>=60 and info.get('grass',0)>=5000 and info.get('rocks',0)>=500 and info.get('clouds',0)>=10 and info.get('mountains',0)>=3, info)
+    lightingInfo=p.evaluate("""() => {const i=Aim3D.info();return {model:i.lightingModel,softShadowLayers:i.softShadowLayers,targetShadows:i.targetShadows};}""")
+    check('照明: 空方向光と太陽方向光を組み合わせる',
+          lightingInfo['model']=='hemisphere-plus-directional',lightingInfo)
+    check('影: 樹木・岩の接地影を4段階の濃淡で生成する',
+          lightingInfo['softShadowLayers']>=400,lightingInfo)
+    check('影: 標的接地影の診断カウンターが公開される',
+          'targetShadows' in lightingInfo,lightingInfo)
     detailInfo=p.evaluate("Aim3D.info()")
     check('環境形状: 広葉樹の葉群が複数メッシュとして生成される',
           detailInfo.get('foliageClusters',0)>=200,detailInfo)
