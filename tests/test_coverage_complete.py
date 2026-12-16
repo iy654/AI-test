@@ -298,6 +298,6 @@ def run(b, check, new_page, close_ctx):
       return out;
     }""")
     check('coverage-residual: 3D追従接触・射線・楕円体交差・標的再出現の追加経路',
-      Object.values(residual).every(v=>v===true),residual)
+      all(v is True for v in residual.values()),residual)
     close_ctx(ui_ctx)
     close_ctx(ctx)
