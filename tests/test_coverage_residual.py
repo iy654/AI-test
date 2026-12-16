@@ -169,8 +169,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               try{
                 G.phase='running';G.paused=false;G.targets=[];C.mode='tracking';G.trackSpawnT=0;
                 Aim3D.isOccluded=()=>true;T.update(.02);const trackingRetry=G.trackSpawnT>0;
-                Aim3D.isOccluded=oldOcc;C.mode='flick';G.targets=[];G.spawnQueued=1;T.update(.02);
-                const queued=G.spawnQueued===1;
+                C.mode='flick';G.targets=[];G.spawnQueued=1;T.update(.02);
+                const queued=G.spawnQueued===1;Aim3D.isOccluded=oldOcc;
                 C.mode='flick';C.droneEnabled=true;C.droneMax='1';G.droneSpawnT=0;
                 const drone=T.spawnTarget({targetType:'drone'});G.targets=drone?[drone]:[];
                 T.update(.02);const capped=G.targets.filter(x=>x.targetType==='drone').length===1;
@@ -197,7 +197,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
                 h.id=10001;far.id=10002;h.st=far.st='on';h.a=far.a=1;
                 far.world3d.position[2]-=4;G.targets=[far,h];T.fire();
                 const impact=G.stats.impacts.length===1;
-                G.cool=0;G.targets=[{id:10003,targetType:'ground',st:'on',a:1,world3d:{position:[0,0,-20],radius:.1}}];
+                G.cool=0;G.targets=[{id:10003,targetType:'ground',st:'on',a:1,world3d:{position:[0,0,-20],distance:20,radius:.1}}];
                 T.fire();const missImpact=G.stats.impacts.length===2;
                 return impact&&missImpact;
               }finally{G.phase=phase;C.mode=mode;C.weapon=weapon;G.targets=targets;G.stats=stats;G.cool=cool;G.ammo=ammo;S.reload=reload;}
