@@ -154,10 +154,10 @@ AI-testは、ブラウザ上で動作するFPS形式のエイム・射撃訓練�
 - GitHub main: https://github.com/iy654/AI-test
 - 基準コミット: https://github.com/iy654/AI-test/commit/27ca637cd0ccf7994fcc38de5b39937501bd597b
 - README: https://github.com/iy654/AI-test/blob/main/README.md
-- 詳細内部設計: 同じBoxフォルダの `AI-test_現行成果物・完全再現仕様書_v1.5_20261215.md`
+- 詳細内部設計: 同じBoxフォルダの `AI-test_現行成果物・完全再現仕様書_v1.6_20261216.md`
 - 描画品質ギャップ: https://github.com/iy654/AI-test/blob/main/docs/graphics_realism_gap.md
 
 ## 15. 変更履歴
 | Version | Date | Description |
 |---|---|---|
-| 1.5 | 2026-12-15 | GitHub mainの最新コミット#11を基準に外部設計を作成。現行機能・画面・操作・制約を整理。 |
+| 1.5 | 2026-12-15 | GitHub mainの最新コミット#11を基準に外部設計を作成。現行機能・画面・操作・制約を整理。 |\n| 1.6 | 2026-12-16 | トラッキング時の地面型標的HP・スコア判定を3D頭部／胴体の実形状判定に統一。照準が外れた場合のHP・スコア停止、累計1秒で撃破する仕様を追加。実装候補ブランチ fix/tracking-hitbox-20261216 を反映。 |
