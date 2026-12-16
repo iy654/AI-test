@@ -39,4 +39,13 @@ jobs:
           python -m playwright install --with-deps chromium
       # The all target includes test_coverage_paths.py (real WebGL/fallback) and test_coverage_expansion.py (application logic, lifecycle, boundary and storage-error paths).
       - name: Run all browser regression, edge-case and coverage-expansion tests
-        run: python tests/test_aim.py all
+        shell: bash
+        run: python tests/test_aim.py all 2>&1 | tee test-run.log
+      # Keep the full test log (including the V8 coverage summary and uncovered-block list) for every run.
+      - name: Upload test log and coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-log
+          path: test-run.log
+          if-no-files-found: warn

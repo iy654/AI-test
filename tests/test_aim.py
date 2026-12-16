@@ -1,5 +1,6 @@
 import json, sys, time, math
 from playwright.sync_api import sync_playwright
+from v8_coverage import legacy_merge, merge_precise_coverage
 
 URL = 'file://' + __import__('os').path.abspath(__import__('os').path.join(__import__('os').path.dirname(__file__), '..', 'index.html')) + ''
 RESULTS = []
@@ -65,18 +66,24 @@ def close_ctx(ctx):
         except Exception: pass
     ctx.close()
 
+def coverage_label(script):
+    url = script.get('url', '')
+    if url.endswith('renderer3d.js'):
+        return 'renderer3d.js'
+    if url.endswith('index.html'):
+        return 'index.html'
+    return None
+
 def coverage_report():
-    ranges, names = {}, {}
-    for script in COVERAGE_DATA:
-        url = script.get('url', '')
-        if not (url.endswith('index.html') or url.endswith('renderer3d.js')):
-            continue
-        source_name = 'renderer3d.js' if url.endswith('renderer3d.js') else 'index.html'
-        for fn in script.get('functions', []):
-            for r in fn.get('ranges', []):
-                key = (source_name, r['startOffset'], r['endOffset'])
-                ranges[key] = max(r['count'], ranges.get(key, 0))
-                names[key] = fn.get('functionName') or '<anonymous>'
+    # 2026-12-16: 複数ブラウザコンテキストのV8ブロックカバレッジは、V8の継承規則（親と同じ実行回数の
+    # 子範囲は出力されない）に従って結合する。旧方式（出力された範囲のmax）は、別コンテキストで
+    # 実行済みの範囲を未実行と誤判定していた。詳細・検証は tests/v8_coverage.py と
+    # tests/test_v8_coverage_merge.py。計測対象の除外や閾値の変更は行っていない。
+    ranges, names = merge_precise_coverage(COVERAGE_DATA, coverage_label)
+    legacy_ranges, _ = legacy_merge(COVERAGE_DATA, coverage_label)
+    legacy_covered = sum(1 for count in legacy_ranges.values() if count > 0)
+    print('JS V8 legacy max-merge (参考・実行済み範囲を未実行と誤判定する旧方式): %d/%d (%.2f%%)' % (
+        legacy_covered, len(legacy_ranges), 100.0 * legacy_covered / len(legacy_ranges) if legacy_ranges else 0.0), flush=True)
     total = len(ranges)
     covered = sum(1 for count in ranges.values() if count > 0)
     pct = 100.0 * covered / total if total else 0.0
@@ -374,6 +381,9 @@ if __name__ == '__main__':
         import test_coverage_expansion
         import test_coverage_residual
         import test_coverage_complete
+        import test_v8_coverage_merge
+        # Browser-free unit checks of the coverage measurement itself (tests/v8_coverage.py).
+        if which in ('all', 'coverage'): run_module('v8-coverage-merge', lambda: test_v8_coverage_merge.run(check))
         if which in ('all', 'core'): run_module('core', lambda: run(b))
         if which in ('all', 'modes'): run_module('modes', lambda: test_modes.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot))
         if which in ('all', 'edge'): run_module('edge', lambda: test_edge_cases.run(b, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot))
