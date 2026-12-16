@@ -209,10 +209,10 @@ def run(playwright_browser):
         const p=Aim3D.projectPoint(Aim3D.muzzlePoint(cam),cam);
         out[weapon]={x:p.x,y:p.y,depth:p.depth};
       }
-      return out;
+      return {centerX:W/2,weapons:out};
     }""")
     check('射撃演出: 武器別の銃口位置が射撃カメラ上に投影できる',
-          all(q['x']>W/2 and q['depth']>0 for q in tracerOrigins.values()),tracerOrigins)
+          all(q['x']>tracerOrigins['centerX'] and q['depth']>0 for q in tracerOrigins['weapons'].values()),tracerOrigins)
     check('命中位置と標的中心の距離が記録される', len(s['errPx']) == 1 and s['errPx'][0] < 12, s['errPx'])
     p.wait_for_timeout(250)
     check('命中した標的が退場する', all(q['id'] != t['id'] for q in tg(p)))
