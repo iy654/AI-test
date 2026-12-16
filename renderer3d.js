@@ -64,7 +64,7 @@ function weaponViewmodelPose(o={}){
  const ads=Math.max(0,Math.min(1,o.ads||0)),type=o.weapon||'assault';
  const sightHeight={handgun:.155,shotgun:.135,sniper:.24,assault:.35,smg:.30}[type]??.35;
  const sightZ={handgun:-.10,shotgun:-1.30,sniper:-.55,assault:-.30,smg:-.18}[type]??-.30;
- // 2026-12-16 13:18 JST: cylZ()は開始Zから-Z方向へlen全長を延ばす仕様。半長として扱った旧暫定値を修正し、各モデルの実際の銃身終端に合わせる。
+ // 2026-12-16 13:54 JST: cylZ()は開始Zから-Z方向へlen全長を延ばす仕様。半長として扱った旧暫定値を修正し、各モデルの実際の銃身終端に合わせる。
  const muzzleOffsetZ={handgun:-.72,shotgun:-1.80,sniper:-2.53,assault:-1.78,smg:-.70}[type]??-1.78;
  const muzzleOffsetY={handgun:.015,shotgun:.015,sniper:.025,assault:.02,smg:.015}[type]??.02;
  const reloadDip=Math.sin(Math.PI*Math.max(0,Math.min(1,o.reload||0)))*.32;
@@ -152,7 +152,7 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
  // FPSのビューモデルはワールドカメラと分離し、旋回・上下視点移動でも画面右下に固定する
  const vmFov=2*Math.atan(Math.tan((o.baseFov||90)*Math.PI/360)/(w/h)),vm=mult(persp(vmFov,w/h,.1,420),view([0,0,0],[0,0,-1]));gl.uniformMatrix4fv(L.m,false,vm);gl.uniform3f(L.cameraPos,0,0,0);gl.uniform1f(L.weaponPass,1);
  weaponMotion=Math.max(0,Math.min(1,o.inspect||0));
- // 2026-12-16 13:10 JST: 旧siteX/siteY固定補正は照準器中心と不一致になり、ADS時に武器ごとの左右・上下ずれを発生させたため無効化。
+ // 2026-12-16 13:52 JST: 旧siteX/siteY固定補正は照準器中心と不一致になり、ADS時に武器ごとの左右・上下ずれを発生させたため無効化。
  // 代替処理: weaponViewmodelPose()が各武器の実際のサイト中心からADS位置を算出する。
  /*
  let start=a.length,ads=o.ads||0,reloadDip=Math.sin(Math.PI*Math.max(0,Math.min(1,o.reload||0)))*.32,type=o.weapon||'assault',siteX={handgun:-.12,shotgun:0,sniper:0,assault:.18,smg:.19}[type]||0,siteY={handgun:.15,shotgun:.16,sniper:.24,assault:.23,smg:.19}[type]||.2;let x=1.02*(1-ads)-siteX*ads,y=-.78*(1-ads)-siteY*ads-.42*ads-reloadDip,z=-2.1-(o.kick||0)*.08+.48*ads;
@@ -218,7 +218,7 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
    B(x,y+.34,z-.30,.22,.12,.20,'coated');B(x,y+.35,z-.30,.15,.075,.12,'glass');
    B(x,y+.25,z-.30,.30,.035,.20,'rubber');
  }
- // 2026-12-16 13:10 JST: 旧固定銃口Zは実際の銃身終端と一致せず、武器ごとにトレーサー始点が浮いて見えたため無効化。
+ // 2026-12-16 13:52 JST: 旧固定銃口Zは実際の銃身終端と一致せず、武器ごとにトレーサー始点が浮いて見えたため無効化。
  // 代替処理: weaponViewmodelPose()の武器別銃身終端オフセットを使用。
  /* const muzzleZ=({handgun:z-.76,shotgun:z-1.83,sniper:z-2.53,smg:z-.90,assault:z-1.78})[type]??(z-1.78); */
  const muzzleZ=pose.muzzleZ;
