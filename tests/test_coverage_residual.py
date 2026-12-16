@@ -113,6 +113,159 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               abs(collision['xDominant']['x'])>0.001 and abs(collision['xDominant']['z'])<1e-8 and
               abs(collision['zDominant']['z'])>0.001 and abs(collision['zDominant']['x'])<1e-8, collision)
         check('coverage-residual: 残余分岐テスト中にブラウザ実行時エラーなし', not errs, errs)
+
+        # 2026-12-16: Run #338で残った3D視点・標的生成・更新・射撃・入力イベントの未実行範囲を追加検証。
+        # 現行3Dの公開テストAPIと実イベントを使用し、製品コードやカバレッジ計測条件は変更しない。
+        ctx, page, errs, reqs = new_page(b, settings={'lock':False,'volume':0,'reload':True})
+        residual = page.evaluate("""() => {
+          const T=__aim.test, out={};
+          const saved={mode:C.mode,move:C.move,weapon:C.weapon,droneEnabled:C.droneEnabled,
+            droneMove:C.droneMove,dronePattern:C.dronePattern,phase:G.phase,paused:G.paused,
+            targets:G.targets,stats:G.stats,view:{...G.view},player:{...G.player},keys:G.keys,
+            t:G.t,limit:G.limit,trackSpawnT:G.trackSpawnT,droneSpawnT:G.droneSpawnT,
+            spawnQueued:G.spawnQueued,spawnT:G.spawnT,rs:G.rs,rWait:G.rWait,cool:G.cool,
+            ammo:G.ammo,reloadT:G.reloadT,triggerHeld:G.triggerHeld,fireMode:G.fireMode};
+          const oldRandom=Math.random, oldOcc=Aim3D.isOccluded, oldProject=Aim3D.projectPoint,
+            oldPoint=Aim3D.pointFromScreen;
+          const safe=(k,f)=>{try{out[k]=f();}catch(e){out[k]='ERR:'+String(e&&e.message||e)}};
+          try {
+            G.phase='running';G.paused=false;G.view={x:0,y:0};G.targets=[];G.stats=T.newStats();
+            // lookAtScreen: target hitbox match, ignored retired target, extreme ray and normal ray.
+            safe('look-at-matched-and-extreme',()=>{
+              const h=__make3DTestTarget(W/2,H/2,.075);G.targets=[h];
+              __aim.lookAt(tx(h),ty(h));const matched=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
+              h.st='out';__aim.lookAt(1e12,1e12);const extreme=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
+              __aim.lookAt(W*.75,H*.3);const free=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
+              __aim.lookAt(NaN,NaN);return matched&&extreme&&free;
+            });
+            safe('tracking-contact-depth-priority',()=>{
+              G.view={x:0,y:0};const c=cameraOpts(),ray=T.screenRay(W/2,H/2,c);
+              const near=__make3DTestTarget(W/2,H/2,.075),far=__make3DTestTarget(W/2,H/2,.075);
+              near.world3d.position[2]+=2;far.world3d.position[2]-=3;
+              near.st=far.st='on';near.a=far.a=1;G.targets=[near,far];
+              const hit=T.trackingContact(near,c,ray),behind=T.trackingContact(far,c,ray);
+              return !!hit&&!!behind&&hit.depth!==behind.depth;
+            });
+            safe('ellipsoid-no-forward-root',()=>{
+              const ray={origin:[0,0,0],direction:[0,0,1]};
+              return T.rayEllipsoidDistance(ray,{part:'head',position:[0,0,-2],radius:.5})===null;
+            });
+            // Spawn retry exhaustion, drone random path fallback and zero horizontal range.
+            safe('spawn-occlusion-exhaustion-and-drone-fallback',()=>{
+              C.mode='flick';C.move='none';let calls=0;Aim3D.isOccluded=()=>{calls++;return true;};
+              const failed=T.spawnTarget({});
+              Aim3D.isOccluded=oldOcc;
+              C.droneMove='invalid';const d=T.spawnTarget({targetType:'drone'});
+              return failed===null&&calls===12&&!!d&&d.worldMove.mode==='free'&&d.worldMove.path===null;
+            });
+            safe('spawn-drone-random-path-and-ground-range-edge',()=>{
+              C.droneMove='random';C.dronePattern='unknown';const d=T.spawnTarget({targetType:'drone'});
+              const edge=horizontalTargetRange([G.player.originX+1000,0,0]);
+              return !!d&&d.worldMove.path.length===7&&d.worldMove.pattern==='orbit'&&edge===0;
+            });
+            // update: failed ground respawn, drone cap and reaction cue/spawn retry.
+            safe('update-spawn-failure-and-drone-cap',()=>{
+              const phase=G.phase,mode=C.mode,enabled=C.droneEnabled,oldMax=C.droneMax;
+              try{
+                G.phase='running';G.paused=false;G.targets=[];C.mode='tracking';G.trackSpawnT=0;
+                Aim3D.isOccluded=()=>true;T.update(.02);const trackingRetry=G.trackSpawnT>0;
+                Aim3D.isOccluded=oldOcc;C.mode='flick';G.targets=[];G.spawnQueued=1;T.update(.02);
+                const queued=G.spawnQueued===1;
+                C.mode='flick';C.droneEnabled=true;C.droneMax='1';G.droneSpawnT=0;
+                const drone=T.spawnTarget({targetType:'drone'});G.targets=drone?[drone]:[];
+                T.update(.02);const capped=G.targets.filter(x=>x.targetType==='drone').length===1;
+                return trackingRetry&&queued&&capped;
+              }finally{Aim3D.isOccluded=oldOcc;G.phase=phase;C.mode=mode;C.droneEnabled=enabled;C.droneMax=oldMax;}
+            });
+            safe('update-reaction-cue-and-failed-spawn',()=>{
+              const mode=C.mode,enabled=C.droneEnabled,phase=G.phase;
+              try{
+                G.phase='running';G.paused=false;G.targets=[];C.mode='reaction';C.droneEnabled=false;
+                G.rs='gap';G.rWait=.001;T.update(.02);const cue=G.rs==='wait'&&G.rWait>0;
+                G.targets=[];G.rs='wait';G.rWait=.001;Aim3D.isOccluded=()=>true;T.update(.02);
+                const retry=G.rs==='wait'&&G.rWait===.25;
+                return cue&&retry;
+              }finally{Aim3D.isOccluded=oldOcc;C.mode=mode;C.droneEnabled=enabled;G.phase=phase;}
+            });
+            // Fire: multiple candidates, nearest target, precision impact with a miss and zero-radius guard.
+            safe('fire-nearest-candidate-and-precision-impact',()=>{
+              const phase=G.phase,mode=C.mode,weapon=C.weapon,targets=G.targets,stats=G.stats,cool=G.cool,ammo=G.ammo,reload=S.reload;
+              try{
+                G.phase='running';G.paused=false;C.mode='precision';C.weapon='handgun';S.reload=false;G.cool=0;
+                G.view={x:0,y:0};G.stats=T.newStats();
+                const h=__make3DTestTarget(W/2,H/2,.075),far=__make3DTestTarget(W/2,H/2,.075);
+                h.id=10001;far.id=10002;h.st=far.st='on';h.a=far.a=1;
+                far.world3d.position[2]-=4;G.targets=[far,h];T.fire();
+                const impact=G.stats.impacts.length===1;
+                G.cool=0;G.targets=[{id:10003,targetType:'ground',st:'on',a:1,world3d:{position:[0,0,-20],radius:.1}}];
+                T.fire();const missImpact=G.stats.impacts.length===2;
+                return impact&&missImpact;
+              }finally{G.phase=phase;C.mode=mode;C.weapon=weapon;G.targets=targets;G.stats=stats;G.cool=cool;G.ammo=ammo;S.reload=reload;}
+            });
+            // Real keyboard/mouse event branches: non-automatic V, repeated key, unrelated button, blur and keyup.
+            safe('input-event-guards-and-drone-settings',()=>{
+              const cv=document.querySelector('#cv'),phase=G.phase,weapon=C.weapon,mode=C.mode,targets=G.targets;
+              try{
+                G.phase='running';G.paused=false;C.weapon='handgun';G.fireMode='auto';
+                document.dispatchEvent(new KeyboardEvent('keydown',{key:'v',repeat:false,bubbles:true}));
+                const nonAuto=G.fireMode==='auto';
+                C.weapon='assault';document.dispatchEvent(new KeyboardEvent('keydown',{key:'v',repeat:true,bubbles:true}));
+                const repeat=G.fireMode==='auto';
+                cv.dispatchEvent(new MouseEvent('mousedown',{button:1,bubbles:true,cancelable:true}));
+                document.dispatchEvent(new KeyboardEvent('keydown',{key:'r',repeat:true,bubbles:true}));
+                document.dispatchEvent(new KeyboardEvent('keyup',{key:'w',bubbles:true}));
+                window.dispatchEvent(new Event('blur'));
+                C.mode='flick';C.droneEnabled=true;G.targets=[0,1,2].map(i=>({id:20000+i,targetType:'drone',st:'on',a:1,world3d:{position:[i,4,-20],radius:.4}}));
+                const en=document.querySelector('#sDroneEnabled');en.checked=false;en.dispatchEvent(new Event('change',{bubbles:true}));
+                const disabled=G.targets.every(t=>t.st==='out');
+                return nonAuto&&repeat&&disabled;
+              }finally{G.phase=phase;C.weapon=weapon;C.mode=mode;G.targets=targets;}
+            });
+          } finally {
+            Math.random=oldRandom;Aim3D.isOccluded=oldOcc;Aim3D.projectPoint=oldProject;Aim3D.pointFromScreen=oldPoint;
+            Object.assign(C,{mode:saved.mode,move:saved.move,weapon:saved.weapon,droneEnabled:saved.droneEnabled,
+              droneMove:saved.droneMove,dronePattern:saved.dronePattern});
+            Object.assign(G,{phase:saved.phase,paused:saved.paused,targets:saved.targets,stats:saved.stats,
+              keys:saved.keys,t:saved.t,limit:saved.limit,trackSpawnT:saved.trackSpawnT,droneSpawnT:saved.droneSpawnT,
+              spawnQueued:saved.spawnQueued,spawnT:saved.spawnT,rs:saved.rs,rWait:saved.rWait,cool:saved.cool,
+              ammo:saved.ammo,reloadT:saved.reloadT,triggerHeld:saved.triggerHeld,fireMode:saved.fireMode});
+            Object.assign(G.player,saved.player);G.view=saved.view;
+          }
+          return out;
+        }""")
+        check('coverage-residual: 3D視点・追従深度・レイ後方交差の残余経路', 
+              residual.get('look-at-matched-and-extreme') is True and
+              residual.get('tracking-contact-depth-priority') is True and
+              residual.get('ellipsoid-no-forward-root') is True, residual)
+        check('coverage-residual: 標的生成リトライ・ドローン経路・移動範囲端', 
+              residual.get('spawn-occlusion-exhaustion-and-drone-fallback') is True and
+              residual.get('spawn-drone-random-path-and-ground-range-edge') is True, residual)
+        check('coverage-residual: updateの再生成・反応待機・ドローン上限', 
+              residual.get('update-spawn-failure-and-drone-cap') is True and
+              residual.get('update-reaction-cue-and-failed-spawn') is True, residual)
+        check('coverage-residual: 複数標的射撃・精密着弾・入力イベント', 
+              residual.get('fire-nearest-candidate-and-precision-impact') is True and
+              residual.get('input-event-guards-and-drone-settings') is True, residual)
+        check('coverage-residual: Run #338残余シナリオ中にブラウザ実行時エラーなし', not errs, errs)
+        close_ctx(ctx)
+
+        # renderer3d.js: deliberately fail only the first shader compile check so
+        # the supported 3D compatibility shader path is exercised without changing production code.
+        fallback_script = """(() => {
+          const proto=WebGLRenderingContext.prototype, original=proto.getShaderParameter;
+          let first=true;
+          proto.getShaderParameter=function(shader,param){
+            if(first && param===this.COMPILE_STATUS){first=false;return false;}
+            return original.call(this,shader,param);
+          };
+        })();"""
+        ctx, page, errs, reqs = new_page(b, init_script=fallback_script, settings={'lock':False,'volume':0})
+        renderer_info = page.evaluate("Aim3D.info()")
+        page.evaluate("Aim3D.render({quality:'standard',targets:[]})")
+        check('coverage-residual: PBRシェーダ失敗時に互換3Dシェーダへフォールバック', 
+              renderer_info.get('supported') is True and not errs, {'info':renderer_info,'errors':errs})
+        close_ctx(ctx)
+
     finally:
         try: close_ctx(ctx)
         except Exception: pass
