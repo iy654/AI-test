@@ -880,7 +880,7 @@ function fire() {
   }
   if (hit) {
     // 2026-12-16: 命中確定済みの各標的につき一度だけ、実際の接触ワールド座標へ爆発演出を登録。命中判定・得点には関与しない。
-    if(S.hitExplosion){for(const contact of hitTargets){const position=Aim3D.pointFromScreen(contact.pelletX,contact.pelletY,Math.max(.5,contact.hitDepth),shotCamera);if(position&&position.every(Number.isFinite))G.explosions.push({position,life:.52,maxLife:.52,radius:contact.t.targetType==='drone'?.34:.26});}G.explosions.splice(0,Math.max(0,G.explosions.length-8));}
+    if(S.hitExplosion){for(const contact of hitTargets){const position=Aim3D.pointFromScreen(contact.pelletX,contact.pelletY,Math.max(.5,contact.hitDepth),shotCamera);if(position&&position.every(Number.isFinite))G.explosions.push({position,life:.9,maxLife:.9,radius:contact.t.targetType==='drone'?1.15:1.0});}G.explosions.splice(0,Math.max(0,G.explosions.length-8));}
     st.hits++; // 命中数は命中した弾数ではなく、命中した射撃回数。
     let firstZone=null;
     for(const contact of hitTargets){
