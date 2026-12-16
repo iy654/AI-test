@@ -300,8 +300,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               const defaultPlayer=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
               G.player=oldPlayer;Aim3D.projectPoint=oldProject;
               G.targets=[];window.lookAtScreen(Number.MAX_VALUE,Number.MAX_VALUE);
-              const extreme=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
-              return defaultPlayer&&extreme;
+              const lim=lookLimits(),extreme=G.view.x===lim.x&&G.view.y===lim.down;
+              return {defaultPlayer,extreme,x:G.view.x,y:G.view.y,limitX:lim.x,limitDown:lim.down,fov:cameraOpts().fov};
             });
             safe('world-spawn-and-area-fallbacks',()=>{
               const width=MOVE_AREA.standard.width,area=C.area;
@@ -346,7 +346,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
                 const h=__make3DTestTarget(W/2,H/2,.075);h.st='on';h.a=1;G.targets=[h];
                 Aim3D.pointFromScreen=()=>[NaN,NaN,NaN];T.fire();const nullRay=G.stats.shots===1;
                 Aim3D.pointFromScreen=oldPoint;G.cool=0;G.stats=T.newStats();
-                const off=__make3DTestTarget(W/2+100,H/2,.075);off.st='on';off.a=1;G.targets=[off];T.fire();
+                const off=__make3DTestTarget(W/2,H/2,.075);off.st='on';off.a=1;G.targets=[off];
+                Aim3D.projectPoint=()=>({visible:true,x:W/2+100,y:H/2,depth:20});T.fire();Aim3D.projectPoint=oldProject;
                 const offscreenMiss=G.stats.misses===1;
                 G.cool=0;G.stats=T.newStats();C.mode='precision';
                 const d=T.spawnTarget({targetType:'drone'});if(d){d.st='on';d.a=1;}
@@ -382,7 +383,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
                 const pointer=Object.getOwnPropertyDescriptor(cv,'requestPointerLock');
                 try{
                   Object.defineProperty(document,'pointerLockElement',{configurable:true,value:null});
-                  cv.requestPointerLock=()=>Promise.resolve();
+                  Object.defineProperty(cv,'requestPointerLock',{configurable:true,value:()=>Promise.resolve()});
                   window.__aimTestMode=false;
                   cv.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
                   document.dispatchEvent(new KeyboardEvent('keydown',{key:'v',repeat:false,bubbles:true}));
@@ -413,7 +414,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               max.value='1';max.dispatchEvent(new Event('change',{bubbles:true}));
               const removed=G.targets.filter(t=>t.st==='out').length>=2&&C.droneMax==='1';
               const color=document.querySelector('#selTargetColor'),colorDesc=Object.getOwnPropertyDescriptor(color,'value');
-              try{Object.defineProperty(color,'value',{configurable:true,get:()=> 'invalid-color'});color.dispatchEvent(new Event('input',{bubbles:true}));}
+              let colorValue='invalid-color';
+              try{Object.defineProperty(color,'value',{configurable:true,get:()=>colorValue,set:v=>{colorValue=v;}});color.dispatchEvent(new Event('input',{bubbles:true}));}
               finally{if(colorDesc)Object.defineProperty(color,'value',colorDesc);else delete color.value;}
               return {removed,droneMax:C.droneMax,states:G.targets.map(t=>t.st),color:C.targetColor,defaultColor:DEF_CFG.targetColor};
             });
@@ -441,7 +443,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
           return out;
         }""")
         check('coverage-residual: 視点・ワールド生成・追従更新・ドローン反応経路',
-              extra.get('look-at-rejected-target-and-player-defaults') is True and
+              extra.get('look-at-rejected-target-and-player-defaults',{}).get('defaultPlayer') is True and
+              extra.get('look-at-rejected-target-and-player-defaults',{}).get('extreme') is True and
               extra.get('world-spawn-and-area-fallbacks') is True and
               extra.get('spawn-unsupported-and-addpop-class') is True and
               extra.get('update-reaction-drone-and-drone-cap-fallback') is True and
