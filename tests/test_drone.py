@@ -64,5 +64,5 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
 
     page.evaluate("""() => {C.droneEnabled=false;G.targets=[];__aim.test.update(.016);}""")
     check('ドローンを無効にすると新規出現しない', page.evaluate('activeDroneTargets().length === 0'))
-    check('ドローン機能テストで実行時エラーなし', not errs and not [u for u in reqs if not u.startswith(('file:', 'data:', 'blob:'))], errs)
+    check('ドローン機能テストで実行時エラーなし', not errs and not [u for u in reqs if not u.startswith(('http://127.0.0.1:', 'http://localhost:', 'data:', 'blob:'))], errs)
     close_ctx(ctx)

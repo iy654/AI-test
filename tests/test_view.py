@@ -22,6 +22,18 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     info=p.evaluate("Aim3D.info()")
     check('3D: 地面・森林・草・岩・雲・山のメッシュが生成される',
           info.get('supported') and info.get('vertices',0)>100000 and info.get('trees',0)>=60 and info.get('grass',0)>=5000 and info.get('rocks',0)>=500 and info.get('clouds',0)>=10 and info.get('mountains',0)>=3, info)
+    # Texture images are intentionally downsampled and recompressed before GPU upload.
+    p.wait_for_timeout(1200)
+    textureInfo=p.evaluate("Aim3D.info().textures")
+    check('材質: 地面・樹皮のPBRテクスチャ7枚を読み込む',
+          textureInfo.get('enabled') and textureInfo.get('requested')==7 and textureInfo.get('loaded')==7 and textureInfo.get('failed')==0,textureInfo)
+    check('材質: テクスチャを128x128へ縮小してGPUへ転送する',
+          textureInfo.get('targetResolution')==128 and textureInfo.get('uploadedPixels')==7*128*128,textureInfo)
+    check('材質: WebP品質42%で再圧縮したテクスチャを適用する',
+          textureInfo.get('encoding')=='image/webp' and textureInfo.get('compressedBytes',0)>0 and textureInfo.get('application')=='ground-and-bark-pbr',textureInfo)
+    check('性能: GPUテクスチャメモリ推定を700KB未満に抑える',
+          0<textureInfo.get('estimatedGpuBytes',0)<700000 and textureInfo.get('pixelReductionPct',0)>98,textureInfo)
+
     lightingInfo=p.evaluate("""() => {const i=Aim3D.info();return {model:i.lightingModel,softShadowLayers:i.softShadowLayers,targetShadows:i.targetShadows};}""")
     check('照明: 空方向光と太陽方向光を組み合わせる',
           lightingInfo['model']=='hemisphere-plus-directional',lightingInfo)
@@ -185,5 +197,5 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     }""")
     check('標的: 横移動は3Dワールド座標のみを更新する',
           move['ok'] and move['changed'] and move['world'],move)
-    check('エラー・外部通信なし(3D視点テスト)',not errs and all(u.startswith(('file:','data:','blob:')) for u in reqs),(errs,reqs))
+    check('エラー・外部通信なし(3D視点テスト)',not errs and all(u.startswith(('http://127.0.0.1:', 'http://localhost:', 'data:', 'blob:')) for u in reqs),(errs,reqs))
     close_ctx(ctx)
