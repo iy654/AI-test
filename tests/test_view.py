@@ -71,6 +71,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
           all(q['hipMuzzleX']>alignment['center']['x']+20 for q in aligned.values()),alignment)
     check('銃口位置: 武器ごとの銃身長に応じて奥行きが異なる',
           len({round(q['hipDepth'],2) for q in aligned.values()})==5,alignment)
+    expectedDepths={'handgun':2.82,'shotgun':3.90,'sniper':4.63,'assault':3.88,'smg':2.80}
+    check('銃口位置: 各武器の実モデル銃身終端と一致する',
+          all(abs(aligned[w]['hipDepth']-expectedDepths[w])<.03 for w in expectedDepths),
+          {weaponDepths:{w:aligned[w]['hipDepth'] for w in expectedDepths},expected:expectedDepths})
     materialInfo=p.evaluate("Aim3D.info()")
     check('武器描画: 部位別roughness/metalness属性がWebGL頂点へ渡される',
           materialInfo.get('materialAttributes')==2 and materialInfo.get('vertexStrideFloats')==11,
