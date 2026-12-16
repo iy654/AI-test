@@ -64,8 +64,9 @@ function weaponViewmodelPose(o={}){
  const ads=Math.max(0,Math.min(1,o.ads||0)),type=o.weapon||'assault';
  const sightHeight={handgun:.155,shotgun:.135,sniper:.24,assault:.35,smg:.30}[type]??.35;
  const sightZ={handgun:-.10,shotgun:-1.30,sniper:-.55,assault:-.30,smg:-.18}[type]??-.30;
- const muzzleOffsetZ={handgun:-.72,shotgun:-1.34,sniper:-1.84,assault:-1.40,smg:-.70}[type]??-1.40;
- const muzzleOffsetY={handgun:.015,shotgun:.04,sniper:.025,assault:.02,smg:.015}[type]??.02;
+ // 2026-12-16 13:18 JST: cylZ()は開始Zから-Z方向へlen全長を延ばす仕様。半長として扱った旧暫定値を修正し、各モデルの実際の銃身終端に合わせる。
+ const muzzleOffsetZ={handgun:-.72,shotgun:-1.80,sniper:-2.53,assault:-1.78,smg:-.70}[type]??-1.78;
+ const muzzleOffsetY={handgun:.015,shotgun:.015,sniper:.025,assault:.02,smg:.015}[type]??.02;
  const reloadDip=Math.sin(Math.PI*Math.max(0,Math.min(1,o.reload||0)))*.32;
  const x=1.02*(1-ads),y=-.78*(1-ads)-sightHeight*ads-reloadDip,z=-2.1-(o.kick||0)*.08+.48*ads;
  return{x,y,z,type,ads,sightHeight,sightZ,muzzleZ:z+muzzleOffsetZ,muzzleY:y+muzzleOffsetY};
