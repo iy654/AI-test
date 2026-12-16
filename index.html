@@ -961,7 +961,7 @@ function updateHUD() {
   $('hAcc').textContent = s.shots ? (s.hits / s.shots * 100).toFixed(1) + '%' : '-';
   $('hShotStats').style.display=C.mode==='tracking'?'none':'';
   // 2026-12-14: 左上に追従HPを重ねていたHUD更新は無効化。標的上部の3Dバーを使用。
-  // const trackTarget=activeTargets().find(t=>t.trackHp!=null); $('hTrackHp').textContent=trackTarget?Math.ceil(trackTarget.trackHp)+'%':'次の標的';
+  // 2026-12-16 09:16 JST: 旧HUDの単一標的HP表示は複数標的・3D接触判定の現行表示設計で使用しないため停止。\n  // const trackTarget=activeTargets().find(t=>t.trackHp!=null); $('hTrackHp').textContent=trackTarget?Math.ceil(trackTarget.trackHp)+'%':'次の標的';
   const left = G.phase === 'countdown' ? G.limit : Math.max(0, G.limit - G.t); $('hTime').textContent = left.toFixed(1);
   $('hReady').textContent = G.reloadT>0 ? 'リロード '+G.reloadT.toFixed(1)+'s' : G.cool > 0 ? '射撃間隔' : (weaponInfo().automatic ? (G.fireMode === 'auto' ? 'AUTO' : 'SEMI') : 'SEMI');
   const rangeTarget=G.targets.find(t=>t.world3d&&Number.isFinite(tx(t)));$('hAmmo').textContent=(S.reload?'／ '+G.ammo+' / '+weaponInfo().mag:'／ 弾数無制限')+(rangeTarget?' ／ '+rangeTarget.world3d.distance.toFixed(0)+'m':'')+(G.ads>0.5?' ／ ADS':'');
