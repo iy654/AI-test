@@ -123,8 +123,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       if(!before||!Number.isFinite(before.x)||!Number.isFinite(before.y))return null;
       __aim.lookAt(before.x,before.y);
       const after=__aim.targets().find(x=>x.id===t.id);
-      return after&&Number.isFinite(after.x)&&Number.isFinite(after.y)
-        ? {x:after.x,y:after.y,worldY:t.world3d.position[1]} : null;
+      if(!after||!Number.isFinite(after.x)||!Number.isFinite(after.y))return null;
+      const camera=cameraOpts(),ray=screenRay(W/2,H/2,camera);
+      const contact=trackingContact(t,camera,ray);
+      return {x:after.x,y:after.y,worldY:t.world3d.position[1],contact:!!contact};
     }"""
     p.evaluate("""() => {
       const t=G.targets.find(x=>x.st!=='out'&&x.trackHp!=null);
@@ -134,14 +136,16 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     p.wait_for_timeout(100)
     warm = st(p)['stats']
     check('トラッキング追従計測が開始される', warm['trackTotal'] > 0 and warm['trackT'] > 0, (warm['trackT'], warm['trackTotal']))
-    t0 = time.time(); maxj = 0; below_center = False
+    t0 = time.time(); maxj = 0; below_center = False; tracking_contact_seen = False
     while st(p)['phase'] == 'running' and time.time() - t0 < 25:
         sample = p.evaluate(follow_sample)
         if sample:
             maxj = max(maxj, math.hypot(sample['x'] - 640, sample['y'] - 360))
             below_center = below_center or (start_world_y is not None and sample['worldY'] is not None and sample['worldY'] < start_world_y - .05)
+            tracking_contact_seen = tracking_contact_seen or sample['contact']
         p.wait_for_timeout(20)
     check('トラッキング標的が滑らかに移動し照準追従で中央近くに保てる', maxj < 60, {'maxj':round(maxj,1),'view':st(p)['view'],'stats':st(p)['stats']})
+    check('トラッキング標的を3D接触判定で認識できる', tracking_contact_seen)
     check('トラッキング標的は追従中もワールド座標で下方向へ移動できる', below_center, {'startWorldY':start_world_y})
     tracking_done = wait_phase(p, 'result', 5)
     tp = p.evaluate('G.last ? G.last.trackPct : null')
