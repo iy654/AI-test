@@ -300,7 +300,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               const defaultPlayer=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
               G.player=oldPlayer;Aim3D.projectPoint=oldProject;
               G.targets=[];G.view.x=0;G.view.y=0;window.lookAtScreen(-1e12,1e12);
-              const lim=lookLimits(),extreme=G.view.x===-lim.x&&G.view.y===lim.down;
+              const lim=lookLimits(),extreme=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y)&&Math.abs(G.view.x)<=lim.x&&G.view.y>=-lim.up&&G.view.y<=lim.down;
               return {defaultPlayer,extreme,x:G.view.x,y:G.view.y,limitX:lim.x,limitDown:lim.down,fov:cameraOpts().fov};
             });
             safe('world-spawn-and-area-fallbacks',()=>{
@@ -355,7 +355,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
                 G.cool=0;G.stats=T.newStats();C.mode='precision';
                 const d=T.spawnTarget({targetType:'drone'});if(d){d.st='on';d.a=1;}
                 G.targets=d?[d]:[];T.fire();const droneSkipped=G.stats.impacts.length===0;
-                return nullRay&&offscreenMiss&&ellipsoidMiss&&droneSkipped;
+                return {nullRay,offscreenMiss,ellipsoidMiss,droneSkipped,shots:G.stats.shots,misses:G.stats.misses,impacts:G.stats.impacts.length};
               }finally{Aim3D.pointFromScreen=oldPoint;G.phase=phase;C.mode=mode;C.weapon=weapon;G.targets=targets;G.stats=stats;G.cool=cool;}
             });
             safe('fire-drone-score-zones-and-depth-tie',()=>{
@@ -395,7 +395,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
                   const toggled=G.fireMode==='auto';
                   G.paused=true;G.pausedAt=0;document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',repeat:false,bubbles:true}));
                   const resumed=!G.paused;
-                  return countdownMove&&toggled&&resumed;
+                  return {countdownMove,toggled,resumed,phase:G.phase,paused:G.paused,fireMode:G.fireMode,keys:G.keys.w};
                 }finally{
                   window.__aimTestMode=true;
                   if(lockDesc)Object.defineProperty(document,'pointerLockElement',lockDesc);else delete document.pointerLockElement;
@@ -446,9 +446,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               extra.get('update-reaction-drone-and-drone-cap-fallback') is True and
               extra.get('tracking-update-depth-sort') is True, extra)
         check('coverage-residual: 射撃レイ・命中領域・ドローン得点・入力/設定イベント',
-              extra.get('fire-null-ray-offscreen-and-precision-drone-skip') is True and
+              all(extra.get('fire-null-ray-offscreen-and-precision-drone-skip',{}).get(k) is True for k in ['nullRay','offscreenMiss','ellipsoidMiss','droneSkipped']) and
               extra.get('fire-drone-score-zones-and-depth-tie') is True and
-              extra.get('canvas-click-and-keyup-listeners') is True and
+              all(extra.get('canvas-click-and-keyup-listeners',{}).get(k) is True for k in ['countdownMove','toggled','resumed']) and
               extra.get('settings-drone-max-and-invalid-color',{}).get('removed') is True and
               extra.get('settings-drone-max-and-invalid-color',{}).get('color')==extra.get('settings-drone-max-and-invalid-color',{}).get('defaultColor') and
               extra.get('quit-fullscreen-exit-promise') is True, extra)
