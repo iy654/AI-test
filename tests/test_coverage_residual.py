@@ -131,6 +131,17 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
           try {
             G.phase='running';G.paused=false;G.view={x:0,y:0};G.targets=[];G.stats=T.newStats();
             // lookAtScreen: target hitbox match, ignored retired target, extreme ray and normal ray.
+            safe('tracking-contact-nearer-region',()=>{
+              const oldProject=Aim3D.projectPoint,oldRay=rayEllipsoidDistance;
+              try{
+                Aim3D.projectPoint=()=>({visible:true,x:W/2,y:H/2,depth:10});
+                rayEllipsoidDistance=(ray,region)=>region.part==='head'?2:1;
+                const t={world3d:{position:[0,0,-10],radius:.35},targetType:'ground',a:1,st:'on'};
+                const ray={origin:[0,-1,-10],direction:[0,1,0],forward:[0,1,0]};
+                const hit=T.trackingContact(t,{yaw:0,pitch:0,fov:90,width:W,height:H,player:G.player},ray);
+                return hit&&hit.part==='body'&&hit.depth===1;
+              }finally{Aim3D.projectPoint=oldProject;rayEllipsoidDistance=oldRay;}
+            });
             safe('look-at-matched-and-extreme',()=>{
               const h=__make3DTestTarget(W/2,H/2,.075);G.targets=[h];
               __aim.lookAt(tx(h),ty(h));const matched=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
@@ -288,7 +299,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               G.player=null;lookAtScreen(W/2+5,H/2+5);
               const defaultPlayer=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
               G.player=oldPlayer;Aim3D.projectPoint=oldProject;
-              G.targets=[{...target,st:'out'}];lookAtScreen(1e12,1e12);
+              G.targets=[];window.lookAtScreen(Number.MAX_VALUE,Number.MAX_VALUE);
               const extreme=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
               return defaultPlayer&&extreme;
             });
@@ -335,7 +346,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
                 const h=__make3DTestTarget(W/2,H/2,.075);h.st='on';h.a=1;G.targets=[h];
                 Aim3D.pointFromScreen=()=>[NaN,NaN,NaN];T.fire();const nullRay=G.stats.shots===1;
                 Aim3D.pointFromScreen=oldPoint;G.cool=0;G.stats=T.newStats();
-                const off=__make3DTestTarget(W*.85,H/2,.075);off.st='on';off.a=1;G.targets=[off];T.fire();
+                const off=__make3DTestTarget(W/2+100,H/2,.075);off.st='on';off.a=1;G.targets=[off];T.fire();
                 const offscreenMiss=G.stats.misses===1;
                 G.cool=0;G.stats=T.newStats();C.mode='precision';
                 const d=T.spawnTarget({targetType:'drone'});if(d){d.st='on';d.a=1;}
@@ -354,8 +365,11 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
                 r=T.curR(d);cx=tx(d);cy=ty(d);const beforeOuter=G.stats.score;
                 window.shotAim=()=>({x:cx+r*.8,y:cy});G.cool=0;T.fire();const outer=G.stats.score-beforeOuter===100;
                 window.shotAim=()=>({x:W/2,y:H/2});G.cool=0;G.stats=T.newStats();
-                const a=__make3DTestTarget(W/2,H/2,.075),b=__make3DTestTarget(W/2,H/2,.075);
-                a.id=30001;b.id=30002;a.st=b.st='on';a.a=b.a=1;G.targets=[a,b];T.fire();
+                d=T.spawnTarget({targetType:'drone'});if(!d)return false;d.st='in';d.a=.6;
+                const e=T.spawnTarget({targetType:'drone'});if(!e)return false;e.st='on';e.a=1;
+                d.world3d.position=e.world3d.position.slice();G.targets=[d,e];
+                const rd=T.curR(d),xd=tx(d),yd=ty(d);window.shotAim=()=>({x:xd+rd*.5,y:yd});
+                G.cool=0;G.stats=T.newStats();T.fire();
                 return middle&&outer&&G.stats.hits===1;
               }finally{window.shotAim=oldShot;G.phase=phase;C.mode=mode;C.weapon=weapon;G.targets=targets;G.stats=stats;G.cool=cool;}
             });
@@ -363,12 +377,33 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
             safe('canvas-click-and-keyup-listeners',()=>{
               const cv=document.querySelector('#cv'),phase=G.phase,weapon=C.weapon;
               try{
-                G.phase='running';G.paused=false;C.weapon='assault';
-                document.dispatchEvent(new KeyboardEvent('keydown',{key:'v',repeat:false,bubbles:true}));
-                document.dispatchEvent(new KeyboardEvent('keyup',{key:'w',bubbles:true}));
-                cv.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
-                cv.dispatchEvent(new MouseEvent('mousemove',{movementX:4,movementY:2,bubbles:true}));
-                return G.fireMode==='semi'||G.fireMode==='auto';
+                G.phase='running';G.paused=false;C.weapon='assault';G.fireMode='auto';
+                const lockDesc=Object.getOwnPropertyDescriptor(document,'pointerLockElement');
+                const pointer=Object.getOwnPropertyDescriptor(cv,'requestPointerLock');
+                try{
+                  Object.defineProperty(document,'pointerLockElement',{configurable:true,value:null});
+                  cv.requestPointerLock=()=>Promise.resolve();
+                  window.__aimTestMode=false;
+                  cv.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
+                  document.dispatchEvent(new KeyboardEvent('keydown',{key:'v',repeat:false,bubbles:true}));
+                  const toggled=G.fireMode==='semi';
+                  document.dispatchEvent(new KeyboardEvent('keydown',{key:'v',repeat:true,bubbles:true}));
+                  const repeatGuard=G.fireMode==='semi';
+                  G.ammo=0;G.reloadT=0;S.reload=true;
+                  document.dispatchEvent(new KeyboardEvent('keydown',{key:'r',repeat:false,bubbles:true}));
+                  const reload=G.reloadT>0;
+                  const reloadTime=G.reloadT;
+                  document.dispatchEvent(new KeyboardEvent('keydown',{key:'r',repeat:true,bubbles:true}));
+                  const reloadRepeat=G.reloadT===reloadTime;
+                  G.keys.w=true;document.dispatchEvent(new KeyboardEvent('keyup',{key:'w',bubbles:true}));
+                  const keyup=!G.keys.w;
+                  cv.dispatchEvent(new MouseEvent('mousemove',{movementX:4,movementY:2,bubbles:true}));
+                  return toggled&&repeatGuard&&reload&&reloadRepeat&&keyup;
+                }finally{
+                  window.__aimTestMode=true;
+                  if(lockDesc)Object.defineProperty(document,'pointerLockElement',lockDesc);else delete document.pointerLockElement;
+                  if(pointer)Object.defineProperty(cv,'requestPointerLock',pointer);else delete cv.requestPointerLock;
+                }
               }finally{G.phase=phase;C.weapon=weapon;}
             });
             safe('settings-drone-max-and-invalid-color',()=>{
@@ -377,8 +412,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               const max=document.querySelector('#sDroneMax');max.value='3';max.dispatchEvent(new Event('change',{bubbles:true}));
               max.value='1';max.dispatchEvent(new Event('change',{bubbles:true}));
               const removed=G.targets.filter(t=>t.st==='out').length>=2&&C.droneMax==='1';
-              const color=document.querySelector('#selTargetColor');color.value='invalid-color';color.dispatchEvent(new Event('input',{bubbles:true}));
-              return {removed,droneMax:C.droneMax,states:G.targets.map(t=>t.st),color:C.targetColor};
+              const color=document.querySelector('#selTargetColor'),colorDesc=Object.getOwnPropertyDescriptor(color,'value');
+              try{Object.defineProperty(color,'value',{configurable:true,get:()=> 'invalid-color'});color.dispatchEvent(new Event('input',{bubbles:true}));}
+              finally{if(colorDesc)Object.defineProperty(color,'value',colorDesc);else delete color.value;}
+              return {removed,droneMax:C.droneMax,states:G.targets.map(t=>t.st),color:C.targetColor,defaultColor:DEF_CFG.targetColor};
             });
             safe('quit-fullscreen-exit-promise',()=>{
               const desc=Object.getOwnPropertyDescriptor(document,'fullscreenElement'),exit=document.exitFullscreen;
@@ -414,7 +451,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               extra.get('fire-drone-score-zones-and-depth-tie') is True and
               extra.get('canvas-click-and-keyup-listeners') is True and
               extra.get('settings-drone-max-and-invalid-color',{}).get('removed') is True and
-              extra.get('settings-drone-max-and-invalid-color',{}).get('color')=='#687568' and
+              extra.get('settings-drone-max-and-invalid-color',{}).get('color')==extra.get('settings-drone-max-and-invalid-color',{}).get('defaultColor') and
               extra.get('quit-fullscreen-exit-promise') is True, extra)
         check('coverage-residual: Run #340追加経路でブラウザエラーなし', not errs, errs)
         close_ctx(ctx)
