@@ -15,9 +15,9 @@ const texPaths=['forrest_ground_01_diff','forrest_ground_01_nor_gl','forrest_gro
 const barkPaths=['bark_brown_02_diff','bark_brown_02_nor_gl','bark_brown_02_rough'];
 const texUnits=[...texPaths.map((name,i)=>({name,path:'./assets/polyhaven/forrest_ground_01/'+name+'_1k.jpg',unit:i})),...barkPaths.map((name,i)=>({name,path:'./assets/polyhaven/bark_brown_02/'+name+'_1k.jpg',unit:i+4}))];
 if(textured)for(const q of texUnits){texture(q.path,q.unit);const loc=gl.getUniformLocation(pr,'tex'+(q.unit<4?'Ground':'Bark')+(q.unit===1||q.unit===5?'N':q.unit===2||q.unit===6?'R':q.unit===3?'AO':''));gl.uniform1i(loc,q.unit);}gl.activeTexture(gl.TEXTURE0);
-let a=[],blockers=[],activeMaterial=[.82,.04],meta={trees:0,broadleaf:0,grass:0,rocks:0,clouds:0,mountains:0,weaponParts:0,materialAttributes:2,muzzleFlash:true};
+let a=[],blockers=[],activeMaterial=[.82,.04],weaponMotion=0,meta={trees:0,broadleaf:0,grass:0,rocks:0,clouds:0,mountains:0,weaponParts:0,materialAttributes:2,muzzleFlash:true};
 let targetFrame=null;
-const P=(x,y,z)=>{if(!targetFrame)return[x,y,z];const dx=x-targetFrame.x,dz=z-targetFrame.z,c=Math.cos(targetFrame.yaw),s=Math.sin(targetFrame.yaw);return[targetFrame.x+dx*c+dz*s,y,targetFrame.z-dx*s+dz*c];}, sub=(a,b)=>a.map((v,i)=>v-b[i]),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>{let l=Math.hypot(...a)||1;return a.map(x=>x/l)};
+const P=(x,y,z)=>{if(!targetFrame){if(weaponMotion>0){const angle=weaponMotion*.52,ca=Math.cos(angle),sa=Math.sin(angle),px=x-.72,pz=z+1.15;return[.72+px*ca+pz*sa+weaponMotion*.10,y+weaponMotion*.10,-1.15-px*sa+pz*ca+weaponMotion*.12];}return[x,y,z];}const dx=x-targetFrame.x,dz=z-targetFrame.z,c=Math.cos(targetFrame.yaw),s=Math.sin(targetFrame.yaw);return[targetFrame.x+dx*c+dz*s,y,targetFrame.z-dx*s+dz*c];}, sub=(a,b)=>a.map((v,i)=>v-b[i]),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>{let l=Math.hypot(...a)||1;return a.map(x=>x/l)};
 function tri(A,B,C,col){let N=norm(cross(sub(B,A),sub(C,A)));for(let q of [A,B,C])a.push(...q,...N,...col,...activeMaterial);}
 function quad(A,B,C,D,col){tri(A,B,C,col);tri(A,C,D,col);}
 function targetColorFromHex(hex){const match=/^#([0-9a-f]{6})$/i.exec(String(hex||''));const value=match?match[1]:'687568';return [0,2,4].map(i=>parseInt(value.slice(i,i+2),16)/255);}
@@ -62,6 +62,36 @@ function pointFromScreen(x,y,depth,o={}){let b=basis(o),w=o.width||innerWidth,h=
 function projectPoint(point,o={}){let b=basis(o),rel=point.map((v,i)=>v-b.eye[i]),depth=rel.reduce((s,v,i)=>s+v*b.forward[i],0),w=o.width||innerWidth,h=o.height||innerHeight,t=Math.tan((o.fov||90)*Math.PI/360);if(depth<=.05)return{x:NaN,y:NaN,depth,visible:false};let rx=rel.reduce((s,v,i)=>s+v*b.right[i],0),uy=rel.reduce((s,v,i)=>s+v*b.up[i],0),x=w/2+rx/depth*w/(2*t),y=h/2-uy/depth*w/(2*t);return{x,y,depth,visible:x>=-100&&x<=w+100&&y>=-100&&y<=h+100};}
 function isOccluded(point,o={}){const eye=basis(o).eye,d=point.map((v,i)=>v-eye[i]),len2=d.reduce((s,v)=>s+v*v,0);for(const q of blockers){const rel=[q.x-eye[0],q.y-eye[1],q.z-eye[2]],u=rel.reduce((s,v,i)=>s+v*d[i],0)/len2;if(u<=0||u>=.985)continue;const dx=rel.map((v,i)=>v-u*d[i]);if(dx.reduce((s,v)=>s+v*v,0)<q.r*q.r)return true;}return false;}
 function drawBoundary(o){const q=o.boundary;if(!q)return;const zoff=7,pts=[[q.x0,zoff+q.z0],[q.x1,zoff+q.z0],[q.x1,zoff+q.z1],[q.x0,zoff+q.z1]],v=[];for(let i=0;i<4;i++){const p=pts[i],n=pts[(i+1)%4],h=(x,z)=>-.12+.1*Math.sin(x*.12+z*.04)+.05*Math.cos(x*.24-z*.07);for(const [x,z] of [p,n])v.push(x,h(x,z)+.09,z,0,1,0,.24,.95,1,.82,.04);}gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,new Float32Array(v));gl.enable(gl.DEPTH_TEST);gl.lineWidth(2);gl.drawArrays(gl.LINES,env,v.length/11);}
+function drawTracers(o,cameraBasis){
+ const traces=Array.isArray(o.tracers)?o.tracers:[];
+ if(!traces.length)return;
+ const first=a.length;
+ let strongest=0;
+ for(const trace of traces){
+  if(!trace||!Array.isArray(trace.start)||!Array.isArray(trace.end))continue;
+  const life=Math.max(0,Math.min(1,(trace.life||0)/(trace.maxLife||.12)));
+  if(life<=0)continue;
+  strongest=Math.max(strongest,life);
+  const direction=norm(sub(trace.end,trace.start));
+  let side=cross(direction,cameraBasis.up),sideLength=Math.hypot(...side);
+  side=sideLength<1e-5?cameraBasis.right:side.map(value=>value/sideLength);
+  const width=.004+life*.007;
+  const p0=trace.start.map((value,index)=>value+side[index]*width);
+  const p1=trace.start.map((value,index)=>value-side[index]*width);
+  const p2=trace.end.map((value,index)=>value-side[index]*width*.35);
+  const p3=trace.end.map((value,index)=>value+side[index]*width*.35);
+  withMaterial(.24,.03,()=>quad(p0,p1,p2,p3,[1,.76,.30]));
+ }
+ if(a.length>first){
+  const data=new Float32Array(a.slice(first));
+  gl.uniform3f(L.emissive,1.15*strongest,.62*strongest,.13*strongest);
+  gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,data);
+  gl.drawArrays(gl.TRIANGLES,env,data.length/11);
+  gl.uniform3f(L.emissive,0,0,0);
+  a.length=first;
+ }
+}
+
 function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,d=Math.min(devicePixelRatio||1,cap),w=Math.floor(innerWidth*d),h=Math.floor(innerHeight*d);if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
  let b=basis(o),eye=b.eye,center=eye.map((v,i)=>v+b.forward[i]*20),fov=2*Math.atan(Math.tan((o.fov||68)*Math.PI/360)/(w/h)),m=mult(persp(fov,w/h,.1,420),view(eye,center,b.right));gl.uniformMatrix4fv(L.m,false,m);gl.uniform3f(L.cameraPos,eye[0],eye[1],eye[2]);gl.uniform3f(L.fog,.62,.72,.78);gl.uniform1f(L.weaponPass,0);gl.uniform3f(L.emissive,0,0,0);
  gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.drawArrays(gl.TRIANGLES,0,env);drawBoundary(o);
@@ -91,10 +121,10 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
    box(p[0],p[1]+.11*s,p[2],.22*s,.10*s,.24*s,[.36,.40,.39]);
    for(const side of [-1,1])for(const fore of [-1,1]){const x=p[0]+side*.29*s,z=p[2]+fore*.22*s;box((p[0]+x)/2,p[1]-.015*s,(p[2]+z)/2,.42*s,.055*s,.055*s,[.28,.32,.32]);cyl(x,p[1]+.085*s,z,.125*s,.05*s,[.15,.18,.18]);ellipsoid(x,p[1]+.15*s,z,.13*s,.014*s,.03*s,[.48,.54,.51],3,8);ball(x,p[1]-.02*s,z,.045*s,side===fore?[.94,.36,.12]:[.12,.72,.88],5,8);}
    box(p[0],p[1]-.16*s,p[2],.22*s,.045*s,.16*s,[.12,.15,.16]);billboardHpBar(p[0],p[1]+(t.radius||.43)*1.35*s,p[2],t.radius||.43,t.trackHp,t.trackHpMax,s,b);targetFrame=null;}
- if(a.length){const td=new Float32Array(a);gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,td);gl.drawArrays(gl.TRIANGLES,env,td.length/11);a.length=0;}gl.clear(gl.DEPTH_BUFFER_BIT);
+ if(a.length){const td=new Float32Array(a);gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,td);gl.drawArrays(gl.TRIANGLES,env,td.length/11);a.length=0;}drawTracers(o,b);gl.clear(gl.DEPTH_BUFFER_BIT);
  // FPSのビューモデルはワールドカメラと分離し、旋回・上下視点移動でも画面右下に固定する
  const vmFov=2*Math.atan(Math.tan((o.baseFov||90)*Math.PI/360)/(w/h)),vm=mult(persp(vmFov,w/h,.1,420),view([0,0,0],[0,0,-1]));gl.uniformMatrix4fv(L.m,false,vm);gl.uniform3f(L.cameraPos,0,0,0);gl.uniform1f(L.weaponPass,1);
- let start=a.length,ads=o.ads||0,reloadDip=Math.sin(Math.PI*Math.max(0,Math.min(1,o.reload||0)))*.32,type=o.weapon||'assault',siteX={handgun:-.12,shotgun:0,sniper:0,assault:.18,smg:.19}[type]||0,siteY={handgun:.15,shotgun:.16,sniper:.24,assault:.23,smg:.19}[type]||.2;let x=1.02*(1-ads)-siteX*ads,y=-.78*(1-ads)-siteY*ads-.42*ads-reloadDip,z=-2.1-(o.kick||0)*.08+.48*ads;
+ weaponMotion=Math.max(0,Math.min(1,o.inspect||0));let start=a.length,ads=o.ads||0,reloadDip=Math.sin(Math.PI*Math.max(0,Math.min(1,o.reload||0)))*.32,type=o.weapon||'assault',siteX={handgun:-.12,shotgun:0,sniper:0,assault:.18,smg:.19}[type]||0,siteY={handgun:.15,shotgun:.16,sniper:.24,assault:.23,smg:.19}[type]||.2;let x=1.02*(1-ads)-siteX*ads,y=-.78*(1-ads)-siteY*ads-.42*ads-reloadDip,z=-2.1-(o.kick||0)*.08+.48*ads;
  const mat={rubber:{c:[.035,.045,.052],r:.92,m:.01},polymer:{c:[.12,.15,.17],r:.76,m:.03},coated:{c:[.19,.22,.25],r:.48,m:.38},steel:{c:[.48,.53,.58],r:.24,m:.92},wood:{c:[.25,.19,.12],r:.82,m:.02},glass:{c:[.10,.22,.29],r:.16,m:.04},brass:{c:[.56,.34,.13],r:.28,m:.78}};
  const B=(px,py,pz,w,h,d,k)=>matBox(px,py,pz,w,h,d,mat[k].c,mat[k].r,mat[k].m);
  const CZ=(px,py,pz,r,len,k)=>matCylZ(px,py,pz,r,len,mat[k].c,mat[k].r,mat[k].m);
@@ -166,7 +196,7 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
    gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,flashData);gl.drawArrays(gl.TRIANGLES,env,flashData.length/11);
    gl.uniform3f(L.emissive,0,0,0);a.length=flashStart;
  }
- gl.uniform1f(L.weaponPass,0);
+ gl.uniform1f(L.weaponPass,0);weaponMotion=0;
 }
-window.Aim3D={supported:true,render,pointFromScreen,projectPoint,isOccluded,isPlayerBlocked(x,z,r=.48){return blockers.some(q=>Math.hypot(x-q.x,z-q.z)<q.r+r);},cameraInfo(o={}){let b=basis(o);return{yaw:o.yaw||0,pitch:o.pitch||0,direction:b.forward,weaponAnchoredToView:true};},info(){return{supported:true,renderer:'WebGL 3D',...meta,vertices:env,vertexStrideFloats:11,groundNearZ:4,groundFarZ:-318,groundHalfWidth:240};}};
+window.Aim3D={supported:true,render,pointFromScreen,projectPoint,isOccluded,isPlayerBlocked(x,z,r=.48){return blockers.some(q=>Math.hypot(x-q.x,z-q.z)<q.r+r);},cameraInfo(o={}){let b=basis(o);return{yaw:o.yaw||0,pitch:o.pitch||0,direction:b.forward,weaponAnchoredToView:true};},muzzlePoint(o={}){const b=basis(o);return b.eye.map((value,index)=>value+b.forward[index]*.48+b.right[index]*.30-b.up[index]*.16);},info(){return{supported:true,renderer:'WebGL 3D',...meta,vertices:env,vertexStrideFloats:11,groundNearZ:4,groundFarZ:-318,groundHalfWidth:240};}};
 })();
