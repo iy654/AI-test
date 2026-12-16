@@ -130,20 +130,59 @@ function drawTracers(o,cameraBasis){
  }
 }
 
+// 2026-12-16 16:xx JST: 命中時の視認性・爽快感を高めるため、旧小型火球演出を大規模3D爆発へ拡張。
 function drawHitExplosions(o){
  const effects=Array.isArray(o.explosions)?o.explosions.slice(-8):[];meta.hitExplosionDraws=0;targetFrame=null;
  if(!effects.length)return;
  const first=a.length;let strength=0;
- for(const effect of effects){if(!effect||!Array.isArray(effect.position)||effect.position.length!==3)continue;const life=Math.max(0,Math.min(1,(effect.life||0)/(effect.maxLife||.52)));if(life<=0)continue;
-  const progress=1-life,center=effect.position,radius=Math.max(.08,effect.radius||.26)*(.42+progress*1.9),fade=life;
-  strength=Math.max(strength,fade);withMaterial(.42,.015,()=>{
-   ball(center[0],center[1],center[2],radius*.28,[1,.25,.025],6,9);
-   ball(center[0],center[1],center[2],radius*.13,[1,.78,.20],5,8);
-   for(let i=0;i<10;i++){const y=1-2*(i+.5)/10,angle=i*2.39996323,h=Math.sqrt(Math.max(0,1-y*y)),dir=[Math.cos(angle)*h,y,Math.sin(angle)*h],end=center.map((v,k)=>v+dir[k]*radius*(.72+((i%3)*.12))),start=center.map((v,k)=>v+dir[k]*radius*.20);branch(start[0],start[1],start[2],end[0],end[1],end[2],Math.max(.004,radius*.035*fade),i%3===0?[1,.9,.35]:[1,.42,.055]);}
-   for(let i=0;i<3;i++){const angle=i*2.094+progress*1.7,offset=radius*(.35+i*.10),x=center[0]+Math.cos(angle)*offset,z=center[2]+Math.sin(angle)*offset,y=center[1]+radius*(.35+i*.06);ellipsoid(x,y,z,radius*.11,radius*.16,radius*.11,[.22,.24,.23],4,6);}
-  });meta.hitExplosionDraws++;
+ for(const effect of effects){
+  if(!effect||!Array.isArray(effect.position)||effect.position.length!==3)continue;
+  const life=Math.max(0,Math.min(1,(effect.life||0)/(effect.maxLife||.9)));if(life<=0)continue;
+  const progress=1-life,center=effect.position,base=Math.max(.55,effect.radius||1.0),radius=base*(.8+progress*4.2),fade=life;
+  strength=Math.max(strength,fade);
+  withMaterial(.34,.025,()=>{
+   // 高温の中心火球と外側の橙色火炎層
+   ball(center[0],center[1],center[2],radius*.34,[1,.19,.012],9,14);
+   ball(center[0],center[1],center[2],radius*.22,[1,.48,.025],8,12);
+   ball(center[0],center[1],center[2],radius*.105,[1,.91,.34],7,11);
+   // 外周へ走る3層の衝撃波リング
+   for(let ring=0;ring<3;ring++){
+    const ringRadius=radius*(.72+ring*.19),ringY=center[1]+(ring-1)*radius*.10;
+    for(let i=0;i<32;i++){
+     const a0=i*Math.PI*2/32,a1=(i+1)*Math.PI*2/32;
+     const p0=[center[0]+Math.cos(a0)*ringRadius,ringY,center[2]+Math.sin(a0)*ringRadius];
+     const p1=[center[0]+Math.cos(a1)*ringRadius,ringY,center[2]+Math.sin(a1)*ringRadius];
+     branch(p0[0],p0[1],p0[2],p1[0],p1[1],p1[2],Math.max(.012,base*.025*fade),ring===0?[1,.78,.20]:[1,.34,.035]);
+    }
+   }
+   // 24方向へ飛び散る長い火花・燃焼片
+   for(let i=0;i<24;i++){
+    const y=1-2*(i+.5)/24,angle=i*2.39996323,h=Math.sqrt(Math.max(0,1-y*y)),dir=[Math.cos(angle)*h,y,Math.sin(angle)*h];
+    const reach=radius*(.82+((i%5)*.16)),end=center.map((v,k)=>v+dir[k]*reach),start=center.map((v,k)=>v+dir[k]*radius*.16);
+    branch(start[0],start[1],start[2],end[0],end[1],end[2],Math.max(.006,base*.035*fade),i%4===0?[1,1,.55]:i%3===0?[1,.72,.12]:[1,.30,.018]);
+    const tip=center.map((v,k)=>v+dir[k]*reach*.92);
+    ball(tip[0],tip[1],tip[2],Math.max(.025,base*.035*fade),[1,.62,.12],4,6);
+   }
+   // 上昇する複数の黒煙塊
+   for(let i=0;i<9;i++){
+    const angle=i*2.39996323+progress*.8,spread=radius*(.20+(i%3)*.12),x=center[0]+Math.cos(angle)*spread,z=center[2]+Math.sin(angle)*spread,y=center[1]+radius*(.24+progress*.55+(i%4)*.08);
+    const smoke=base*(.13+progress*.11);
+    ellipsoid(x,y,z,smoke*1.25,smoke*1.55,smoke,[.19,.19,.17],5,7);
+   }
+   // 地面方向へ広がる熱・土煙の輪
+   for(let i=0;i<18;i++){
+    const angle=i*Math.PI*2/18,dist=radius*(.48+progress*.16),x=center[0]+Math.cos(angle)*dist,z=center[2]+Math.sin(angle)*dist,y=center[1]-radius*.18;
+    ellipsoid(x,y,z,base*.13,base*.075,base*.13,[.30,.22,.13],3,6);
+   }
+  });
+  meta.hitExplosionDraws++;
  }
- if(a.length>first){const data=new Float32Array(a.slice(first));gl.uniform3f(L.emissive,2.6*strength,1.05*strength,.18*strength);gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,data);gl.drawArrays(gl.TRIANGLES,env,data.length/11);gl.uniform3f(L.emissive,0,0,0);a.length=first;}
+ if(a.length>first){
+  const data=new Float32Array(a.slice(first));
+  gl.uniform3f(L.emissive,4.8*strength,2.0*strength,.32*strength);
+  gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,data);gl.drawArrays(gl.TRIANGLES,env,data.length/11);
+  gl.uniform3f(L.emissive,0,0,0);a.length=first;
+ }
 }
 
 function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,d=Math.min(devicePixelRatio||1,cap),w=Math.floor(innerWidth*d),h=Math.floor(innerHeight*d);if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
