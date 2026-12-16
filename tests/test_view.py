@@ -67,6 +67,17 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
           all(abs(q['sightX']-alignment['center']['x'])<=1 and abs(q['sightY']-alignment['center']['y'])<=1 for q in aligned.values()),alignment)
     check('ADSトレーサー: 5武器すべて画面中央から射出される',
           all(abs(q['adsMuzzleX']-alignment['center']['x'])<=1 and abs(q['adsMuzzleY']-alignment['center']['y'])<=1 for q in aligned.values()),alignment)
+    partial=p.evaluate("""() => {
+      const names=['handgun','shotgun','sniper','assault','smg'],out={};
+      for(const weapon of names){
+        const base={yaw:0,pitch:0,width:W,height:H,fov:54,baseFov:68,player:{x:0,z:0,height:1.7},weapon,ads:.5};
+        const p=Aim3D.projectPoint(Aim3D.muzzlePoint(base),base);
+        out[weapon]={x:p.x,y:p.y};
+      }
+      return {center:{x:W/2,y:H/2},weapons:out};
+    }""")
+    check('ADS移行中: トレーサー始点が腰だめ位置から中央へ連続的に寄る',
+          all(abs(q['x']-partial['center']['x'])<abs(aligned[w]['hipMuzzleX']-alignment['center']['x']) for w,q in partial['weapons'].items()),partial)
     check('腰だめトレーサー: 5武器それぞれの実銃口位置から射出される',
           all(q['hipMuzzleX']>alignment['center']['x']+20 for q in aligned.values()),alignment)
     check('銃口位置: 武器ごとの銃身長に応じて奥行きが異なる',
