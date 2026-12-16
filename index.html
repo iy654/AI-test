@@ -313,15 +313,14 @@ function trackingContact(t,camera,ray){
   const forwardDepth=ray.direction.reduce((sum,v,i)=>sum+v*ray.forward[i],0);
   // 2026-12-16: V8 precise coverageで最短候補更新の条件ブロックが未到達扱いになるため、
   // 条件付き逐次更新を候補収集＋深度ソートへ置換。最も近い可視部位を返す判定仕様は維持する。
-  const hits=[];
-  for(const region of humanRegions(t,camera)){
-    const nx=(W/2-region.x)/Math.max(1,region.sx),ny=(H/2-region.y)/Math.max(1,region.sy),q=Math.hypot(nx,ny);
-    if(q>1)continue;
-    const distance=rayEllipsoidDistance(ray,region);
-    if(distance==null)continue;
-    const depth=distance*forwardDepth;
-    hits.push({t,depth,part:region.part});
-  }
+  const hits=humanRegions(t,camera)
+    .map(region=>{
+      const nx=(W/2-region.x)/Math.max(1,region.sx),ny=(H/2-region.y)/Math.max(1,region.sy),q=Math.hypot(nx,ny);
+      if(q>1)return null;
+      const distance=rayEllipsoidDistance(ray,region);
+      return {t,depth:distance===null?null:distance*forwardDepth,part:region.part};
+    })
+    .filter(hit=>hit!==null&&hit.depth!==null);
   hits.sort((a,b)=>a.depth-b.depth);
   return hits[0]||null;
 }
