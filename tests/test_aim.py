@@ -1,8 +1,39 @@
-import json, sys, time, math
+import json, sys, time, math, os, threading
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
 from v8_coverage import legacy_merge, merge_precise_coverage
 
-URL = 'file://' + __import__('os').path.abspath(__import__('os').path.join(__import__('os').path.dirname(__file__), '..', 'index.html')) + ''
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+URL = None
+TEST_HTTP_SERVER = None
+TEST_HTTP_THREAD = None
+
+class QuietStaticHandler(SimpleHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass
+
+def start_test_http_server():
+    global URL, TEST_HTTP_SERVER, TEST_HTTP_THREAD
+    handler = partial(QuietStaticHandler, directory=REPO_ROOT)
+    TEST_HTTP_SERVER = ThreadingHTTPServer(('127.0.0.1', 0), handler)
+    TEST_HTTP_SERVER.daemon_threads = True
+    TEST_HTTP_THREAD = threading.Thread(target=TEST_HTTP_SERVER.serve_forever, daemon=True)
+    TEST_HTTP_THREAD.start()
+    URL = 'http://127.0.0.1:%d/index.html' % TEST_HTTP_SERVER.server_address[1]
+
+def stop_test_http_server():
+    global TEST_HTTP_SERVER, TEST_HTTP_THREAD
+    if TEST_HTTP_SERVER:
+        TEST_HTTP_SERVER.shutdown()
+        TEST_HTTP_SERVER.server_close()
+        TEST_HTTP_SERVER = None
+    if TEST_HTTP_THREAD:
+        TEST_HTTP_THREAD.join(timeout=2)
+        TEST_HTTP_THREAD = None
+
+def is_local_test_request(url):
+    return url.startswith(('http://127.0.0.1:', 'http://localhost:', 'data:', 'blob:'))
 RESULTS = []
 COVERAGE_DATA = []
 COVERAGE_SESSIONS = {}
@@ -29,7 +60,7 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720), init_script=None)
     s.update(settings or {})
     c = {'mode': 'flick', 'time': 8, 'diff': 'normal', 'move': 'none', 'freq': 'mid', 'droneEnabled': False}
     c.update(cfg or {})
-    # 2026-12-15: file:// の再読込で window.name が初期化される環境があるため、テスト初期値の二重投入防止には同一タブで再読込後も維持される sessionStorage を使用する。
+    # 2026-12-16: HTTP localhost上でテストし、実運用と同じsame-origin画像Canvas/WebP変換を検証する。window.nameによる初期値二重投入防止は維持。
     page.add_init_script("window.__aimTestMode = true; if (window.name !== '__aim_test_seeded') { localStorage.setItem('aimtrainer.settings.v1', %s); localStorage.setItem('aimtrainer.config.v1', %s); localStorage.setItem('aimtrainer.drone-visible-v2','1'); window.name='__aim_test_seeded'; }" % (json.dumps(json.dumps(s)), json.dumps(json.dumps(c))))
     if init_script: page.add_init_script(init_script)
     # Keep test-only helpers available after page.reload(); the helper resolves
@@ -404,7 +435,7 @@ def run(playwright_browser):
     check('2回目も正常にrunningへ', wait_phase(p, 'running', 12))
     check('2回目で標的が出現し統計がリセットされる', wait_target(p) is not None and st(p)['stats']['shots'] == 0)
     check('Escで中止→メニューへ戻れる', (p.keyboard.press('Escape') or True) and (p.click('#btnQuit') or True) and st(p)['phase'] == 'menu' and p.is_visible('#menu'))
-    check('エラー・外部通信なし(1)', not errs and all(u.startswith('file:') or u.startswith('data:') or u.startswith('blob:') for u in reqs), (errs, [u for u in reqs if not u.startswith('file:')]))
+    check('エラー・外部通信なし(1)', not errs and all(is_local_test_request(u) for u in reqs), (errs, [u for u in reqs if not u.startswith('file:')]))
     close_ctx(ctx)
 
     # WebGL-unavailable fallback is a supported runtime path and must remain error-free.
@@ -424,6 +455,7 @@ def run(playwright_browser):
     return
 
 if __name__ == '__main__':
+    start_test_http_server()
     with sync_playwright() as pw:
         b = pw.chromium.launch(headless=True, args=['--autoplay-policy=no-user-gesture-required'])
         which = sys.argv[1] if len(sys.argv) > 1 else 'all'
@@ -464,4 +496,5 @@ if __name__ == '__main__':
     bad = [r for r in RESULTS if not r[1]]
     print('\n===== %d/%d passed =====' % (len(RESULTS) - len(bad), len(RESULTS)))
     for r in bad: print('FAILED:', r[0], r[2])
+    stop_test_http_server()
     sys.exit(1 if bad else 0)
