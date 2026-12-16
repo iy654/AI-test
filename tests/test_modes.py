@@ -231,7 +231,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('記録削除は確認ダイアログを挟む', p.is_visible('#confirm') and len(p.evaluate('__aim.loadHist()')) == 2)
     p.click('#btnConfirmNo'); check('キャンセルで記録が残る', len(p.evaluate('__aim.loadHist()')) == 2)
     p.click('#btnReset'); p.click('#btnConfirmYes'); check('確認後に記録が削除される', len(p.evaluate('__aim.loadHist()')) == 0)
-    check('外部通信なし(2)', all(u.startswith(('file:', 'data:', 'blob:')) for u in reqs), [u for u in reqs if not u.startswith('file:')])
+    check('外部通信なし(2)', all(__import__('test_aim').is_local_test_request(u) for u in reqs), [u for u in reqs if not u.startswith('file:')])
     check('エラーなし(2)', not errs, errs)
     close_ctx(ctx)
 
