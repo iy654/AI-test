@@ -347,7 +347,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               const phase=G.phase,mode=C.mode,weapon=C.weapon,targets=G.targets,stats=G.stats,cool=G.cool;
               try{
                 G.phase='running';G.paused=false;C.mode='flick';C.weapon='handgun';G.view={x:0,y:0};
-                const d=T.spawnTarget({targetType:'drone'});if(!d)return false;d.st='on';d.a=1;G.targets=[d];
+                let d=T.spawnTarget({targetType:'drone'});if(!d)return false;d.st='on';d.a=1;G.targets=[d];
                 let r=T.curR(d),base=G.stats.score,cx=tx(d),cy=ty(d);
                 window.shotAim=()=>({x:cx+r*.5,y:cy});G.cool=0;T.fire();const middle=G.stats.score-base===150;
                 d=T.spawnTarget({targetType:'drone'});if(!d)return false;d.st='on';d.a=1;G.targets=[d];
@@ -372,11 +372,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               }finally{G.phase=phase;C.weapon=weapon;}
             });
             safe('settings-drone-max-and-invalid-color',()=>{
-              C.droneEnabled=true;G.targets=[0,1,2].map(i=>({id:31000+i,targetType:'drone',st:'on',a:1,world3d:{position:[i,4,-20],distance:20,radius:.4}}));
-              const max=document.querySelector('#sDroneMax');max.value='1';max.dispatchEvent(new Event('change',{bubbles:true}));
-              const removed=G.targets.filter(t=>t.st==='out').length>=2;
+              C.mode='flick';C.droneEnabled=true;C.droneMax='3';
+              G.targets=[0,1,2].map(i=>({id:31000+i,targetType:'drone',st:'on',a:1,world3d:{position:[i,4,-20],distance:20,radius:.4}}));
+              const max=document.querySelector('#sDroneMax');max.value='3';max.dispatchEvent(new Event('change',{bubbles:true}));
+              max.value='1';max.dispatchEvent(new Event('change',{bubbles:true}));
+              const removed=G.targets.filter(t=>t.st==='out').length>=2&&C.droneMax==='1';
               const color=document.querySelector('#selTargetColor');color.value='invalid-color';color.dispatchEvent(new Event('input',{bubbles:true}));
-              return removed&&C.targetColor===DEF_CFG.targetColor;
+              return {removed,droneMax:C.droneMax,states:G.targets.map(t=>t.st),color:C.targetColor};
             });
             safe('quit-fullscreen-exit-promise',()=>{
               const desc=Object.getOwnPropertyDescriptor(document,'fullscreenElement'),exit=document.exitFullscreen;
