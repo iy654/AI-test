@@ -202,6 +202,17 @@ def run(playwright_browser):
     check('人型標的の胴体中心射撃で命中し100点', s['hits'] == 1 and s['score'] - sc0 == 100, (s['hits'], s['score']))
     check('射撃演出: 命中判定とは独立して弾道トレーサーを生成する',
           p.evaluate('G.tracers.length>0'),p.evaluate('G.tracers.length'))
+    tracerOrigins=p.evaluate("""() => {
+      const names=['handgun','shotgun','sniper','assault','smg'],out={};
+      for(const weapon of names){
+        const cam={...cameraOpts(),weapon,ads:0};
+        const p=Aim3D.projectPoint(Aim3D.muzzlePoint(cam),cam);
+        out[weapon]={x:p.x,y:p.y,depth:p.depth};
+      }
+      return out;
+    }""")
+    check('射撃演出: 武器別の銃口位置が射撃カメラ上に投影できる',
+          all(q['x']>W/2 and q['depth']>0 for q in tracerOrigins.values()),tracerOrigins)
     check('命中位置と標的中心の距離が記録される', len(s['errPx']) == 1 and s['errPx'][0] < 12, s['errPx'])
     p.wait_for_timeout(250)
     check('命中した標的が退場する', all(q['id'] != t['id'] for q in tg(p)))
