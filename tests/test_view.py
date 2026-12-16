@@ -21,7 +21,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
           info.get('supported') and info.get('vertices',0)>100000 and info.get('trees',0)>=60 and info.get('grass',0)>=5000 and info.get('rocks',0)>=500 and info.get('clouds',0)>=10 and info.get('mountains',0)>=3, info)
     models=p.evaluate("""() => {
       const names=['handgun','shotgun','sniper','assault','smg'],parts=[];
-      for(const weapon of names){Aim3D.render({weapon,yaw:35,pitch:12,kick:.7});parts.push(Aim3D.info().weaponParts);}
+      for(const weapon of names){Aim3D.render({weapon,yaw:35,pitch:12,kick:.7,flash:1});parts.push(Aim3D.info().weaponParts);}
       return {parts,unique:new Set(parts).size,anchored:Aim3D.cameraInfo({yaw:35,pitch:12}).weaponAnchoredToView};
     }""")
     check('3D: 5種類の武器モデルが異なる形状で描画される',
