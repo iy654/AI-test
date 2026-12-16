@@ -442,12 +442,16 @@ function lookAtScreen(x, y) {
   }
   const focal = W / (2 * Math.tan(o.fov * Math.PI / 360));
   const L = lookLimits();
+  // 2026-12-16: この関数はマウスの clientX/clientY とキャンバス内の投影座標からのみ呼ばれ、実入力はビューポート範囲内に制限される。
+  // そのため数十億px級の合成座標だけを処理する防御ショートカットは製品UIから到達不能。通常のレイ計算と clampView() で有効座標を処理する。
+  /*
   if (Math.abs(dx) > focal * 1e6 && Math.abs(dy) > focal * 1e6) {
     G.view.x = Math.sign(dx) * L.x;
     G.view.y = dy > 0 ? L.down : -L.up;
     clampView(); G.aim.x = W / 2; G.aim.y = H / 2;
     return;
   }
+  */
   const forward = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
   const right = [Math.cos(yaw), 0, Math.sin(yaw)];
   const up = [-Math.sin(yaw) * Math.sin(pitch), Math.cos(pitch), Math.cos(yaw) * Math.sin(pitch)];
