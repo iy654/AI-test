@@ -483,6 +483,50 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         check('coverage-residual: PBRシェーダ失敗時に互換3Dシェーダへフォールバック',
               renderer_info.get('supported') is True and fallback_calls >= 1 and not errs,
               {'info':renderer_info,'shaderChecks':fallback_calls,'errors':errs})
+
+        close_ctx(ctx)
+
+        # requestFullscreen() handles a rejected browser permission promise asynchronously.
+        ctx, page, errs, reqs = new_page(b, settings={'lock':False,'volume':0})
+        fullscreen_reject = page.evaluate("""async () => {
+          const old=Object.getOwnPropertyDescriptor(document.documentElement,'requestFullscreen');
+          const testMode=window.__aimTestMode;
+          try{
+            window.__aimTestMode=false;
+            Object.defineProperty(document.documentElement,'requestFullscreen',{configurable:true,value:()=>Promise.reject(new Error('fullscreen denied'))});
+            requestFullscreen();await Promise.resolve();await Promise.resolve();
+            return true;
+          }finally{
+            window.__aimTestMode=testMode;
+            if(old)Object.defineProperty(document.documentElement,'requestFullscreen',old);
+            else delete document.documentElement.requestFullscreen;
+          }
+        }""")
+        check('coverage-residual: 全画面許可Promise拒否時の非同期catch', fullscreen_reject is True and not errs, errs)
+        close_ctx(ctx)
+
+        # Fail both primary and compatibility shader compilation to exercise the final unsupported guard.
+        unsupported_script = """(() => {
+          const original=HTMLCanvasElement.prototype.getContext;
+          HTMLCanvasElement.prototype.getContext=function(type,...args){
+            const gl=original.call(this,type,...args);
+            if(type==='webgl'&&gl&&!window.__shaderFailAllPatched){
+              window.__shaderFailAllPatched=true;window.__shaderFailAllCalls=0;
+              const proto=Object.getPrototypeOf(gl),base=proto.getShaderParameter;
+              proto.getShaderParameter=function(shader,param){
+                if(param===this.COMPILE_STATUS&&window.__shaderFailAllCalls++<2)return false;
+                return base.call(this,shader,param);
+              };
+            }
+            return gl;
+          };
+        })();"""
+        ctx, page, errs, reqs = new_page(b, init_script=unsupported_script, settings={'lock':False,'volume':0})
+        unsupported_info = page.evaluate("Aim3D.info()")
+        fail_calls = page.evaluate("window.__shaderFailAllCalls||0")
+        check('coverage-residual: PBR/互換シェーダ両方失敗時の3D未対応ガード',
+              unsupported_info.get('supported') is False and fail_calls >= 2 and not errs,
+              {'info':unsupported_info,'shaderChecks':fail_calls,'errors':errs})
         close_ctx(ctx)
 
     finally:
