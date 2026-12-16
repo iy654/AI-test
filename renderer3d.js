@@ -69,7 +69,7 @@ function weaponViewmodelPose(o={}){
  const muzzleOffsetY={handgun:.015,shotgun:.015,sniper:.025,assault:.02,smg:.015}[type]??.02;
  const reloadDip=Math.sin(Math.PI*Math.max(0,Math.min(1,o.reload||0)))*.32;
  const x=1.02*(1-ads),y=-.78*(1-ads)-sightHeight*ads-reloadDip,z=-2.1-(o.kick||0)*.08+.48*ads;
- return{x,y,z,type,ads,sightHeight,sightZ,muzzleZ:z+muzzleOffsetZ,muzzleY:y+muzzleOffsetY};
+ return{x,y,z,type,ads,sightHeight,sightZ,viewmodelDrop,muzzleZ:z+muzzleOffsetZ,muzzleY:y+muzzleOffsetY};
 }
 function viewmodelWorldPoint(local,o={}){
  const b=basis(o),baseFov=o.baseFov||o.fov||90,currentFov=o.fov||baseFov;
