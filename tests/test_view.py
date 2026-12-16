@@ -63,8 +63,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       return {center:{x:W/2,y:H/2},weapons:out};
     }""")
     aligned=alignment['weapons']
-    check('ADS照準位置: 5武器すべてのサイト中心が画面中央に一致する',
-          all(abs(q['sightX']-alignment['center']['x'])<=1 and abs(q['sightY']-alignment['center']['y'])<=1 for q in aligned.values()),alignment)
+    check('ADS武器表示: 5武器すべて横中央を維持し、HUDクロスヘアより下へ退避する',
+          all(abs(q['sightX']-alignment['center']['x'])<=1 and q['sightY']>alignment['center']['y']+20 for q in aligned.values()),alignment)
     check('ADSトレーサー: 5武器すべて画面中央から射出される',
           all(abs(q['adsMuzzleX']-alignment['center']['x'])<=1 and abs(q['adsMuzzleY']-alignment['center']['y'])<=1 for q in aligned.values()),alignment)
     partial=p.evaluate("""() => {
