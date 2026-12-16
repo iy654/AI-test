@@ -256,5 +256,48 @@ def run(b, check, new_page, close_ctx):
       not ui_result.get('error') and ui_result.get('paused') and ui_result.get('resumed') and ui_result.get('menu') and
       ui_result.get('settingsHidden') and ui_result.get('confirmHidden'),ui_result)
     check('coverage-ui: 操作イベント中にブラウザ実行時エラーなし',not ui_errs,ui_errs)
+    # 2026-12-16: Run #331で残った3D接触判定・射線・標的ライフサイクルの未実行分岐を追加検証。
+    # 製品コードは変更せず、現行3D APIの入力条件を変えて実際の分岐を通す。
+    residual = p.evaluate("""() => {
+      const T=__aim.test,G=__aim.G,C=__aim.C,out={};
+      const safe=(k,f)=>{try{out[k]=f();}catch(e){out[k]='ERR:'+String(e&&e.message||e)}};
+      const cam={yaw:0,pitch:0,fov:90,width:innerWidth,height:innerHeight,player:G.player};
+      const center=Aim3D.pointFromScreen(innerWidth/2,innerHeight/2,18,cam);
+      const ray=T.screenRay(innerWidth/2,innerHeight/2,cam);
+      safe('tracking-contact-invalid',()=>T.trackingContact(null,cam,ray)===null && T.trackingContact({targetType:'ground'},cam,ray)===null);
+      safe('tracking-contact-no-ray',()=>T.trackingContact({world3d:{position:center,radius:.35},targetType:'ground',a:1,st:'on'},cam,null)===null);
+      safe('tracking-contact-human',()=>{const h=__make3DTestTarget(innerWidth/2,innerHeight/2,.075);const hit=T.trackingContact(h,cam,ray);return hit===null||['head','body'].includes(hit.part)});
+      safe('tracking-contact-drone',()=>{const d={targetType:'drone',world3d:{position:center.slice(),radius:.43},a:1,st:'on'};const hit=T.trackingContact(d,cam,ray);const behind={...d,world3d:{position:[center[0],center[1],Math.abs(center[2])],radius:.43}};return (hit===null||hit.part==='drone')&&T.trackingContact(behind,cam,ray)===null});
+      safe('screen-ray-invalid',()=>T.screenRay(NaN,0,cam)===null&&T.screenRay(0,Infinity,cam)===null);
+      safe('ellipsoid-boundaries',()=>{
+        const r={origin:[0,0,0],direction:[0,0,-1]},bad={part:'body',position:[0,0,-4],rx:0,ry:.3,rz:.2};
+        const miss={part:'head',position:[5,0,-4],radius:.2},near={part:'head',position:[0,0,-4],radius:.5};
+        return T.rayEllipsoidDistance(r,bad)===null&&T.rayEllipsoidDistance(r,miss)===null&&T.rayEllipsoidDistance(r,near)>0&&T.rayEllipsoidDistance(null,near)===null;
+      });
+      safe('spawn-occlusion-retry',()=>{const old=Aim3D.isOccluded;try{Aim3D.isOccluded=()=>true;return T.spawnTarget({})===null;}finally{Aim3D.isOccluded=old;}});
+      safe('kill-target-mode-respawn',()=>{
+        const oldMode=C.mode;G.targets=[];C.mode='tracking';const t={st:'on',targetType:'ground',trackHp:10};T.killTarget(t);const ground=G.trackSpawnT>0;
+        const d={st:'on',targetType:'drone'};T.killTarget(d);const drone=G.droneSpawnT>0;
+        C.mode='flick';const f={st:'on',targetType:'ground'};G.spawnQueued=0;T.killTarget(f);const queued=G.spawnQueued>0;C.mode=oldMode;return ground&&drone&&queued;
+      });
+      safe('move-target-hv-and-occlusion',()=>{
+        const old=Aim3D.isOccluded,oldRandom=Math.random,oldT=G.t;
+        try{
+          C.mode='flick';C.move='hv';G.t=20;const t=T.spawnTarget({});if(!t)return false;
+          t.st='on';t.a=1;t.moveType='hv';t.humanMotion={mode:'normal',elapsed:0,duration:0,offset:0,crouchBlend:0,nextAt:0};
+          Math.random=()=>.1;T.moveTarget(t,.1);const jumped=t.humanMotion.mode==='jump'||t.humanMotion.mode==='normal';
+          t.humanMotion={mode:'normal',elapsed:0,duration:0,offset:0,crouchBlend:0,nextAt:0};Math.random=()=>.9;T.moveTarget(t,.1);
+          t.worldMove={origin:t.world3d.position.slice(),axis:[1,0,0],offset:0,direction:1,range:2,speed:1};
+          Aim3D.isOccluded=()=>true;const before=t.world3d.position.slice();T.moveTarget(t,.2);
+          return jumped&&t.world3d.position.every(Number.isFinite)&&before.length===3;
+        }finally{Aim3D.isOccluded=old;Math.random=oldRandom;G.t=oldT;}
+      });
+      safe('resize-and-render-states',()=>{const phase=G.phase;G.phase='menu';T.resize();const menu=T.render();G.phase='running';const running=T.render();G.phase=phase;return typeof menu==='boolean'&&typeof running==='boolean'});
+      safe('look-at-screen-input-guards',()=>{__aim.lookAt(NaN,NaN);__aim.lookAt(innerWidth/2,innerHeight/2);return Number.isFinite(G.view.x)&&Number.isFinite(G.view.y)});
+      window.__coverageResidual331=out;
+      return out;
+    }""")
+    check('coverage-residual: 3D追従接触・射線・楕円体交差・標的再出現の追加経路',
+      Object.values(residual).every(v=>v===true),residual)
     close_ctx(ui_ctx)
     close_ctx(ctx)
