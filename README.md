@@ -11,7 +11,7 @@
 - 移動: WASD、Spaceでジャンプ、Ctrl/Cでしゃがみ、Shiftで低速移動。移動範囲は狭い/標準/広いから選択でき、床面のシアン線が境界を示す
 - 武器操作: アサルト/SMGは左クリック長押しで連射、Vでセミ/フル切替。右クリックADS、Rでリロード。標的は武器ごとの距離レンジで3D配置
 - 標的: 地面標的に加え、設定からドローン標的を有効化可能。同時数・自由形/一定移動型・経路を個別設定し、空中移動と撃破ボーナスを適用
-- 描画: 独自WebGLで連続した3D地面・山並み・枝メッシュ付き針葉樹/広葉樹・草・岩・雲・訓練設備・立体標的・武器を描画。Poly HavenのCC0 Forest Ground 01 / Bark Brown 02の1Kアルベド・法線・粗さマップ（地面はAOも）を空間投影で適用。太陽光/環境光、接地影、距離フォグを使用。素材一覧: [ASSET_SOURCES.md](assets/polyhaven/ASSET_SOURCES.md)
+- 描画: 独自WebGLで連続した3D地面・山並み・枝メッシュ付き針葉樹/広葉樹・草・岩・雲・訓練設備・立体標的・武器を描画。標的命中時は接触位置に火球・火花・煙片の3D爆発を表示し、設定からON/OFF可能。Poly HavenのCC0 Forest Ground 01 / Bark Brown 02の1Kアルベド・法線・粗さマップ（地面はAOも）を空間投影で適用。太陽光/環境光、接地影、距離フォグを使用。素材一覧: [ASSET_SOURCES.md](assets/polyhaven/ASSET_SOURCES.md)
 - 品質: 設定から軽量/標準/高品質を選択（描画解像度を調整）
 - 写実品質の現状と、目標画質に届かない理由・必要な移行作業: [グラフィック品質ギャップ](docs/graphics_realism_gap.md)
 - テスト: `pip install playwright && python tests/test_aim.py all`（149項目。視点・背景のみは `python tests/test_aim.py view`）

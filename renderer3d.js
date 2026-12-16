@@ -15,7 +15,7 @@ const texPaths=['forrest_ground_01_diff','forrest_ground_01_nor_gl','forrest_gro
 const barkPaths=['bark_brown_02_diff','bark_brown_02_nor_gl','bark_brown_02_rough'];
 const texUnits=[...texPaths.map((name,i)=>({name,path:'./assets/polyhaven/forrest_ground_01/'+name+'_1k.jpg',unit:i})),...barkPaths.map((name,i)=>({name,path:'./assets/polyhaven/bark_brown_02/'+name+'_1k.jpg',unit:i+4}))];
 if(textured)for(const q of texUnits){texture(q.path,q.unit);const loc=gl.getUniformLocation(pr,'tex'+(q.unit<4?'Ground':'Bark')+(q.unit===1||q.unit===5?'N':q.unit===2||q.unit===6?'R':q.unit===3?'AO':''));gl.uniform1i(loc,q.unit);}gl.activeTexture(gl.TEXTURE0);
-let a=[],blockers=[],activeMaterial=[.82,.04],weaponMotion=0,meta={trees:0,broadleaf:0,grass:0,rocks:0,rockFragments:0,foliageClusters:0,groundDetail:0,softShadowLayers:0,targetShadows:0,lightingModel:'hemisphere-plus-directional',clouds:0,mountains:0,weaponParts:0,materialAttributes:2,muzzleFlash:true,tracerBufferCapacity:30};
+let a=[],blockers=[],activeMaterial=[.82,.04],weaponMotion=0,meta={trees:0,broadleaf:0,grass:0,rocks:0,rockFragments:0,foliageClusters:0,groundDetail:0,softShadowLayers:0,targetShadows:0,lightingModel:'hemisphere-plus-directional',clouds:0,mountains:0,weaponParts:0,materialAttributes:2,muzzleFlash:true,hitExplosionDraws:0,tracerBufferCapacity:30};
 // 2026-12-16: 30本分の固定Float32Arrayを再利用し、トレーサー表示中の毎フレームTypedArray生成を避ける。
 const tracerBuffer=new Float32Array(30*6*11);
 let targetFrame=null;
@@ -130,6 +130,22 @@ function drawTracers(o,cameraBasis){
  }
 }
 
+function drawHitExplosions(o){
+ const effects=Array.isArray(o.explosions)?o.explosions.slice(-8):[];meta.hitExplosionDraws=0;targetFrame=null;
+ if(!effects.length)return;
+ const first=a.length;let strength=0;
+ for(const effect of effects){if(!effect||!Array.isArray(effect.position)||effect.position.length!==3)continue;const life=Math.max(0,Math.min(1,(effect.life||0)/(effect.maxLife||.52)));if(life<=0)continue;
+  const progress=1-life,center=effect.position,radius=Math.max(.08,effect.radius||.26)*(.42+progress*1.9),fade=life;
+  strength=Math.max(strength,fade);withMaterial(.42,.015,()=>{
+   ball(center[0],center[1],center[2],radius*.28,[1,.25,.025],6,9);
+   ball(center[0],center[1],center[2],radius*.13,[1,.78,.20],5,8);
+   for(let i=0;i<10;i++){const y=1-2*(i+.5)/10,angle=i*2.39996323,h=Math.sqrt(Math.max(0,1-y*y)),dir=[Math.cos(angle)*h,y,Math.sin(angle)*h],end=center.map((v,k)=>v+dir[k]*radius*(.72+((i%3)*.12))),start=center.map((v,k)=>v+dir[k]*radius*.20);branch(start[0],start[1],start[2],end[0],end[1],end[2],Math.max(.004,radius*.035*fade),i%3===0?[1,.9,.35]:[1,.42,.055]);}
+   for(let i=0;i<3;i++){const angle=i*2.094+progress*1.7,offset=radius*(.35+i*.10),x=center[0]+Math.cos(angle)*offset,z=center[2]+Math.sin(angle)*offset,y=center[1]+radius*(.35+i*.06);ellipsoid(x,y,z,radius*.11,radius*.16,radius*.11,[.22,.24,.23],4,6);}
+  });meta.hitExplosionDraws++;
+ }
+ if(a.length>first){const data=new Float32Array(a.slice(first));gl.uniform3f(L.emissive,2.6*strength,1.05*strength,.18*strength);gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,data);gl.drawArrays(gl.TRIANGLES,env,data.length/11);gl.uniform3f(L.emissive,0,0,0);a.length=first;}
+}
+
 function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,d=Math.min(devicePixelRatio||1,cap),w=Math.floor(innerWidth*d),h=Math.floor(innerHeight*d);if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
  let b=basis(o),eye=b.eye,center=eye.map((v,i)=>v+b.forward[i]*20),fov=2*Math.atan(Math.tan((o.fov||68)*Math.PI/360)/(w/h)),m=mult(persp(fov,w/h,.1,420),view(eye,center,b.right));gl.uniformMatrix4fv(L.m,false,m);gl.uniform3f(L.cameraPos,eye[0],eye[1],eye[2]);gl.uniform3f(L.sunDirection,-.42,.88,.24);gl.uniform3f(L.skyAmbient,.48,.58,.72);gl.uniform3f(L.groundAmbient,.22,.20,.15);gl.uniform3f(L.sunColor,1.0,.91,.76);gl.uniform3f(L.fog,.62,.72,.78);gl.uniform1f(L.weaponPass,0);gl.uniform3f(L.emissive,0,0,0);
  gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.drawArrays(gl.TRIANGLES,0,env);drawBoundary(o);
@@ -160,7 +176,7 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
    box(p[0],p[1]+.11*s,p[2],.22*s,.10*s,.24*s,[.36,.40,.39]);
    for(const side of [-1,1])for(const fore of [-1,1]){const x=p[0]+side*.29*s,z=p[2]+fore*.22*s;box((p[0]+x)/2,p[1]-.015*s,(p[2]+z)/2,.42*s,.055*s,.055*s,[.28,.32,.32]);cyl(x,p[1]+.085*s,z,.125*s,.05*s,[.15,.18,.18]);ellipsoid(x,p[1]+.15*s,z,.13*s,.014*s,.03*s,[.48,.54,.51],3,8);ball(x,p[1]-.02*s,z,.045*s,side===fore?[.94,.36,.12]:[.12,.72,.88],5,8);}
    box(p[0],p[1]-.16*s,p[2],.22*s,.045*s,.16*s,[.12,.15,.16]);billboardHpBar(p[0],p[1]+(t.radius||.43)*1.35*s,p[2],t.radius||.43,t.trackHp,t.trackHpMax,s,b);targetFrame=null;}
- if(a.length){const td=new Float32Array(a);gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,td);gl.drawArrays(gl.TRIANGLES,env,td.length/11);a.length=0;}drawTracers(o,b);gl.clear(gl.DEPTH_BUFFER_BIT);
+ if(a.length){const td=new Float32Array(a);gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,td);gl.drawArrays(gl.TRIANGLES,env,td.length/11);a.length=0;}drawHitExplosions(o);drawTracers(o,b);gl.clear(gl.DEPTH_BUFFER_BIT);
  // FPSのビューモデルはワールドカメラと分離し、旋回・上下視点移動でも画面右下に固定する
  const vmFov=2*Math.atan(Math.tan((o.baseFov||90)*Math.PI/360)/(w/h)),vm=mult(persp(vmFov,w/h,.1,420),view([0,0,0],[0,0,-1]));gl.uniformMatrix4fv(L.m,false,vm);gl.uniform3f(L.cameraPos,0,0,0);gl.uniform1f(L.weaponPass,1);
  weaponMotion=Math.max(0,Math.min(1,o.inspect||0));
