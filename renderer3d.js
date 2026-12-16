@@ -15,7 +15,9 @@ const texPaths=['forrest_ground_01_diff','forrest_ground_01_nor_gl','forrest_gro
 const barkPaths=['bark_brown_02_diff','bark_brown_02_nor_gl','bark_brown_02_rough'];
 const texUnits=[...texPaths.map((name,i)=>({name,path:'./assets/polyhaven/forrest_ground_01/'+name+'_1k.jpg',unit:i})),...barkPaths.map((name,i)=>({name,path:'./assets/polyhaven/bark_brown_02/'+name+'_1k.jpg',unit:i+4}))];
 if(textured)for(const q of texUnits){texture(q.path,q.unit);const loc=gl.getUniformLocation(pr,'tex'+(q.unit<4?'Ground':'Bark')+(q.unit===1||q.unit===5?'N':q.unit===2||q.unit===6?'R':q.unit===3?'AO':''));gl.uniform1i(loc,q.unit);}gl.activeTexture(gl.TEXTURE0);
-let a=[],blockers=[],activeMaterial=[.82,.04],weaponMotion=0,meta={trees:0,broadleaf:0,grass:0,rocks:0,clouds:0,mountains:0,weaponParts:0,materialAttributes:2,muzzleFlash:true};
+let a=[],blockers=[],activeMaterial=[.82,.04],weaponMotion=0,meta={trees:0,broadleaf:0,grass:0,rocks:0,clouds:0,mountains:0,weaponParts:0,materialAttributes:2,muzzleFlash:true,tracerBufferCapacity:30};
+// 2026-12-16: 30本分の固定Float32Arrayを再利用し、トレーサー表示中の毎フレームTypedArray生成を避ける。
+const tracerBuffer=new Float32Array(30*6*11);
 let targetFrame=null;
 const P=(x,y,z)=>{if(!targetFrame){if(weaponMotion>0){const angle=weaponMotion*.52,ca=Math.cos(angle),sa=Math.sin(angle),px=x-.72,pz=z+1.15;return[.72+px*ca+pz*sa+weaponMotion*.10,y+weaponMotion*.10,-1.15-px*sa+pz*ca+weaponMotion*.12];}return[x,y,z];}const dx=x-targetFrame.x,dz=z-targetFrame.z,c=Math.cos(targetFrame.yaw),s=Math.sin(targetFrame.yaw);return[targetFrame.x+dx*c+dz*s,y,targetFrame.z-dx*s+dz*c];}, sub=(a,b)=>a.map((v,i)=>v-b[i]),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>{let l=Math.hypot(...a)||1;return a.map(x=>x/l)};
 function tri(A,B,C,col){let N=norm(cross(sub(B,A),sub(C,A)));for(let q of [A,B,C])a.push(...q,...N,...col,...activeMaterial);}
@@ -67,7 +69,8 @@ function drawTracers(o,cameraBasis){
  if(!traces.length)return;
  const first=a.length;
  let strongest=0;
- for(const trace of traces){
+ for(let ti=Math.max(0,traces.length-30);ti<traces.length;ti++){
+  const trace=traces[ti];
   if(!trace||!Array.isArray(trace.start)||!Array.isArray(trace.end))continue;
   const life=Math.max(0,Math.min(1,(trace.life||0)/(trace.maxLife||.12)));
   if(life<=0)continue;
@@ -83,7 +86,9 @@ function drawTracers(o,cameraBasis){
   withMaterial(.24,.03,()=>quad(p0,p1,p2,p3,[1,.76,.30]));
  }
  if(a.length>first){
-  const data=new Float32Array(a.slice(first));
+  const count=a.length-first;
+  for(let i=0;i<count;i++)tracerBuffer[i]=a[first+i];
+  const data=tracerBuffer.subarray(0,count);
   gl.uniform3f(L.emissive,1.15*strongest,.62*strongest,.13*strongest);
   gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,data);
   gl.drawArrays(gl.TRIANGLES,env,data.length/11);
