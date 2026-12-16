@@ -60,6 +60,30 @@ function persp(f,asp,n,far){let q=1/Math.tan(f/2),nf=1/(n-far);return[q/asp,0,0,
 function view(eye,center,right){let z=norm(sub(eye,center)),x=right||norm(cross([0,1,0],z)),y=cross(z,x);return[x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-x.reduce((s,v,i)=>s+v*eye[i],0),-y.reduce((s,v,i)=>s+v*eye[i],0),-z.reduce((s,v,i)=>s+v*eye[i],0),1];}
 function mult(a,b){let o=Array(16);for(let r=0;r<4;r++)for(let c=0;c<4;c++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o;}
 function basis(o={}){let ya=(o.yaw||0)*Math.PI/180,pi=(o.pitch||0)*Math.PI/180,forward=[Math.sin(ya)*Math.cos(pi),Math.sin(pi),-Math.cos(ya)*Math.cos(pi)],right=[Math.cos(ya),0,Math.sin(ya)],player=o.player||{};const up=norm(cross(right,forward));return{eye:[player.x||0,(player.height||1.7)+(player.jumpY||0),7+(player.z||0)],forward,right,up};}
+function weaponViewmodelPose(o={}){
+ const ads=Math.max(0,Math.min(1,o.ads||0)),type=o.weapon||'assault';
+ const sightHeight={handgun:.155,shotgun:.135,sniper:.24,assault:.35,smg:.30}[type]??.35;
+ const sightZ={handgun:-.10,shotgun:-1.30,sniper:-.55,assault:-.30,smg:-.18}[type]??-.30;
+ // 2026-12-16 13:54 JST: cylZ()は開始Zから-Z方向へlen全長を延ばす仕様。半長として扱った旧暫定値を修正し、各モデルの実際の銃身終端に合わせる。
+ const muzzleOffsetZ={handgun:-.72,shotgun:-1.80,sniper:-2.53,assault:-1.78,smg:-.70}[type]??-1.78;
+ const muzzleOffsetY={handgun:.015,shotgun:.015,sniper:.025,assault:.02,smg:.015}[type]??.02;
+ const reloadDip=Math.sin(Math.PI*Math.max(0,Math.min(1,o.reload||0)))*.32;
+ const x=1.02*(1-ads),y=-.78*(1-ads)-sightHeight*ads-reloadDip,z=-2.1-(o.kick||0)*.08+.48*ads;
+ return{x,y,z,type,ads,sightHeight,sightZ,muzzleZ:z+muzzleOffsetZ,muzzleY:y+muzzleOffsetY};
+}
+function viewmodelWorldPoint(local,o={}){
+ const b=basis(o),baseFov=o.baseFov||o.fov||90,currentFov=o.fov||baseFov;
+ // The viewmodel keeps baseFov while the world camera narrows during ADS; compensate so projected muzzle coordinates remain registered to the rendered model.
+ const screenScale=Math.tan(currentFov*Math.PI/360)/Math.tan(baseFov*Math.PI/360);
+ return b.eye.map((value,index)=>value+b.right[index]*local[0]*screenScale+b.up[index]*local[1]*screenScale+b.forward[index]*(-local[2]));
+}
+function inspectionTransform(local,inspect){
+ const amount=Math.max(0,Math.min(1,inspect||0));
+ if(amount<=0)return local;
+ const angle=amount*.52,ca=Math.cos(angle),sa=Math.sin(angle),px=local[0]-.72,pz=local[2]+1.15;
+ return[.72+px*ca+pz*sa+amount*.10,local[1]+amount*.10,-1.15-px*sa+pz*ca+amount*.12];
+}
+
 function pointFromScreen(x,y,depth,o={}){let b=basis(o),w=o.width||innerWidth,h=o.height||innerHeight,t=Math.tan((o.fov||90)*Math.PI/360),nx=(x/w*2-1),ny=(1-y/h*2);return b.eye.map((v,i)=>v+b.forward[i]*depth+b.right[i]*nx*depth*t+b.up[i]*ny*depth*t*h/w);}
 function projectPoint(point,o={}){let b=basis(o),rel=point.map((v,i)=>v-b.eye[i]),depth=rel.reduce((s,v,i)=>s+v*b.forward[i],0),w=o.width||innerWidth,h=o.height||innerHeight,t=Math.tan((o.fov||90)*Math.PI/360);if(depth<=.05)return{x:NaN,y:NaN,depth,visible:false};let rx=rel.reduce((s,v,i)=>s+v*b.right[i],0),uy=rel.reduce((s,v,i)=>s+v*b.up[i],0),x=w/2+rx/depth*w/(2*t),y=h/2-uy/depth*w/(2*t);return{x,y,depth,visible:x>=-100&&x<=w+100&&y>=-100&&y<=h+100};}
 function isOccluded(point,o={}){const eye=basis(o).eye,d=point.map((v,i)=>v-eye[i]),len2=d.reduce((s,v)=>s+v*v,0);for(const q of blockers){const rel=[q.x-eye[0],q.y-eye[1],q.z-eye[2]],u=rel.reduce((s,v,i)=>s+v*d[i],0)/len2;if(u<=0||u>=.985)continue;const dx=rel.map((v,i)=>v-u*d[i]);if(dx.reduce((s,v)=>s+v*v,0)<q.r*q.r)return true;}return false;}
@@ -129,7 +153,13 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
  if(a.length){const td=new Float32Array(a);gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,td);gl.drawArrays(gl.TRIANGLES,env,td.length/11);a.length=0;}drawTracers(o,b);gl.clear(gl.DEPTH_BUFFER_BIT);
  // FPSのビューモデルはワールドカメラと分離し、旋回・上下視点移動でも画面右下に固定する
  const vmFov=2*Math.atan(Math.tan((o.baseFov||90)*Math.PI/360)/(w/h)),vm=mult(persp(vmFov,w/h,.1,420),view([0,0,0],[0,0,-1]));gl.uniformMatrix4fv(L.m,false,vm);gl.uniform3f(L.cameraPos,0,0,0);gl.uniform1f(L.weaponPass,1);
- weaponMotion=Math.max(0,Math.min(1,o.inspect||0));let start=a.length,ads=o.ads||0,reloadDip=Math.sin(Math.PI*Math.max(0,Math.min(1,o.reload||0)))*.32,type=o.weapon||'assault',siteX={handgun:-.12,shotgun:0,sniper:0,assault:.18,smg:.19}[type]||0,siteY={handgun:.15,shotgun:.16,sniper:.24,assault:.23,smg:.19}[type]||.2;let x=1.02*(1-ads)-siteX*ads,y=-.78*(1-ads)-siteY*ads-.42*ads-reloadDip,z=-2.1-(o.kick||0)*.08+.48*ads;
+ weaponMotion=Math.max(0,Math.min(1,o.inspect||0));
+ // 2026-12-16 13:52 JST: 旧siteX/siteY固定補正は照準器中心と不一致になり、ADS時に武器ごとの左右・上下ずれを発生させたため無効化。
+ // 代替処理: weaponViewmodelPose()が各武器の実際のサイト中心からADS位置を算出する。
+ /*
+ let start=a.length,ads=o.ads||0,reloadDip=Math.sin(Math.PI*Math.max(0,Math.min(1,o.reload||0)))*.32,type=o.weapon||'assault',siteX={handgun:-.12,shotgun:0,sniper:0,assault:.18,smg:.19}[type]||0,siteY={handgun:.15,shotgun:.16,sniper:.24,assault:.23,smg:.19}[type]||.2;let x=1.02*(1-ads)-siteX*ads,y=-.78*(1-ads)-siteY*ads-.42*ads-reloadDip,z=-2.1-(o.kick||0)*.08+.48*ads;
+ */
+ const pose=weaponViewmodelPose(o);let start=a.length,ads=pose.ads,type=pose.type,x=pose.x,y=pose.y,z=pose.z;
  const mat={rubber:{c:[.035,.045,.052],r:.92,m:.01},polymer:{c:[.12,.15,.17],r:.76,m:.03},coated:{c:[.19,.22,.25],r:.48,m:.38},steel:{c:[.48,.53,.58],r:.24,m:.92},wood:{c:[.25,.19,.12],r:.82,m:.02},glass:{c:[.10,.22,.29],r:.16,m:.04},brass:{c:[.56,.34,.13],r:.28,m:.78}};
  const B=(px,py,pz,w,h,d,k)=>matBox(px,py,pz,w,h,d,mat[k].c,mat[k].r,mat[k].m);
  const CZ=(px,py,pz,r,len,k)=>matCylZ(px,py,pz,r,len,mat[k].c,mat[k].r,mat[k].m);
@@ -190,12 +220,15 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
    B(x,y+.34,z-.30,.22,.12,.20,'coated');B(x,y+.35,z-.30,.15,.075,.12,'glass');
    B(x,y+.25,z-.30,.30,.035,.20,'rubber');
  }
- const muzzleZ=({handgun:z-.76,shotgun:z-1.83,sniper:z-2.53,smg:z-.90,assault:z-1.78})[type]??(z-1.78);
+ // 2026-12-16 13:52 JST: 旧固定銃口Zは実際の銃身終端と一致せず、武器ごとにトレーサー始点が浮いて見えたため無効化。
+ // 代替処理: weaponViewmodelPose()の武器別銃身終端オフセットを使用。
+ /* const muzzleZ=({handgun:z-.76,shotgun:z-1.83,sniper:z-2.53,smg:z-.90,assault:z-1.78})[type]??(z-1.78); */
+ const muzzleZ=pose.muzzleZ;
  meta.weaponParts=(a.length-start)/11;const gunData=new Float32Array(a.slice(start));gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,gunData);gl.drawArrays(gl.TRIANGLES,env,gunData.length/11);a.length=start;
  const flash=Math.max(0,Math.min(1,o.flash||0));
  if(flash>.015){
    const flashStart=a.length,sz=.055+flash*.12;
-   withMaterial(.22,.02,()=>{ball(x,y+.02,muzzleZ,sz,[1,.52,.12],6,9);cone(x,y+.02,muzzleZ-.055,sz*.62,.22+flash*.12,[1,.88,.42]);});
+   withMaterial(.22,.02,()=>{ball(x,pose.muzzleY,muzzleZ,sz,[1,.52,.12],6,9);cone(x,pose.muzzleY,muzzleZ-.055,sz*.62,.22+flash*.12,[1,.88,.42]);});
    const flashData=new Float32Array(a.slice(flashStart));
    gl.uniform3f(L.emissive,2.2*flash,1.05*flash,.22*flash);
    gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,flashData);gl.drawArrays(gl.TRIANGLES,env,flashData.length/11);
@@ -203,5 +236,5 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
  }
  gl.uniform1f(L.weaponPass,0);weaponMotion=0;
 }
-window.Aim3D={supported:true,render,pointFromScreen,projectPoint,isOccluded,isPlayerBlocked(x,z,r=.48){return blockers.some(q=>Math.hypot(x-q.x,z-q.z)<q.r+r);},cameraInfo(o={}){let b=basis(o);return{yaw:o.yaw||0,pitch:o.pitch||0,direction:b.forward,weaponAnchoredToView:true};},muzzlePoint(o={}){const b=basis(o);return b.eye.map((value,index)=>value+b.forward[index]*.48+b.right[index]*.30-b.up[index]*.16);},info(){return{supported:true,renderer:'WebGL 3D',...meta,vertices:env,vertexStrideFloats:11,groundNearZ:4,groundFarZ:-318,groundHalfWidth:240};}};
+window.Aim3D={supported:true,render,pointFromScreen,projectPoint,isOccluded,isPlayerBlocked(x,z,r=.48){return blockers.some(q=>Math.hypot(x-q.x,z-q.z)<q.r+r);},cameraInfo(o={}){let b=basis(o);return{yaw:o.yaw||0,pitch:o.pitch||0,direction:b.forward,weaponAnchoredToView:true};},muzzlePoint(o={}){const pose=weaponViewmodelPose(o),local=inspectionTransform([pose.x,pose.muzzleY,pose.muzzleZ],o.inspect),alignment=1-pose.ads;return viewmodelWorldPoint([local[0]*alignment,local[1]*alignment,local[2]],o);},sightPoint(o={}){const pose=weaponViewmodelPose({...o,ads:1}),local=[pose.x,pose.y+pose.sightHeight,pose.z+pose.sightZ];return viewmodelWorldPoint(local,o);},info(){return{supported:true,renderer:'WebGL 3D',...meta,vertices:env,vertexStrideFloats:11,groundNearZ:4,groundFarZ:-318,groundHalfWidth:240};}};
 })();

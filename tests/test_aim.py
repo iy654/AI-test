@@ -202,6 +202,37 @@ def run(playwright_browser):
     check('人型標的の胴体中心射撃で命中し100点', s['hits'] == 1 and s['score'] - sc0 == 100, (s['hits'], s['score']))
     check('射撃演出: 命中判定とは独立して弾道トレーサーを生成する',
           p.evaluate('G.tracers.length>0'),p.evaluate('G.tracers.length'))
+    tracerOrigins=p.evaluate("""() => {
+      const names=['handgun','shotgun','sniper','assault','smg'],out={};
+      for(const weapon of names){
+        const cam={...cameraOpts(),weapon,ads:0};
+        const p=Aim3D.projectPoint(Aim3D.muzzlePoint(cam),cam);
+        out[weapon]={x:p.x,y:p.y,depth:p.depth};
+      }
+      return {centerX:W/2,weapons:out};
+    }""")
+    check('射撃演出: 武器別の銃口位置が射撃カメラ上に投影できる',
+          all(q['x']>tracerOrigins['centerX'] and q['depth']>0 for q in tracerOrigins['weapons'].values()),tracerOrigins)
+    poseBranches=p.evaluate("""() => {
+      const saved={stats:G.stats,targets:G.targets,tracers:G.tracers,phase:G.phase,paused:G.paused,
+        cool:G.cool,reloadT:G.reloadT,reloadDuration:G.reloadDuration,ads:G.ads,inspectT:G.inspectT,
+        ammo:G.ammo,rec:G.rec,shake:G.shake,flash:G.flash,triggerHeld:G.triggerHeld,
+        recoil:S.recoil,reload:S.reload,weapon:C.weapon,mode:C.mode};
+      try{
+        G.stats=newStats();G.targets=[];G.tracers=[];G.phase='running';G.paused=false;G.cool=0;
+        G.reloadT=.5;G.reloadDuration=1;G.ads=.5;G.inspectT=.7;G.ammo=30;G.rec=.3;
+        G.shake=0;G.flash=0;G.triggerHeld=false;S.recoil=true;S.reload=false;C.weapon='';C.mode='flick';
+        const defaultWeapon=weaponInfo()===WEAPONS.assault,fired=fire(),trace=G.tracers[0];
+        return {defaultWeapon,fired,created:!!trace,finite:!!trace&&[...trace.start,...trace.end].every(Number.isFinite)};
+      }finally{
+        G.stats=saved.stats;G.targets=saved.targets;G.tracers=saved.tracers;G.phase=saved.phase;G.paused=saved.paused;
+        G.cool=saved.cool;G.reloadT=saved.reloadT;G.reloadDuration=saved.reloadDuration;G.ads=saved.ads;
+        G.inspectT=saved.inspectT;G.ammo=saved.ammo;G.rec=saved.rec;G.shake=saved.shake;G.flash=saved.flash;
+        G.triggerHeld=saved.triggerHeld;S.recoil=saved.recoil;S.reload=saved.reload;C.weapon=saved.weapon;C.mode=saved.mode;
+      }
+    }""")
+    check('射撃演出: 反動・リロード中・武器確認中の各表示分岐も銃口位置へ反映する',
+          poseBranches['defaultWeapon'] and poseBranches['fired'] and poseBranches['created'] and poseBranches['finite'],poseBranches)
     check('命中位置と標的中心の距離が記録される', len(s['errPx']) == 1 and s['errPx'][0] < 12, s['errPx'])
     p.wait_for_timeout(250)
     check('命中した標的が退場する', all(q['id'] != t['id'] for q in tg(p)))

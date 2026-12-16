@@ -855,7 +855,7 @@ function fire() {
     if(first)pelletContacts.push(first);
   }
   // Display-only tracer segments reuse the resolved pellet ray/depth; they never participate in scoring or hit tests.
-  const tracerStart=Aim3D.muzzlePoint(shotCamera),tracerCount=weaponInfo().pellets?Math.min(3,pellets.length):1;
+  const tracerStart=Aim3D.muzzlePoint({...shotCamera,weapon:C.weapon||'assault',ads:G.ads||0,kick:S.recoil?G.rec*S.recoilAmt:0,reload:G.reloadT>0?1-G.reloadT/G.reloadDuration:0,inspect:G.inspectT>0?Math.sin(Math.PI*(1-G.inspectT/1.4)):0}),tracerCount=weaponInfo().pellets?Math.min(3,pellets.length):1;
   for(const pellet of pellets.slice(0,tracerCount)){
     const contact=pelletContacts.find(c=>c.pelletX===pellet.x&&c.pelletY===pellet.y),depth=contact?contact.hitDepth:18;
     const end=Aim3D.pointFromScreen(pellet.x,pellet.y,Math.max(.5,depth),shotCamera);

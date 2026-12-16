@@ -49,6 +49,57 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     tracerCapacity=p.evaluate("Aim3D.info().tracerBufferCapacity")
     check('弾道トレーサー: 30本分の固定描画バッファを再利用する',
           tracerCapacity==30,tracerCapacity)
+    alignment=p.evaluate("""() => {
+      const names=['handgun','shotgun','sniper','assault','smg'],out={};
+      const base={yaw:0,pitch:0,width:W,height:H,fov:68,baseFov:68,player:{x:0,z:0,height:1.7}};
+      for(const weapon of names){
+        const ads={...base,weapon,ads:1},hip={...base,weapon,ads:0};
+        const sight=Aim3D.projectPoint(Aim3D.sightPoint(ads),ads);
+        const adsMuzzle=Aim3D.projectPoint(Aim3D.muzzlePoint(ads),ads);
+        const hipMuzzle=Aim3D.projectPoint(Aim3D.muzzlePoint(hip),hip);
+        out[weapon]={sightX:sight.x,sightY:sight.y,adsMuzzleX:adsMuzzle.x,adsMuzzleY:adsMuzzle.y,
+                     hipMuzzleX:hipMuzzle.x,hipMuzzleY:hipMuzzle.y,hipDepth:hipMuzzle.depth};
+      }
+      return {center:{x:W/2,y:H/2},weapons:out};
+    }""")
+    aligned=alignment['weapons']
+    check('ADS照準位置: 5武器すべてのサイト中心が画面中央に一致する',
+          all(abs(q['sightX']-alignment['center']['x'])<=1 and abs(q['sightY']-alignment['center']['y'])<=1 for q in aligned.values()),alignment)
+    check('ADSトレーサー: 5武器すべて画面中央から射出される',
+          all(abs(q['adsMuzzleX']-alignment['center']['x'])<=1 and abs(q['adsMuzzleY']-alignment['center']['y'])<=1 for q in aligned.values()),alignment)
+    partial=p.evaluate("""() => {
+      const names=['handgun','shotgun','sniper','assault','smg'],out={};
+      for(const weapon of names){
+        const base={yaw:0,pitch:0,width:W,height:H,fov:54,baseFov:68,player:{x:0,z:0,height:1.7},weapon,ads:.5};
+        const p=Aim3D.projectPoint(Aim3D.muzzlePoint(base),base);
+        out[weapon]={x:p.x,y:p.y};
+      }
+      return {center:{x:W/2,y:H/2},weapons:out};
+    }""")
+    check('ADS移行中: トレーサー始点が腰だめ位置から中央へ連続的に寄る',
+          all(abs(q['x']-partial['center']['x'])<abs(aligned[w]['hipMuzzleX']-alignment['center']['x']) for w,q in partial['weapons'].items()),partial)
+    inspect=p.evaluate("""() => {
+      const cam={yaw:0,pitch:0,width:W,height:H,fov:68,baseFov:68,player:{x:0,z:0,height:1.7},weapon:'assault',ads:0,inspect:.7};
+      const p=Aim3D.projectPoint(Aim3D.muzzlePoint(cam),cam);
+      return {x:p.x,y:p.y,depth:p.depth};
+    }""")
+    check('武器確認中: トレーサー始点も確認モーション後の銃口変換に追従する',
+          all(math.isfinite(inspect[k]) for k in ['x','y','depth']) and inspect['depth']>0,inspect)
+    defaultPose=p.evaluate("""() => {
+      const cam={yaw:0,pitch:0,weapon:'assault',player:{x:0,z:0,height:1.7}};
+      const q=Aim3D.muzzlePoint(cam),projected=Aim3D.projectPoint(q,cam);
+      return {finite:q.every(Number.isFinite)&&Number.isFinite(projected.x)&&Number.isFinite(projected.y),depth:projected.depth};
+    }""")
+    check('銃口座標: FOV未指定時も既定FOVでワールド位置を算出する',
+          defaultPose['finite'] and defaultPose['depth']>0,defaultPose)
+    check('腰だめトレーサー: 5武器それぞれの実銃口位置から射出される',
+          all(q['hipMuzzleX']>alignment['center']['x']+20 for q in aligned.values()),alignment)
+    check('銃口位置: 武器ごとの銃身長に応じて奥行きが異なる',
+          len({round(q['hipDepth'],2) for q in aligned.values()})==5,alignment)
+    expectedDepths={'handgun':2.82,'shotgun':3.90,'sniper':4.63,'assault':3.88,'smg':2.80}
+    check('銃口位置: 各武器の実モデル銃身終端と一致する',
+          all(abs(aligned[w]['hipDepth']-expectedDepths[w])<.03 for w in expectedDepths),
+          {'weaponDepths':{w:aligned[w]['hipDepth'] for w in expectedDepths},'expected':expectedDepths})
     materialInfo=p.evaluate("Aim3D.info()")
     check('武器描画: 部位別roughness/metalness属性がWebGL頂点へ渡される',
           materialInfo.get('materialAttributes')==2 and materialInfo.get('vertexStrideFloats')==11,
