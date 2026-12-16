@@ -383,23 +383,27 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               try{
                 G.phase='countdown';G.paused=false;C.weapon='assault';G.fireMode='semi';G.keys.w=false;
                 const lockDesc=Object.getOwnPropertyDescriptor(document,'pointerLockElement');
-                const pointer=Object.getOwnPropertyDescriptor(cv,'requestPointerLock');
+                const pointer=Object.getOwnPropertyDescriptor(cv,'requestPointerLock'),nowDesc=Object.getOwnPropertyDescriptor(performance,'now');
+                let pointerCalls=0;
                 try{
                   Object.defineProperty(document,'pointerLockElement',{configurable:true,value:null});
-                  Object.defineProperty(cv,'requestPointerLock',{configurable:true,value:()=>Promise.resolve()});
+                  Object.defineProperty(cv,'requestPointerLock',{configurable:true,value:()=>{pointerCalls++;return Promise.resolve();}});
                   window.__aimTestMode=false;G.lockWanted=false;
                   cv.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
+                  const clicked=pointerCalls>0;
                   document.dispatchEvent(new KeyboardEvent('keydown',{key:'w',repeat:false,bubbles:true}));
                   const countdownMove=G.keys.w===true;
                   G.phase='running';document.dispatchEvent(new KeyboardEvent('keydown',{key:'v',repeat:false,bubbles:true}));
                   const toggled=G.fireMode==='auto';
+                  Object.defineProperty(performance,'now',{configurable:true,value:()=>1000});
                   G.paused=true;G.pausedAt=0;document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',repeat:false,bubbles:true}));
                   const resumed=!G.paused;
-                  return {countdownMove,toggled,resumed,phase:G.phase,paused:G.paused,fireMode:G.fireMode,keys:G.keys.w};
+                  return {clicked,countdownMove,toggled,resumed,phase:G.phase,paused:G.paused,fireMode:G.fireMode,keys:G.keys.w};
                 }finally{
                   window.__aimTestMode=true;
                   if(lockDesc)Object.defineProperty(document,'pointerLockElement',lockDesc);else delete document.pointerLockElement;
                   if(pointer)Object.defineProperty(cv,'requestPointerLock',pointer);else delete cv.requestPointerLock;
+                  if(nowDesc)Object.defineProperty(performance,'now',nowDesc);else delete performance.now;
                 }
               }finally{G.phase=phase;C.weapon=weapon;}
             });
@@ -448,7 +452,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         check('coverage-residual: 射撃レイ・命中領域・ドローン得点・入力/設定イベント',
               all(extra.get('fire-null-ray-offscreen-and-precision-drone-skip',{}).get(k) is True for k in ['nullRay','offscreenMiss','ellipsoidMiss','droneSkipped']) and
               extra.get('fire-drone-score-zones-and-depth-tie') is True and
-              all(extra.get('canvas-click-and-keyup-listeners',{}).get(k) is True for k in ['countdownMove','toggled','resumed']) and
+              all(extra.get('canvas-click-and-keyup-listeners',{}).get(k) is True for k in ['clicked','countdownMove','toggled','resumed']) and
               extra.get('settings-drone-max-and-invalid-color',{}).get('removed') is True and
               extra.get('settings-drone-max-and-invalid-color',{}).get('color')==extra.get('settings-drone-max-and-invalid-color',{}).get('defaultColor') and
               extra.get('quit-fullscreen-exit-promise') is True, extra)
