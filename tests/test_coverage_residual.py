@@ -387,7 +387,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               try{
                 G.phase='countdown';G.paused=false;C.weapon='assault';G.fireMode='semi';G.keys.w=false;
                 const pointer=Object.getOwnPropertyDescriptor(cv,'requestPointerLock');
-                const oldTestMode=window.__aimTestMode;
+                const oldTestMode=window.__aimTestMode,nowDesc=Object.getOwnPropertyDescriptor(performance,'now');
                 let pointerCalls=0;
                 try{
                   // Native pointerLockElement is read-only in Chromium; leave it untouched and stub only the request method.
@@ -399,13 +399,15 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
                   const countdownMove=G.keys.w===true;
                   G.phase='running';document.dispatchEvent(new KeyboardEvent('keydown',{key:'v',repeat:false,bubbles:true}));
                   const toggled=G.fireMode==='auto';
-                  G.paused=true;G.pausedAt=performance.now()-1000;
+                  Object.defineProperty(performance,'now',{configurable:true,value:()=>1000});
+                  G.paused=true;G.pausedAt=0;
                   document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',repeat:false,bubbles:true}));
                   const resumed=!G.paused;
                   return {clicked,countdownMove,toggled,resumed,phase:G.phase,paused:G.paused,fireMode:G.fireMode,keys:G.keys.w};
                 }finally{
                   window.__aimTestMode=oldTestMode;
                   if(pointer)Object.defineProperty(cv,'requestPointerLock',pointer);else delete cv.requestPointerLock;
+                  if(nowDesc)Object.defineProperty(performance,'now',nowDesc);else delete performance.now;
                 }
               }finally{G.phase=phase;C.weapon=weapon;}
             });
