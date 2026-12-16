@@ -488,6 +488,28 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               silhouette_miss is True and not errs, {'silhouetteMiss':silhouette_miss,'errors':errs})
         close_ctx(ctx)
 
+        # 2026-12-16: Run #419で未カバーだったtrackingContactの投影部位内候補生成(return object)を明示的に通す。
+        # 画面外(q > 1)の除外だけでは候補オブジェクト生成経路を検証できないため、可視の胴体領域とレイ交差を固定する。
+        ctx, page, errs, reqs = new_page(b, settings={'lock':False,'volume':0})
+        visible_region_hit = page.evaluate("""() => {
+          const T=__aim.test,oldProject=Aim3D.projectPoint,oldRegions=humanRegions,oldRay=rayEllipsoidDistance;
+          try {
+            Aim3D.projectPoint=()=>({visible:true,x:W/2,y:H/2,depth:10});
+            humanRegions=()=>[{part:'body',position:[0,0,-10],x:W/2,y:H/2,sx:100,sy:100,rx:.3,ry:.5,rz:.2,yaw:0}];
+            rayEllipsoidDistance=()=>2;
+            const target={world3d:{position:[0,0,-10],radius:.35},targetType:'ground',a:1,st:'on'};
+            const camera={yaw:0,pitch:0,fov:90,width:W,height:H,player:G.player};
+            const ray={origin:[0,0,0],direction:[0,0,-1],forward:[0,0,-1]};
+            const hit=T.trackingContact(target,camera,ray);
+            return !!hit&&hit.part==='body'&&hit.depth===2;
+          } finally {
+            Aim3D.projectPoint=oldProject;humanRegions=oldRegions;rayEllipsoidDistance=oldRay;
+          }
+        }""")
+        check('coverage-residual: trackingContactが照準内の可視部位を候補化して返す',
+              visible_region_hit is True and not errs, {'visibleRegionHit':visible_region_hit,'errors':errs})
+        close_ctx(ctx)
+
         # Renderer fallback injection: patch the actual WebGL context returned to renderer3d.js.
         # Fail the first shader compilation only; the compatibility 3D shader must then initialize.
         fallback_script = """(() => {

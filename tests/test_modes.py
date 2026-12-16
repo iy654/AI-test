@@ -164,7 +164,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     close_ctx(ctx)
 
     # ---- 反応速度 ----
-    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'reaction', 'time': 12, 'diff': 'normal', 'move': 'none', 'freq': 'mid'})
+    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'reaction', 'time': 30, 'diff': 'normal', 'move': 'none', 'freq': 'mid'})
     start(p); p.wait_for_timeout(150)
     sh0 = st(p)['stats']; aim_at(p, 640, 300); shoot(p)
     s = st(p)
@@ -178,8 +178,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         aim_at(p, t['x'], t['y']); p.wait_for_timeout(120); shoot(p)
         s = st(p)['stats']
         check('合図後の最初の射撃で反応時間が記録され命中する', len(s['rts']) == 1 and 0.3 < s['rts'][0] < 2.0 and s['hits'] == 1, (s['rts'], s['hits']))
-    reaction_done = wait_phase(p, 'result', 25)
-    reaction_info = p.evaluate("() => ({phase:G.phase, mode:G.last&&G.last.mode, fouls:G.last&&G.last.fouls, table:$('rTable').innerText})")
+    # 2026-12-16: 画面選択肢にない12秒指定と実時間25秒待機を廃止。合図後の命中・フライングを確認してから制限時刻を短く進め、通常のupdate経由で結果画面へ遷移させる。
+    p.evaluate('G.limit=G.t+0.25')
+    reaction_done = wait_phase(p, 'result', 3)
+    reaction_info = p.evaluate("() => ({phase:G.phase, mode:G.last&&G.last.mode, fouls:G.last&&G.last.fouls, t:G.t, limit:G.limit, paused:G.paused, raf:!!raf, table:$('rTable').innerText})")
     check('反応モード結果にフライング行がある', reaction_done and 'フライング' in p.inner_text('#rTable'), {'done':reaction_done,**reaction_info})
     close_ctx(ctx)
 
