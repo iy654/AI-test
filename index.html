@@ -595,7 +595,8 @@ function spawnTarget(opts) {
     }
     }
   }
-  if(!t.world3d)return null;
+  // 2026-12-16: 全ての成功分岐で world3d を設定し、point 不成立は上段で return 済み。到達不能な防御分岐のため記録のみ残す。
+  /* if(!t.world3d)return null; */
   G.targets.push(t);return t;
 }
 function killTarget(t) { if (t.st !== 'out') { t.st = 'out'; t.a = 1; if(t.targetType!=='drone'&&(C.mode==='flick'||C.mode==='precision'))G.spawnQueued=(G.spawnQueued||0)+1; if(C.mode==='precision')G.spawnT=Math.max(G.spawnT,.2); if(C.mode==='tracking'){if(t.targetType==='drone')G.droneSpawnT=TRACKING_RESPAWN_SEC;else G.trackSpawnT=TRACKING_RESPAWN_SEC;} } }
@@ -747,7 +748,9 @@ function update(dt) {
     // crosshair ray intersects its visible hit geometry.
     const aimed=trackingTargets.map(t=>trackingContact(t,cameraOpts(),ray)).filter(Boolean).sort((a,b)=>a.depth-b.depth)[0];
     if(aimed){
-      const t=aimed.t,remainingHp=Math.max(0,t.trackHp??TRACKING_HP);
+      // 2026-12-16: trackingTargets() が trackHp!=null の対象だけを抽出し、同一同期処理内で変更されないため nullish fallback は到達不能。
+      /* const remainingHp=Math.max(0,t.trackHp??TRACKING_HP); */
+      const t=aimed.t,remainingHp=Math.max(0,t.trackHp);
       const scoredDt=Math.min(dt,remainingHp/TRACKING_DAMAGE_PER_SEC);
       G.stats.trackT+=scoredDt;
       t.trackHp=Math.max(0,remainingHp-scoredDt*TRACKING_DAMAGE_PER_SEC);
@@ -834,7 +837,8 @@ function fire() {
       if(q>1)continue;
       let hitDepth;
       if(candidate.part==='drone'){
-        if(q>1)continue;
+        // 2026-12-16: 直前の共通 q>1 guard で除外済み。ドローン専用 q>1 条件は重複して到達不能。
+        /* if(q>1)continue; */
         hitDepth=candidate.depth;
       }else{
         const distance=rayEllipsoidDistance(ray,candidate);
