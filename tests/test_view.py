@@ -22,6 +22,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     info=p.evaluate("Aim3D.info()")
     check('3D: 地面・森林・草・岩・雲・山のメッシュが生成される',
           info.get('supported') and info.get('vertices',0)>100000 and info.get('trees',0)>=60 and info.get('grass',0)>=5000 and info.get('rocks',0)>=500 and info.get('clouds',0)>=10 and info.get('mountains',0)>=3, info)
+    detailInfo=p.evaluate("Aim3D.info()")
+    check('環境形状: 広葉樹の葉群が複数メッシュとして生成される',
+          detailInfo.get('foliageClusters',0)>=200,detailInfo)
+    check('環境形状: 主岩に小岩片が追加される',
+          detailInfo.get('rockFragments',0)>=150,detailInfo)
+    check('環境形状: 地表ディテールが規定数生成される',
+          detailInfo.get('groundDetail',0)==160,detailInfo)
     models=p.evaluate("""() => {
       const names=['handgun','shotgun','sniper','assault','smg'],parts=[];
       for(const weapon of names){Aim3D.render({weapon,yaw:35,pitch:12,kick:.7,flash:1,inspect:1});parts.push(Aim3D.info().weaponParts);}
