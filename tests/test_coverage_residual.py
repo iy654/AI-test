@@ -413,7 +413,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               extra.get('fire-null-ray-offscreen-and-precision-drone-skip') is True and
               extra.get('fire-drone-score-zones-and-depth-tie') is True and
               extra.get('canvas-click-and-keyup-listeners') is True and
-              extra.get('settings-drone-max-and-invalid-color') is True and
+              extra.get('settings-drone-max-and-invalid-color',{}).get('removed') is True and
+              extra.get('settings-drone-max-and-invalid-color',{}).get('color')==='#687568' and
               extra.get('quit-fullscreen-exit-promise') is True, extra)
         check('coverage-residual: Run #340追加経路でブラウザエラーなし', not errs, errs)
         close_ctx(ctx)
