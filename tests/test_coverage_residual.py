@@ -501,13 +501,23 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
             const camera={yaw:0,pitch:0,fov:90,width:W,height:H,player:G.player};
             const ray={origin:[0,0,0],direction:[0,0,-1],forward:[0,0,-1]};
             const hit=T.trackingContact(target,camera,ray);
-            return !!hit&&hit.part==='body'&&hit.depth===2;
+            // 可視シルエット内でもレイが楕円体と交差しない場合は、候補を除外する。
+            rayEllipsoidDistance=()=>null;
+            const noIntersection=T.trackingContact(target,camera,ray);
+            return {
+              visibleHit:!!hit&&hit.part==='body'&&hit.depth===2,
+              nullIntersectionIsMiss:noIntersection===null
+            };
           } finally {
             Aim3D.projectPoint=oldProject;humanRegions=oldRegions;rayEllipsoidDistance=oldRay;
           }
         }""")
         check('coverage-residual: trackingContactが照準内の可視部位を候補化して返す',
-              visible_region_hit is True and not errs, {'visibleRegionHit':visible_region_hit,'errors':errs})
+              isinstance(visible_region_hit, dict) and visible_region_hit.get('visibleHit') is True and not errs,
+              {'visibleRegionHit':visible_region_hit,'errors':errs})
+        check('coverage-residual: 可視シルエット内でもレイ非交差なら追従接触を除外する',
+              isinstance(visible_region_hit, dict) and visible_region_hit.get('nullIntersectionIsMiss') is True and not errs,
+              {'visibleRegionHit':visible_region_hit,'errors':errs})
         close_ctx(ctx)
 
         # Renderer fallback injection: patch the actual WebGL context returned to renderer3d.js.
