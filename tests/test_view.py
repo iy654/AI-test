@@ -185,5 +185,5 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     }""")
     check('標的: 横移動は3Dワールド座標のみを更新する',
           move['ok'] and move['changed'] and move['world'],move)
-    check('エラー・外部通信なし(3D視点テスト)',not errs and all(u.startswith(('file:','data:','blob:')) for u in reqs),(errs,reqs))
+    check('エラー・外部通信なし(3D視点テスト)',not errs and all(u.startswith(('http://127.0.0.1:','data:','blob:')) for u in reqs),(errs,reqs))
     close_ctx(ctx)
