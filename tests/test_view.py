@@ -6,6 +6,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         settings={'lock':False}
     )
     check('視点: 訓練開始', start(p))
+    p.keyboard.press('t')
+    check('武器確認モーション: Tキーで表示専用アニメーションを開始する',
+          p.evaluate('G.inspectT>0'),p.evaluate('G.inspectT'))
     policy=p.evaluate("""() => ({
       webgl:!!Aim3D&&Aim3D.supported&&Aim3D.info().renderer==='WebGL 3D',
       inputSurface:!(document.getElementById('cv') instanceof HTMLCanvasElement),
@@ -21,11 +24,28 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
           info.get('supported') and info.get('vertices',0)>100000 and info.get('trees',0)>=60 and info.get('grass',0)>=5000 and info.get('rocks',0)>=500 and info.get('clouds',0)>=10 and info.get('mountains',0)>=3, info)
     models=p.evaluate("""() => {
       const names=['handgun','shotgun','sniper','assault','smg'],parts=[];
-      for(const weapon of names){Aim3D.render({weapon,yaw:35,pitch:12,kick:.7,flash:1});parts.push(Aim3D.info().weaponParts);}
+      for(const weapon of names){Aim3D.render({weapon,yaw:35,pitch:12,kick:.7,flash:1,inspect:1});parts.push(Aim3D.info().weaponParts);}
       return {parts,unique:new Set(parts).size,anchored:Aim3D.cameraInfo({yaw:35,pitch:12}).weaponAnchoredToView};
     }""")
     check('3D: 5種類の武器モデルが異なる形状で描画される',
           models['unique']==5 and models['anchored'] and all(x>0 for x in models['parts']),models)
+    inspection=p.evaluate("""() => {
+      const cam={yaw:35,pitch:12},before=Aim3D.cameraInfo(cam).direction.slice();
+      Aim3D.render({weapon:'assault',inspect:1,yaw:35,pitch:12});
+      const after=Aim3D.cameraInfo(cam).direction.slice();
+      return {cameraUnchanged:before.every((value,index)=>Math.abs(value-after[index])<1e-9),
+              muzzle:typeof Aim3D.muzzlePoint==='function'};
+    }""")
+    check('武器確認モーション: ビューモデルのみ動き、カメラ方向と照準を変更しない',
+          inspection['cameraUnchanged'] and inspection['muzzle'],inspection)
+    tracer=p.evaluate("""() => {
+      const cam={yaw:35,pitch:12,width:W,height:H,fov:68,player:{x:0,z:0,height:1.7}};
+      const start=Aim3D.muzzlePoint(cam),end=Aim3D.pointFromScreen(W/2,H/2,14,cam);
+      Aim3D.render({...cam,weapon:'assault',tracers:[{start,end,life:.08,maxLife:.12}]});
+      return {valid:start.length===3&&end.length===3&&[...start,...end].every(Number.isFinite)};
+    }""")
+    check('弾道トレーサー: 銃口から3Dワールド座標へ表示用ラインを描画できる',
+          tracer['valid'],tracer)
     materialInfo=p.evaluate("Aim3D.info()")
     check('武器描画: 部位別roughness/metalness属性がWebGL頂点へ渡される',
           materialInfo.get('materialAttributes')==2 and materialInfo.get('vertexStrideFloats')==11,
