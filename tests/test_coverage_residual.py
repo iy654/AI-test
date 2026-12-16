@@ -356,7 +356,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
                 const ellipsoidMiss=geometryMiss&&G.stats.misses===1;
                 G.cool=0;G.stats=T.newStats();C.mode='precision';
                 const d=T.spawnTarget({targetType:'drone'});if(d){d.st='on';d.a=1;}
-                G.targets=d?[d]:[];T.fire();const droneSkipped=G.stats.impacts.length===0;
+                const dronePos=Aim3D.pointFromScreen(W/2,H/2,18,cameraOpts());
+                const drone={id:991,targetType:'drone',kind:'drone',st:'on',a:1,world3d:{position:dronePos,radius:.43,distance:18},marks:[]};
+                G.targets=[drone];T.fire();const droneSkipped=G.stats.impacts.length===0;
                 return {nullRay,offscreenMiss,ellipsoidMiss,droneSkipped,shots:G.stats.shots,misses:G.stats.misses,impacts:G.stats.impacts.length};
               }finally{Aim3D.pointFromScreen=oldPoint;G.phase=phase;C.mode=mode;C.weapon=weapon;G.targets=targets;G.stats=stats;G.cool=cool;}
             });
@@ -384,11 +386,11 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               const cv=document.querySelector('#cv'),phase=G.phase,weapon=C.weapon;
               try{
                 G.phase='countdown';G.paused=false;C.weapon='assault';G.fireMode='semi';G.keys.w=false;
-                const lockDesc=Object.getOwnPropertyDescriptor(document,'pointerLockElement');
-                const pointer=Object.getOwnPropertyDescriptor(cv,'requestPointerLock'),nowDesc=Object.getOwnPropertyDescriptor(performance,'now');
+                const pointer=Object.getOwnPropertyDescriptor(cv,'requestPointerLock');
+                const oldTestMode=window.__aimTestMode;
                 let pointerCalls=0;
                 try{
-                  Object.defineProperty(document,'pointerLockElement',{configurable:true,value:null});
+                  // Native pointerLockElement is read-only in Chromium; leave it untouched and stub only the request method.
                   Object.defineProperty(cv,'requestPointerLock',{configurable:true,value:()=>{pointerCalls++;return Promise.resolve();}});
                   window.__aimTestMode=false;G.lockWanted=false;
                   cv.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
@@ -397,15 +399,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
                   const countdownMove=G.keys.w===true;
                   G.phase='running';document.dispatchEvent(new KeyboardEvent('keydown',{key:'v',repeat:false,bubbles:true}));
                   const toggled=G.fireMode==='auto';
-                  Object.defineProperty(performance,'now',{configurable:true,value:()=>1000});
-                  G.paused=true;G.pausedAt=0;document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',repeat:false,bubbles:true}));
+                  G.paused=true;G.pausedAt=performance.now()-1000;
+                  document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',repeat:false,bubbles:true}));
                   const resumed=!G.paused;
                   return {clicked,countdownMove,toggled,resumed,phase:G.phase,paused:G.paused,fireMode:G.fireMode,keys:G.keys.w};
                 }finally{
-                  window.__aimTestMode=true;
-                  if(lockDesc)Object.defineProperty(document,'pointerLockElement',lockDesc);else delete document.pointerLockElement;
+                  window.__aimTestMode=oldTestMode;
                   if(pointer)Object.defineProperty(cv,'requestPointerLock',pointer);else delete cv.requestPointerLock;
-                  if(nowDesc)Object.defineProperty(performance,'now',nowDesc);else delete performance.now;
                 }
               }finally{G.phase=phase;C.weapon=weapon;}
             });
