@@ -469,6 +469,57 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         check('coverage-residual: Run #340追加経路でブラウザエラーなし', not errs, errs)
         close_ctx(ctx)
 
+        # 2026-12-16: Run #417で残ったtrackingContactの画面投影シルエット外(q > 1)除外ブロックを実際に通す。
+        # 既存テストは投影中心を画面中央に固定しており、標的が照準から外れた場合のnull経路を検証していなかった。
+        ctx, page, errs, reqs = new_page(b, settings={'lock':False,'volume':0})
+        silhouette_miss = page.evaluate("""() => {
+          const oldProject=Aim3D.projectPoint;
+          try {
+            Aim3D.projectPoint=()=>({visible:true,x:W/2+5000,y:H/2+5000,depth:10});
+            const target={world3d:{position:[0,0,-10],radius:.35},targetType:'ground',a:1,st:'on'};
+            const camera={yaw:0,pitch:0,fov:90,width:W,height:H,player:G.player};
+            const ray={origin:[0,0,0],direction:[0,0,-1],forward:[0,0,-1]};
+            return T.trackingContact(target,camera,ray)===null;
+          } finally {
+            Aim3D.projectPoint=oldProject;
+          }
+        }""".replace("const oldProject=Aim3D.projectPoint;","const T=__aim.test,oldProject=Aim3D.projectPoint;"))
+        check('coverage-residual: trackingContactが投影シルエット外の標的を非接触として除外',
+              silhouette_miss is True and not errs, {'silhouetteMiss':silhouette_miss,'errors':errs})
+        close_ctx(ctx)
+
+        # 2026-12-16: Run #419で未カバーだったtrackingContactの投影部位内候補生成(return object)を明示的に通す。
+        # 画面外(q > 1)の除外だけでは候補オブジェクト生成経路を検証できないため、可視の胴体領域とレイ交差を固定する。
+        ctx, page, errs, reqs = new_page(b, settings={'lock':False,'volume':0})
+        visible_region_hit = page.evaluate("""() => {
+          const T=__aim.test,oldProject=Aim3D.projectPoint,oldRegions=humanRegions,oldRay=rayEllipsoidDistance;
+          try {
+            Aim3D.projectPoint=()=>({visible:true,x:W/2,y:H/2,depth:10});
+            humanRegions=()=>[{part:'body',position:[0,0,-10],x:W/2,y:H/2,sx:100,sy:100,rx:.3,ry:.5,rz:.2,yaw:0}];
+            rayEllipsoidDistance=()=>2;
+            const target={world3d:{position:[0,0,-10],radius:.35},targetType:'ground',a:1,st:'on'};
+            const camera={yaw:0,pitch:0,fov:90,width:W,height:H,player:G.player};
+            const ray={origin:[0,0,0],direction:[0,0,-1],forward:[0,0,-1]};
+            const hit=T.trackingContact(target,camera,ray);
+            // 可視シルエット内でもレイが楕円体と交差しない場合は、候補を除外する。
+            rayEllipsoidDistance=()=>null;
+            const noIntersection=T.trackingContact(target,camera,ray);
+            return {
+              visibleHit:!!hit&&hit.part==='body'&&hit.depth===2,
+              nullIntersectionIsMiss:noIntersection===null
+            };
+          } finally {
+            Aim3D.projectPoint=oldProject;humanRegions=oldRegions;rayEllipsoidDistance=oldRay;
+          }
+        }""")
+        check('coverage-residual: trackingContactが照準内の可視部位を候補化して返す',
+              isinstance(visible_region_hit, dict) and visible_region_hit.get('visibleHit') is True and not errs,
+              {'visibleRegionHit':visible_region_hit,'errors':errs})
+        check('coverage-residual: 可視シルエット内でもレイ非交差なら追従接触を除外する',
+              isinstance(visible_region_hit, dict) and visible_region_hit.get('nullIntersectionIsMiss') is True and not errs,
+              {'visibleRegionHit':visible_region_hit,'errors':errs})
+        close_ctx(ctx)
+
         # Renderer fallback injection: patch the actual WebGL context returned to renderer3d.js.
         # Fail the first shader compilation only; the compatibility 3D shader must then initialize.
         fallback_script = """(() => {

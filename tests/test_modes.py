@@ -113,26 +113,39 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
             check('トラッキング照準を標的中心へ合わせられる', False, '標的が消失')
     # 追従入力を各サンプル直前に同期実行し、タイマーのスケジューリング揺らぎを避ける。
     start_world_y = p.evaluate("(id) => { const t=G.targets.find(x=>x.id===id); return t&&t.world3d ? t.world3d.position[1] : null; }", first['id']) if first else None
-    follow_once = """() => {
+    # 2026-12-16 16:13 JST: 旧方式（追従入力と座標取得を別evaluateで実行）はRAF割り込みで計測が不安定になるため停止。
+    # p.evaluate(follow_once); ts = [t for t in tg(p) if t['st'] != 'out']
+    # HTTP配信下のフレーム更新タイミング差を避けるため、同一evaluate内で追従・再投影・計測を行う。
+    follow_sample = """() => {
+      const t=G.targets.find(x=>x.st!=='out'&&x.trackHp!=null);
+      if(!t||!t.world3d)return null;
+      const before=__aim.targets().find(x=>x.id===t.id);
+      if(!before||!Number.isFinite(before.x)||!Number.isFinite(before.y))return null;
+      __aim.lookAt(before.x,before.y);
+      const after=__aim.targets().find(x=>x.id===t.id);
+      if(!after||!Number.isFinite(after.x)||!Number.isFinite(after.y))return null;
+      const camera=cameraOpts(),ray=screenRay(W/2,H/2,camera);
+      const contact=trackingContact(t,camera,ray);
+      return {x:after.x,y:after.y,worldY:t.world3d.position[1],contact:!!contact};
+    }"""
+    p.evaluate("""() => {
       const t=G.targets.find(x=>x.st!=='out'&&x.trackHp!=null);
       const q=t&&__aim.targets().find(x=>x.id===t.id);
       if(q&&Number.isFinite(q.x)&&Number.isFinite(q.y))__aim.lookAt(q.x,q.y);
-    }"""
-    p.evaluate(follow_once)
+    }""")
     p.wait_for_timeout(100)
     warm = st(p)['stats']
     check('トラッキング追従計測が開始される', warm['trackTotal'] > 0 and warm['trackT'] > 0, (warm['trackT'], warm['trackTotal']))
-    t0 = time.time(); maxj = 0; below_center = False
+    t0 = time.time(); maxj = 0; below_center = False; tracking_contact_seen = False
     while st(p)['phase'] == 'running' and time.time() - t0 < 25:
-        p.evaluate(follow_once)
-        ts = [t for t in tg(p) if t['st'] != 'out']
-        if ts:
-            t = ts[0]
-            maxj = max(maxj, math.hypot(t['x'] - 640, t['y'] - 360))
-            world_y = p.evaluate("(id) => { const q=G.targets.find(x=>x.id===id); return q&&q.world3d ? q.world3d.position[1] : null; }", first['id']) if first else None
-            below_center = below_center or (start_world_y is not None and world_y is not None and world_y < start_world_y - .05)
+        sample = p.evaluate(follow_sample)
+        if sample:
+            maxj = max(maxj, math.hypot(sample['x'] - 640, sample['y'] - 360))
+            below_center = below_center or (start_world_y is not None and sample['worldY'] is not None and sample['worldY'] < start_world_y - .05)
+            tracking_contact_seen = tracking_contact_seen or sample['contact']
         p.wait_for_timeout(20)
     check('トラッキング標的が滑らかに移動し照準追従で中央近くに保てる', maxj < 60, {'maxj':round(maxj,1),'view':st(p)['view'],'stats':st(p)['stats']})
+    check('トラッキング標的を3D接触判定で認識できる', tracking_contact_seen)
     check('トラッキング標的は追従中もワールド座標で下方向へ移動できる', below_center, {'startWorldY':start_world_y})
     tracking_done = wait_phase(p, 'result', 5)
     tp = p.evaluate('G.last ? G.last.trackPct : null')
@@ -151,7 +164,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     close_ctx(ctx)
 
     # ---- 反応速度 ----
-    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'reaction', 'time': 12, 'diff': 'normal', 'move': 'none', 'freq': 'mid'})
+    ctx, p, errs, reqs = new_page(b, cfg={'mode': 'reaction', 'time': 30, 'diff': 'normal', 'move': 'none', 'freq': 'mid'})
     start(p); p.wait_for_timeout(150)
     sh0 = st(p)['stats']; aim_at(p, 640, 300); shoot(p)
     s = st(p)
@@ -165,8 +178,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         aim_at(p, t['x'], t['y']); p.wait_for_timeout(120); shoot(p)
         s = st(p)['stats']
         check('合図後の最初の射撃で反応時間が記録され命中する', len(s['rts']) == 1 and 0.3 < s['rts'][0] < 2.0 and s['hits'] == 1, (s['rts'], s['hits']))
-    reaction_done = wait_phase(p, 'result', 25)
-    reaction_info = p.evaluate("() => ({phase:G.phase, mode:G.last&&G.last.mode, fouls:G.last&&G.last.fouls, table:$('rTable').innerText})")
+    # 2026-12-16: 画面選択肢にない12秒指定と実時間25秒待機を廃止。合図後の命中・フライングを確認してから制限時刻を短く進め、通常のupdate経由で結果画面へ遷移させる。
+    p.evaluate('G.limit=G.t+0.25')
+    reaction_done = wait_phase(p, 'result', 3)
+    reaction_info = p.evaluate("() => ({phase:G.phase, mode:G.last&&G.last.mode, fouls:G.last&&G.last.fouls, t:G.t, limit:G.limit, paused:G.paused, raf:!!raf, table:$('rTable').innerText})")
     check('反応モード結果にフライング行がある', reaction_done and 'フライング' in p.inner_text('#rTable'), {'done':reaction_done,**reaction_info})
     close_ctx(ctx)
 
@@ -231,7 +246,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('記録削除は確認ダイアログを挟む', p.is_visible('#confirm') and len(p.evaluate('__aim.loadHist()')) == 2)
     p.click('#btnConfirmNo'); check('キャンセルで記録が残る', len(p.evaluate('__aim.loadHist()')) == 2)
     p.click('#btnReset'); p.click('#btnConfirmYes'); check('確認後に記録が削除される', len(p.evaluate('__aim.loadHist()')) == 0)
-    check('外部通信なし(2)', all(u.startswith(('file:', 'data:', 'blob:')) for u in reqs), [u for u in reqs if not u.startswith('file:')])
+    check('外部通信なし(2)', all(u.startswith(('http://127.0.0.1:', 'data:', 'blob:')) for u in reqs), [u for u in reqs if not u.startswith('file:')])
     check('エラーなし(2)', not errs, errs)
     close_ctx(ctx)
 

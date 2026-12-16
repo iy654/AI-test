@@ -569,7 +569,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
 
       C.mode='flick'; C.move='h'; C.diff='normal';
       const moving={st:'on',a:1,world3d:{position:[0,1.4,-20],distance:27,radius:.3},worldMove:{origin:[0,1.4,-20],axis:[1,0,0],offset:0,direction:1,range:4,speed:1}};
-      const before=moving.world3d.position.slice(); __aim.test.moveTarget(moving,.1);
+      // 2026-12-16 16:13 JST: 旧テストは実環境の遮蔽物判定に左右され、純粋な水平移動経路を保証できないため、ここでは遮蔽だけをスタブ化。
+      const oldOcclusion=Aim3D.isOccluded; Aim3D.isOccluded=()=>false;
+      const before=moving.world3d.position.slice();
+      try { __aim.test.moveTarget(moving,.1); } finally { Aim3D.isOccluded=oldOcclusion; }
       const linearMove=moving.world3d.position[0]!==before[0] && moving.nx===undefined && moving.ny===undefined;
 
       G.phase='result'; const previous=G.last; __aim.endSession(); const endEarly=G.last===previous;
