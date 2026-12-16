@@ -1,0 +1,316 @@
+"""ゾンビモード（docs/AI-test_zombie_mode_spec_v1.0_20261216.md）の回帰テスト。
+
+- 決定的に検証するため、ゲームループ(rAF)を止めて __aim.test.update(dt) で時間を進める。
+- ゾンビの位置はワールド座標（x, z=7+player.z）で直接配置する。
+"""
+import json
+
+STEP = '1/60'
+
+
+def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot):
+    # ---------- 共通ヘルパー ----------
+    def zstart(p, weapon=None, diff=None, alive=None, freeze=True):
+        """ゾンビモードを選んで開始し、カウントダウンを抜けてrunningにする。"""
+        p.click('#gameModes button[data-gamemode=zombie]')
+        if weapon: p.select_option('#zSelWeapon', weapon)
+        if diff: p.select_option('#zSelDiff', diff)
+        if alive: p.select_option('#zSelAlive', str(alive))
+        p.click('#btnZStart')
+        p.evaluate('__aim.test.stopLoop()')
+        p.evaluate('(() => { for (let i = 0; i < 200; i++) __aim.test.update(1/60); })()')
+        if freeze: p.evaluate('__aim.zombie().spawnTimer = 1e9')  # 手動配置テストでは自然スポーンを止める
+        return p.evaluate('__aim.G.phase') == 'running'
+
+    def step(p, seconds, dt=1 / 60):
+        return p.evaluate('([s, dt]) => { const n = Math.round(s / dt); for (let i = 0; i < n; i++) __aim.test.update(dt); return __aim.zombie().hp; }', [seconds, dt])
+
+    def put_zombie(p, x, z, **props):
+        """ワールド座標(x,z)へゾンビを1体置いてidを返す。"""
+        return p.evaluate("""([x, z, props]) => {
+          const Zs = __aim.zombie(), q = __aim.ZombieMode.makeZombie(Zs, { x, z }, () => .5, targetGroundY);
+          q.st = 'on'; q.a = 1; Object.assign(q, props); G.targets.push(q); return q.id; }""", [x, z, props])
+
+    def zinfo(p, zid):
+        return p.evaluate("""(id) => { const q = G.targets.find(v => v.id === id); return q ? { hp: q.hp, dead: q.dead, state: q.state, st: q.st, x: q.world3d.position[0], z: q.world3d.position[2], marks: q.marks.length, inside: q.inside } : null; }""", zid)
+
+    def region_xy(p, zid, part):
+        return p.evaluate("""([id, part]) => { const q = G.targets.find(v => v.id === id), r = humanRegions(q).find(v => v.part === part); return r ? { x: r.x, y: r.y } : null; }""", [zid, part])
+
+    def acc_row(p):
+        return p.evaluate("[...document.querySelectorAll('#zrTable tr')].map(r => r.innerText.replace(/\\s+/g, ' ').trim()).find(x => x.startsWith('命中率'))")
+
+    def zero_spread(p):
+        p.evaluate("for (const w of Object.values(__aim.test.WEAPONS)) w.spread = 0")
+
+    def fire(p):
+        return p.evaluate('(() => { G.cool = 0; return __aim.test.fire(); })()')
+
+    def look_at_part(p, zid, part):
+        pos = region_xy(p, zid, part)
+        if pos: aim_at(p, pos['x'], pos['y'])
+        return pos
+
+    # ================= A. モード選択・AIM練習との分離 =================
+    ctx, p, errs, reqs = new_page(b)
+    labels = p.evaluate("Array.from(document.querySelectorAll('#gameModes button')).map(x => [x.dataset.gamemode, x.textContent.trim(), x.classList.contains('sel')])")
+    check('起動時にAIM練習／ゾンビの2モードが表示され、初期選択はAIM練習', labels == [['aim', 'AIM練習モード', True], ['zombie', 'ゾンビモード', False]], labels)
+    check('初期はAIM練習パネルのみ表示（既存4モードが従来どおり）', p.is_visible('#aimPanel') and not p.is_visible('#zombiePanel') and p.locator('#modes button').count() == 4)
+    aim_cfg_before = p.evaluate("localStorage.getItem('aimtrainer.config.v1')")
+    p.click('#gameModes button[data-gamemode=zombie]')
+    check('ゾンビモード選択でゾンビ専用の開始設定へ切り替わる', p.is_visible('#zombiePanel') and not p.is_visible('#aimPanel') and p.evaluate('__aim.G.gameMode') == 'zombie')
+    check('開始設定に武器・難易度・同時出現数・開始・モード選択へ戻るがある', all(p.is_visible(s) for s in ['#zSelWeapon', '#zSelDiff', '#zSelAlive', '#btnZStart', '#btnZBack']))
+    check('初期値のまま開始できる（標準・3体・アサルト）', p.evaluate('[__aim.zombieConfig().weapon, __aim.zombieConfig().difficulty, __aim.zombieConfig().maxAlive]') == ['assault', 'normal', 3])
+    p.select_option('#zSelWeapon', 'sniper'); p.select_option('#zSelDiff', 'hard'); p.select_option('#zSelAlive', '8')
+    check('ゾンビ設定は専用キーへ保存され、AIM練習の設定(C/保存値)を書き換えない',
+          json.loads(p.evaluate("localStorage.getItem('aimtrainer.zombie.config.v1')")) == {'weapon': 'sniper', 'difficulty': 'hard', 'maxAlive': 8}
+          and p.evaluate("localStorage.getItem('aimtrainer.config.v1')") == aim_cfg_before and p.evaluate('__aim.C.weapon') == 'assault')
+    check('ゾンビモード中の使用武器はゾンビ設定、AIM練習では従来の設定', p.evaluate('__aim.test.activeWeaponId()') == 'sniper' and (p.click('#btnZBack') or True) and p.evaluate('__aim.test.activeWeaponId()') == 'assault')
+    check('「モード選択へ戻る」でAIM練習パネルへ戻る', p.is_visible('#aimPanel') and not p.is_visible('#zombiePanel') and p.evaluate('__aim.G.gameMode') == 'aim')
+    check('AIM練習を開始してもゾンビ状態は持たない', start(p) and p.evaluate('__aim.G.Z') is None and not p.evaluate("document.querySelector('#hud').classList.contains('zm')") and not p.is_visible('#zHud'))
+    check('エラー・外部通信なし(A)', not errs and all(u.startswith('file:') or u.startswith('data:') or u.startswith('blob:') for u in reqs), (errs, reqs))
+    close_ctx(ctx)
+
+    # 保存データの検証（破損・不正値は既定値へ）
+    bad_init = """localStorage.setItem('aimtrainer.zombie.config.v1', JSON.stringify({weapon:'laser', difficulty:'nightmare', maxAlive:99}));
+      localStorage.setItem('aimtrainer.zombie.history.v1', JSON.stringify([{ts:'2026-12-16T00:00:00Z',weapon:'assault',difficulty:'normal',survival:12.5,wave:2,kills:7,damageCount:5,damageTaken:100,shots:10,hits:5,acc:50}, {ts:'bad'}, 'x', null, {ts:'2026-12-16T00:00:00Z',weapon:'zzz',difficulty:'zzz',survival:-5,wave:'a',kills:1e99,shots:NaN}]));"""
+    ctx, p, errs, reqs = new_page(b, init_script=bad_init)
+    zc = p.evaluate('__aim.zombieConfig()')
+    check('不正なゾンビ設定は既定値へ補正される', zc == {'weapon': 'assault', 'difficulty': 'normal', 'maxAlive': 3}, zc)
+    hist = p.evaluate('__aim.test.loadZombieHist()')
+    check('不正なゾンビ履歴は除去・補正される（有効2件、値は範囲内）', len(hist) == 2 and hist[1]['weapon'] == 'assault' and hist[1]['survival'] == 0 and hist[1]['wave'] == 1 and hist[1]['kills'] == 99999 and hist[1]['shots'] == 0, hist)
+    check('履歴メニュー表示（記録あり）', (p.click('#gameModes button[data-gamemode=zombie]') or True) and '最長生存' in p.inner_text('#zHistInfo'), p.inner_text('#zHistInfo'))
+    p.evaluate("localStorage.setItem('aimtrainer.zombie.history.v1', '{broken json')")
+    check('破損したゾンビ履歴JSONは空として扱う', p.evaluate('__aim.test.loadZombieHist()') == [] and (p.evaluate('__aim.test.refreshZombieMenu()') or True) and 'まだありません' in p.inner_text('#zHistInfo'))
+    check('保存不可環境でも履歴保存が例外を出さない', p.evaluate("""(() => { const o = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error('quota'); };
+          try { __aim.test.saveZombieHist([{}]); return true; } catch (e) { return false; } finally { Storage.prototype.setItem = o; } })()"""))
+    check('エラーなし(保存検証)', not errs, errs)
+    close_ctx(ctx)
+
+    # ================= B. 陣地（正方形）・移動制限・360度視点 =================
+    ctx, p, errs, reqs = new_page(b)
+    check('ゾンビモード開始でカウントダウン→running', zstart(p))
+    bounds = p.evaluate('__aim.test.areaBounds()')
+    check('陣地は一辺8mの正方形でAIM練習の移動範囲(16x12)より狭い', bounds == {'x0': -4, 'x1': 4, 'z0': -4, 'z1': 4}, bounds)
+    for key, axis, expect in [('a', 'x', -4), ('d', 'x', 4), ('w', 'z', -4), ('s', 'z', 4)]:
+        p.evaluate("([k]) => { G.player.x = 0; G.player.z = 0; G.keys = { [k]: true }; for (let i = 0; i < 240; i++) __aim.test.updatePlayer(1/60); }", [key])
+        pos = p.evaluate('[G.player.x, G.player.z]')
+        check('四辺で停止: %sキー押し続けで%s=%s に止まり反転・振動しない' % (key, axis, expect), abs(pos[0 if axis == 'x' else 1] - expect) < 1e-9, pos)
+    p.evaluate("G.player.x = 0; G.player.z = 0; G.keys = { w: true, d: true }; for (let i = 0; i < 400; i++) __aim.test.updatePlayer(1/60);")
+    pos = p.evaluate('[G.player.x, G.player.z]')
+    check('斜め移動でも角で停止し範囲外へ出ない', abs(pos[0] - 4) < 1e-9 and abs(pos[1] + 4) < 1e-9, pos)
+    seq = p.evaluate("""(() => { G.player.x = 3.9; G.player.z = 0; G.keys = { d: true }; const xs = []; for (let i = 0; i < 30; i++) { __aim.test.updatePlayer(1/60); xs.push(G.player.x); } return xs; })()""")
+    check('境界到達後に押し戻しループ・振動が発生しない', all(abs(x - 4) < 1e-9 for x in seq[-20:]) and max(seq) <= 4 + 1e-9, seq[-5:])
+    p.evaluate('G.keys = {}')
+    yaws, pos_before = [], p.evaluate('[G.player.x, G.player.z]')
+    for deg in [0, 90, 180, 270, 359]:
+        p.evaluate("([d]) => { G.view.x = d * __aim.test.pixelsPerDegree(); __aim.test.clampView(); }", [deg])
+        yaws.append(round(p.evaluate('__aim.test.viewYawDegrees()')))
+    check('陣地内で360度視点を回転でき、視点と移動座標は独立', [y % 360 for y in yaws] == [0, 90, 180, 270, 359] and p.evaluate('[G.player.x, G.player.z]') == pos_before, (yaws, pos_before))
+    check('陣地境界を描画に渡している（ゾンビモードの境界）', p.evaluate("(() => { __aim.test.render(); return true; })()") and not errs, errs)
+    close_ctx(ctx)
+
+    # ================= C. スポーン：360度・陣地外・向きに依存しない =================
+    ctx, p, errs, reqs = new_page(b)
+    zstart(p)
+    sp = p.evaluate("""(() => {
+      const Z = __aim.ZombieMode, Zs = __aim.zombie(), sectors = new Set(), pts = [];
+      for (let i = 0; i < 400; i++) { const q = Z.pickSpawnPoint(Zs, Math.random, null); pts.push(q); sectors.add(q.sector); }
+      const inYard = pts.some(q => Z.insideYard(q.x, q.z, Zs.yard));
+      const dist = pts.map(q => Math.hypot(q.x - Zs.yard.cx, q.z - Zs.yard.cz));
+      const quadrants = new Set(pts.map(q => (q.x >= Zs.yard.cx ? 1 : 0) + (q.z >= Zs.yard.cz ? 2 : 0)));
+      const diag = pts.filter(q => { const a = Math.abs(Math.atan2(q.z - Zs.yard.cz, q.x - Zs.yard.cx)) % (Math.PI / 2); return a > .3 && a < 1.27; }).length;
+      return { sectors: sectors.size, inYard, min: Math.min(...dist), max: Math.max(...dist), quadrants: quadrants.size, diag };
+    })()""")
+    check('全方位(8セクタ)から出現し、四隅・斜め方向を含む', sp['sectors'] == 8 and sp['quadrants'] == 4 and sp['diag'] > 100, sp)
+    check('スポーン地点は陣地外で十分な距離（14〜19m）', (not sp['inYard']) and sp['min'] >= 14 - 1e-6 and sp['max'] <= 19 + 1e-6, sp)
+    same = p.evaluate("""(() => {
+      const Z = __aim.ZombieMode, mk = () => { let s = 7; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; };
+      const run = yaw => { G.view.x = yaw * __aim.test.pixelsPerDegree(); __aim.test.clampView(); const Zs = Z.createState({ cx: 0, cz: 7 }), r = mk(); return Array.from({ length: 12 }, () => Z.pickSpawnPoint(Zs, r, null)); };
+      return JSON.stringify(run(0)) === JSON.stringify(run(137)) && JSON.stringify(run(0)) === JSON.stringify(run(-90));
+    })()""")
+    check('スポーン位置はプレイヤーの視点向きに依存せずワールド座標の陣地基準', same)
+    blocked_none = p.evaluate("__aim.ZombieMode.pickSpawnPoint(__aim.zombie(), Math.random, () => true)")
+    check('障害物に埋まる位置しか無い場合はスポーンを見送る', blocked_none is None)
+    # 通常スポーン（上限・待機・ウェーブ）
+    ctx2, p2, errs2, _ = new_page(b)
+    p2.click('#gameModes button[data-gamemode=zombie]'); p2.select_option('#zSelAlive', '3'); p2.click('#btnZStart'); p2.evaluate('__aim.test.stopLoop()')
+    p2.evaluate('for (let i = 0; i < 100; i++) __aim.test.update(1/60)')
+    check('カウントダウン中はスポーンしない', p2.evaluate('__aim.G.targets.length') == 0 and p2.evaluate('__aim.G.phase') == 'countdown')
+    p2.evaluate('__aim.test.updateZombieMode(1)')
+    check('running以外ではupdateZombieModeは何もしない', p2.evaluate('__aim.G.targets.length') == 0)
+    p2.evaluate('for (let i = 0; i < 100; i++) __aim.test.update(1/60)')
+    p2.evaluate('__aim.zombie().hp = 1e9; __aim.zombie().maxHp = 1e9')  # スポーン検証中はゲームオーバーにしない
+    alive_max, positions_ok = 0, True
+    for _ in range(60):
+        step(p2, 1)
+        info = p2.evaluate("({ alive: __aim.ZombieMode.aliveCount(G.targets), cap: __aim.ZombieMode.waveParams(__aim.zombie()).maxAlive, wave: __aim.zombie().wave })")
+        alive_max = max(alive_max, info['alive'])
+        positions_ok = positions_ok and info['alive'] <= info['cap']
+    check('同時出現上限（開始時3体以下）を超えず、上限到達中は新規スポーンを待機', positions_ok and alive_max == 3, alive_max)
+    check('ゾンビはワールド座標で管理され、全個体が地面上(y=groundY)にいる', p2.evaluate("G.targets.every(t => t.world3d.position.every(Number.isFinite) && Math.abs(t.world3d.position[1] - targetGroundY(t.world3d.position[0], t.world3d.position[2])) < 1e-6)"))
+    check('エラーなし(スポーン)', not errs2, errs2)
+    close_ctx(ctx2)
+    close_ctx(ctx)
+
+    # ================= D. 侵入ダメージ・HP・ゲームオーバー =================
+    ctx, p, errs, reqs = new_page(b)
+    zstart(p)
+    cx, cz = 0, 7
+    zid = put_zombie(p, cx + 4.6, cz, speed=1.0, heading=-3.14159265 / 2, yaw=-3.14159265 / 2)  # 陣地の外側(東)から中心(西向き)へ
+    hp0 = p.evaluate('__aim.zombie().hp')
+    hp_seq = []
+    for _ in range(40): hp_seq.append(step(p, 0.05))
+    z = zinfo(p, zid)
+    check('外側から境界を横切ったとき侵入ダメージ(20)が1回だけ発生する', hp0 == 100 and hp_seq[-1] == 80 and sorted(set(hp_seq), reverse=True) == [100, 80], sorted(set(hp_seq)))
+    check('侵入したゾンビは攻撃状態へ移行する', z['state'] in ('attack', 'retreat') and p.evaluate('__aim.zombie().damageCount') == 1, z)
+    hp_after = step(p, 1)
+    check('同一ゾンビが陣地内に留まっていても毎フレームHPは減らない', hp_after == 80 and p.evaluate('__aim.zombie().damageCount') == 1, hp_after)
+    # 再侵入クールダウン
+    p.evaluate("""(id) => { const q = G.targets.find(v => v.id === id); q.state = 'approach'; q.stateT = 0; q.world3d.position[0] = 4.05; q.world3d.position[2] = 7; q.inside = false; q.heading = -Math.PI / 2; q.speed = 1; q.lastIntrusionT = __aim.zombie().t - .5; }""", zid)
+    hp_cd = step(p, 0.4)
+    check('クールダウン中の再侵入ではダメージを与えない', hp_cd == 80 and p.evaluate('__aim.zombie().damageCount') == 1, hp_cd)
+    p.evaluate("""(id) => { const q = G.targets.find(v => v.id === id); q.state = 'approach'; q.stateT = 0; q.world3d.position[0] = 4.05; q.world3d.position[2] = 7; q.inside = false; q.heading = -Math.PI / 2; q.speed = 1; q.lastIntrusionT = __aim.zombie().t - 5; }""", zid)
+    hp_re = step(p, 0.4)
+    check('クールダウン経過後の再侵入ではダメージが再び1回発生', hp_re == 60 and p.evaluate('__aim.zombie().damageCount') == 2, hp_re)
+    close_ctx(ctx)
+
+    # 同時侵入・HP0・ゲームオーバー一度きり・停止
+    ctx, p, errs, reqs = new_page(b)
+    zstart(p)
+    ids = [put_zombie(p, 0.3 * i - 0.6, 7 + 0.5, speed=0.0, heading=0) for i in range(5)]
+    first = step(p, 1 / 60)
+    check('同時に複数侵入してもダメージが1フレームに集中しない（最大1回/最小間隔）', first == 80 and p.evaluate('__aim.zombie().damageCount') == 1, first)
+    p.evaluate('__aim.test.updateHUD()')
+    check('侵入ダメージで被弾演出（画面端の赤い表示）とHUDのHP減少が出る', float(p.evaluate("document.querySelector('#zdmg').style.opacity")) > 0.9 and p.inner_text('#zHpNum') == '80 / 100', (p.evaluate("document.querySelector('#zdmg').style.opacity"), p.inner_text('#zHpNum')))
+    hp_log = [first]
+    for _ in range(40): hp_log.append(step(p, 1 / 60 * 6))
+    check('複数ゾンビの侵入ダメージは間隔を空けて順に適用され、HPは0未満にならない', min(hp_log) == 0 and all(v >= 0 for v in hp_log), hp_log[:8])
+    check('HPが0になるとgameOverへ遷移し、結果画面が一度だけ表示される', p.evaluate('__aim.G.phase') == 'gameOver' and p.evaluate('__aim.zombie().phase') == 'gameOver' and p.is_visible('#zresult') and p.evaluate('__aim.test.loadZombieHist().length') == 1)
+    before = p.evaluate("({ pos: G.targets.map(t => t.world3d.position.slice()), n: G.targets.length, t: __aim.zombie().t, hp: __aim.zombie().hp, taken: __aim.zombie().damageTaken })")
+    step(p, 3)
+    p.evaluate("G.keys = { w: true }; __aim.test.update(1/60); G.keys = {}")
+    after = p.evaluate("({ pos: G.targets.map(t => t.world3d.position.slice()), n: G.targets.length, t: __aim.zombie().t, hp: __aim.zombie().hp, taken: __aim.zombie().damageTaken })")
+    check('ゲームオーバー後はゾンビ移動・スポーン・ダメージ・時間経過が停止する', before == after, (before['n'], after['n']))
+    check('ゲームオーバー後は射撃できない', fire(p) is False)
+    p.evaluate('__aim.test.endZombieSession()')
+    check('ゲームオーバー処理は二重実行されない（履歴は1件のまま）', p.evaluate('__aim.test.loadZombieHist().length') == 1)
+    rows = p.inner_text('#zrTable')
+    check('ゲームオーバー画面に到達ウェーブ・撃破数・生存時間・被ダメージ・射撃数・命中率が表示される', 'GAME OVER' in p.inner_text('#zresult') and all(k in rows for k in ['到達ウェーブ', '撃破数', '生存時間', '被ダメージ', '射撃数', '命中率']) and '合計 100' in rows, rows)
+    check('初回記録のメッセージ', '初めての記録' in p.inner_text('#zrBest'))
+    check('AIM練習の履歴にはゾンビ結果が混在しない', p.evaluate('__aim.loadHist().length') == 0)
+    # HP をちょうど超過するダメージでもクランプ
+    ctx3, p3, errs3, _ = new_page(b)
+    zstart(p3)
+    p3.evaluate('__aim.zombie().hp = 10')
+    put_zombie(p3, 0, 7.5, speed=0.0, heading=0)
+    hp_clamp = step(p3, 0.1)
+    check('HPが20未満のときの侵入でも0にクランプされ、被ダメージ合計は実際の減少分', hp_clamp == 0 and p3.evaluate('__aim.zombie().damageTaken') == 10, hp_clamp)
+    close_ctx(ctx3)
+    # もう一度プレイ・メニューへ
+    p.click('#btnZRetry')
+    check('「もう一度プレイ」で新しいゲームが始まる（HP満タン・統計リセット）', p.evaluate('__aim.G.phase') == 'countdown' and not p.is_visible('#zresult') and p.evaluate('__aim.zombie().hp') == 100 and p.evaluate('__aim.G.targets.length') == 0)
+    p.evaluate('__aim.test.stopLoop()')
+    p.keyboard.press('Escape')
+    check('Escで一時停止でき、停止中は時間が進まない', p.evaluate('__aim.G.paused') and p.is_visible('#pause'))
+    p.wait_for_timeout(450); p.keyboard.press('Escape')
+    check('Escで再開できる', not p.evaluate('__aim.G.paused') and not p.is_visible('#pause'))
+    p.evaluate('__aim.test.stopLoop()')
+    p.keyboard.press('Escape'); p.click('#btnQuit')
+    check('訓練を中止するとメニューへ戻り、ゾンビ状態を破棄しHUDが元に戻る', p.evaluate('__aim.G.phase') == 'menu' and p.evaluate('__aim.G.Z') is None and p.is_visible('#menu') and p.is_visible('#zombiePanel') and not p.evaluate("document.querySelector('#hud').classList.contains('zm')"))
+    check('エラーなし(侵入・ゲームオーバー)', not errs, errs)
+    close_ctx(ctx)
+
+    # ================= E. 射撃・部位判定・撃破 =================
+    ctx, p, errs, reqs = new_page(b)
+    zstart(p)
+    zero_spread(p)
+    zid = put_zombie(p, 0, 7 - 8, speed=0.0)
+    check('ゾンビが3D空間に描画され、画面上の位置が取得できる', p.evaluate("Number.isFinite(__aim.targets().find(t => t.id === %d).x)" % zid) and p.evaluate("(() => { __aim.test.render(); return __aim.G.targets.length; })()") == 1)
+    cache_ammo = p.evaluate('__aim.G.ammo')
+    look_at_part(p, zid, 'body')
+    check('胴体を撃つと胴体ダメージ(アサルト30)が入りHPが減る', fire(p) and zinfo(p, zid)['hp'] == 70 and zinfo(p, zid)['marks'] == 1, zinfo(p, zid))
+    check('命中数・射撃数・弾薬が更新され、AIM練習のスコアは加算されない', p.evaluate('[__aim.G.stats.shots, __aim.G.stats.hits, __aim.G.stats.bodyHits, __aim.G.stats.score, __aim.G.ammo]') == [1, 1, 1, 0, cache_ammo - 1])
+    look_at_part(p, zid, 'head')
+    check('頭部を撃つと部位倍率(×2.5)で撃破される', fire(p) and zinfo(p, zid)['dead'] is True and p.evaluate('[__aim.zombie().kills, __aim.G.stats.headshots]') == [1, 1], zinfo(p, zid))
+    check('撃破済みのゾンビは再度ダメージを受けず、射線も遮らない', zinfo(p, zid)['hp'] == 0 and fire(p) and p.evaluate('__aim.G.stats.misses') == 1)
+    step(p, 1)
+    check('撃破されたゾンビは倒れ込み後に消滅し、オブジェクトが残り続けない', zinfo(p, zid) is None and p.evaluate('G.targets.length') == 0)
+    # 命中マークの上限
+    zid = put_zombie(p, 0, 7 - 8, speed=0.0, hp=1e9, hpMax=1e9)
+    look_at_part(p, zid, 'body')
+    for _ in range(10): fire(p)
+    check('被弾マークは1体あたり最大8個で増え続けない', zinfo(p, zid)['marks'] == 8, zinfo(p, zid))
+    # ミス
+    p.evaluate('G.targets.length = 0')
+    aim_at(p, 640, 100)
+    misses = p.evaluate('__aim.G.stats.misses')
+    check('ゾンビに当たらない射撃はミスとして記録される', fire(p) and p.evaluate('__aim.G.stats.misses') == misses + 1)
+    # applyZombieDamage の非ゾンビ接触・撃破効果音
+    check('ゾンビ以外の接触はダメージ処理の対象外', p.evaluate("(() => { const Zs = __aim.zombie(), hp = Zs.hp; __aim.test.applyZombieDamage([{ t: { targetType: 'ground' }, part: 'body' }]); return Zs.hp === hp && Zs.kills === 1; })()"))
+    check('エラーなし(射撃)', not errs, errs)
+    close_ctx(ctx)
+
+    # ショットガン: ペレット単位の最初の接触・複数体への同時命中
+    ctx, p, errs, reqs = new_page(b)
+    zstart(p, weapon='shotgun')
+    zero_spread(p)
+    ida = put_zombie(p, -1.5, 7 - 7, speed=0.0)
+    idb = put_zombie(p, 1.5, 7 - 7, speed=0.0)
+    a = region_xy(p, ida, 'body'); bb = region_xy(p, idb, 'body')
+    p.evaluate("([a, b]) => { let n = 0; window.__origShotAim = window.shotAim; window.shotAim = () => (n++ % 2 ? b : a); }", [a, bb])
+    ammo0 = p.evaluate('__aim.G.ammo')
+    check('ショットガンは各ペレットが最初に接触した別々のゾンビへ命中する', fire(p) and zinfo(p, ida)['hp'] == 100 - 16 * 4 and zinfo(p, idb)['hp'] == 100 - 16 * 4, (zinfo(p, ida), zinfo(p, idb)))
+    check('ゾンビモードでもスナイパー以外の武器設定(装弾数6)が使われる', p.evaluate('__aim.test.weaponInfo().mag') == 6 and p.evaluate('__aim.G.ammo') == ammo0 - 1)
+    p.evaluate('window.shotAim = window.__origShotAim')
+    check('エラーなし(ショットガン)', not errs, errs)
+    close_ctx(ctx)
+
+    # ================= F. HUD・記録比較・削除 =================
+    ctx, p, errs, reqs = new_page(b)
+    zstart(p, weapon='sniper')
+    check('スナイパー選択時の装弾数と使用武器表示', p.evaluate('__aim.G.ammo') == 5 and p.evaluate("(() => { __aim.test.updateHUD(); return document.querySelector('#hAmmo').textContent; })()").count('5 / 5') == 1)
+    p.evaluate('__aim.zombie().kills = 7; __aim.zombie().wave = 2; __aim.test.updateHUD()')
+    hud = p.evaluate("({ hp: document.querySelector('#zHpNum').textContent, wave: document.querySelector('#zWave').textContent, kills: document.querySelector('#zKills').textContent, alive: document.querySelector('#zAlive').textContent, t: document.querySelector('#zTime').textContent, low: document.querySelector('#zHud').classList.contains('low'), width: document.querySelector('#zHpFill').style.width })")
+    check('プレイ中HUD: HP(数値＋バー)・ウェーブ・撃破数・残存数・生存時間・武器/残弾を表示', hud['hp'] == '100 / 100' and hud['wave'] == '2' and hud['kills'] == '7' and hud['width'] == '100%' and not hud['low'], hud)
+    check('AIM練習用のスコア・残り時間HUDはゾンビモードで非表示', not p.is_visible('#hL') and not p.is_visible('#hR') and p.is_visible('#zHud') and p.is_visible('#ready'))
+    p.evaluate('__aim.zombie().hp = 30; __aim.zombie().damageFlash = .35; __aim.test.updateHUD()')
+    check('HP低下でHUDが警告表示になり、被弾時に画面端が赤くなる', p.evaluate("document.querySelector('#zHud').classList.contains('low')") and float(p.evaluate("document.querySelector('#zdmg').style.opacity")) == 1.0)
+    # 自己ベスト比較（前回より長い／短い）
+    p.evaluate("""__aim.test.saveZombieHist([{ ts: '2026-12-15T00:00:00Z', weapon: 'assault', difficulty: 'normal', survival: 1, wave: 1, kills: 0, damageCount: 5, damageTaken: 100, shots: 0, hits: 0, acc: 0 }])""")
+    p.evaluate('__aim.zombie().hp = 0; __aim.zombie().t = 50; __aim.test.endZombieSession()')
+    check('自己ベスト更新メッセージ（射撃なしの命中率は-）', '更新' in p.inner_text('#zrBest') and acc_row(p) == '命中率 -', (p.inner_text('#zrBest'), acc_row(p)))
+    p.click('#btnZMenu')
+    zstart(p, weapon='sniper')
+    p.evaluate('__aim.G.stats.shots = 4; __aim.G.stats.hits = 3; __aim.zombie().hp = 0; __aim.zombie().t = 2; __aim.test.endZombieSession()')
+    check('自己ベストに届かない場合は現在のベストを表示し、命中率を計算する', '自己ベスト: 50.0' in p.inner_text('#zrBest') and acc_row(p) == '命中率 75.0%', (p.inner_text('#zrBest'), acc_row(p)))
+    check('結果画面の条件表示（武器・難易度・同時出現数）', '武器: スナイパーライフル' in p.inner_text('#zrCfg') and '難易度: 標準' in p.inner_text('#zrCfg'))
+    p.click('#btnZMenu')
+    check('ゾンビモードの記録がメニューに表示される', '記録 3 回' in p.inner_text('#zHistInfo'), p.inner_text('#zHistInfo'))
+    # 削除の区別
+    p.evaluate("__aim.test.saveHist([{ ts: 'x', key: 'k', mode: 'flick', score: 1, acc: 1 }])")
+    p.click('#btnZReset')
+    check('ゾンビ記録の削除確認ダイアログ（ゾンビ分のみと明記）', p.is_visible('#confirm') and 'ゾンビモードの記録のみ' in p.inner_text('#confirmText'))
+    p.click('#btnConfirmNo')
+    check('キャンセルでは削除されない', p.evaluate('__aim.test.loadZombieHist().length') == 3)
+    p.click('#btnZReset'); p.click('#btnConfirmYes')
+    check('ゾンビ記録の削除はゾンビ分のみ（AIM練習の履歴は残る）', p.evaluate('__aim.test.loadZombieHist().length') == 0 and p.evaluate('__aim.loadHist().length') == 1 and 'まだありません' in p.inner_text('#zHistInfo'))
+    p.click('#btnZBack')
+    p.evaluate("__aim.test.saveZombieHist([{ ts: '2026-12-15T00:00:00Z', weapon: 'assault', difficulty: 'normal', survival: 3, wave: 1, kills: 0, damageCount: 5, damageTaken: 100, shots: 0, hits: 0, acc: 0 }])")
+    p.click('#btnReset')
+    check('AIM練習側の削除確認はAIM用の文言', '保存されているすべての訓練記録' in p.inner_text('#confirmText') and p.inner_text('#confirmTitle') == '記録の削除')
+    p.click('#btnConfirmYes')
+    check('AIM練習の記録削除はゾンビ記録に影響しない', p.evaluate('__aim.loadHist().length') == 0 and p.evaluate('__aim.test.loadZombieHist().length') == 1)
+    check('エラーなし(HUD・記録)', not errs, errs)
+    close_ctx(ctx)
+
+    # ================= G. 描画（夜間化はフェーズ3。ここではゾンビが3D描画されることを確認） =================
+    ctx, p, errs, reqs = new_page(b)
+    zstart(p)
+    zid = put_zombie(p, 0, 7 - 6, speed=0.0)
+    p.evaluate('__aim.test.render()')
+    info = p.evaluate('Aim3D.info()')
+    check('WebGLでゾンビが描画される（接地影が生成される）', info.get('supported') is True and info.get('targetShadows', 0) >= 1, info.get('targetShadows'))
+    check('ゾンビモードでもWebGL専用（2Dフォールバックなし）', not errs, errs)
+    close_ctx(ctx)
+    return

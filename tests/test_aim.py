@@ -432,6 +432,7 @@ if __name__ == '__main__':
         import test_internal
         import test_view
         import test_drone
+        import test_zombie
         import test_coverage_paths
         import test_coverage_expansion
         import test_coverage_residual
@@ -445,6 +446,7 @@ if __name__ == '__main__':
         if which in ('all', 'view'): run_module('view', lambda: test_view.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot))
         if which in ('all', 'internal'): run_module('internal', lambda: test_internal.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot))
         if which in ('all', 'drone'): run_module('drone', lambda: test_drone.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot))
+        if which in ('all', 'zombie'): run_module('zombie', lambda: test_zombie.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot))
         if which in ('all', 'coverage'): run_module('coverage-paths', lambda: test_coverage_paths.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot))
         if which in ('all', 'coverage'): run_module('coverage-expansion', lambda: test_coverage_expansion.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot))
         if which in ('all', 'coverage'): run_module('coverage-residual', lambda: test_coverage_residual.run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot))
