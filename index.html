@@ -720,7 +720,7 @@ function update(dt) {
   G.rec = Math.max(0, G.rec - dt / 0.16 * 1);               // 反動は一定時間で元に戻る（フレームレート非依存）
   G.shake = Math.max(0, G.shake - dt * 7); G.flash = Math.max(0, G.flash - dt * 14);
   G.inspectT=Math.max(0,(G.inspectT||0)-dt);
-  for(let i=(G.tracers||[]).length-1;i>=0;i--){G.tracers[i].life-=dt;if(G.tracers[i].life<=0)G.tracers.splice(i,1);}
+  for(let i=G.tracers.length-1;i>=0;i--){G.tracers[i].life-=dt;if(G.tracers[i].life<=0)G.tracers.splice(i,1);}
 
   if (G.cueTimer > 0) { G.cueTimer -= dt; if (G.cueTimer <= 0 && G.phase === 'running') { if (C.mode === 'reaction' && G.rs === 'wait') setCue('待機…', 0, true); else setCue('', 0); } }
   if (G.phase === 'countdown') {
@@ -859,9 +859,9 @@ function fire() {
   for(const pellet of pellets.slice(0,tracerCount)){
     const contact=pelletContacts.find(c=>c.pelletX===pellet.x&&c.pelletY===pellet.y),depth=contact?contact.hitDepth:18;
     const end=Aim3D.pointFromScreen(pellet.x,pellet.y,Math.max(.5,depth),shotCamera);
-    if(end&&end.every(Number.isFinite))G.tracers.push({start:tracerStart.slice(),end,life:.12,maxLife:.12});
+    G.tracers.push({start:tracerStart.slice(),end,life:.35,maxLife:.35});
   }
-  if(G.tracers.length>30)G.tracers.splice(0,G.tracers.length-30);
+  G.tracers.splice(0,Math.max(0,G.tracers.length-30));
   const hitTargets=[...new Map(pelletContacts.map(c=>[c.t.id,c])).values()];
   const hit=hitTargets[0]||null;
   if (C.mode === 'reaction' && G.rs === 'live' && !G.rFirst) { G.rFirst = true; st.rts.push(G.t - G.cueT); }
