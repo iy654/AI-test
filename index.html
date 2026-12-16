@@ -124,6 +124,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
   <div class="slider"><span>反動の強さ</span><input type="range" id="sRecoilAmt" min="0.2" max="2" step="0.1"><output id="oRecoilAmt"></output></div>
   <div class="chk"><input type="checkbox" id="sShake"><label for="sShake">画面揺れ</label></div>
   <div class="chk"><input type="checkbox" id="sFlash"><label for="sFlash">マズルフラッシュ</label></div>
+  <div class="chk"><input type="checkbox" id="sHitExplosion"><label for="sHitExplosion">標的命中時の爆発エフェクト</label></div>
   <h2>音</h2>
   <div class="slider"><span>音量</span><input type="range" id="sVol" min="0" max="1" step="0.05"><output id="oVol"></output></div>
   <div class="chk"><input type="checkbox" id="sMute"><label for="sMute">ミュート</label></div>
@@ -174,7 +175,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rand = (a, b) => a + Math.random() * (b - a);
 const KEY_S = 'aimtrainer.settings.v1', KEY_C = 'aimtrainer.config.v1', KEY_H = 'aimtrainer.history.v1';
 // lock is retained for test fixtures and old saves; live FPS play always uses relative pointer input.
-const DEF_SET = { sensX: 1, sensY: 1, fov: 90, recoil: true, recoilAmt: 1, shake: true, flash: true, reload: true, volume: 0.6, mute: false, crossColor: '#e8f06a', crossType: 'cross', crossSize: 10, crossThickness: 2, lock: true, quality: 'standard' };
+const DEF_SET = { sensX: 1, sensY: 1, fov: 90, recoil: true, recoilAmt: 1, shake: true, flash: true, reload: true, hitExplosion: true, volume: 0.6, mute: false, crossColor: '#e8f06a', crossType: 'cross', crossSize: 10, crossThickness: 2, lock: true, quality: 'standard' };
 const DEF_CFG = { mode: 'flick', time: 60, diff: 'normal', move: 'none', freq: '2', weapon: 'assault', area: 'standard', targetColor: '#687568', droneEnabled: true, droneMax: '1', droneMove: 'free', dronePattern: 'orbit' };
 const MOVE_AREA = { standard: { width: 16, depth: 12 } };
 const WEAPONS = { handgun:{name:'ハンドガン',cooldown:.28,recoil:.72,automatic:false,mag:12,reload:1.25,spread:0.42,adsFov:.68,range:[5,20],targetSize:.82}, shotgun:{name:'ショットガン',cooldown:.82,recoil:1.9,automatic:false,mag:6,reload:2.1,spread:1.6,pellets:8,adsFov:.76,range:[5,15],targetSize:1.25}, sniper:{name:'スナイパーライフル',cooldown:1.05,recoil:2.2,automatic:false,mag:5,reload:2.25,spread:0.12,adsFov:.34,range:[20,30],targetSize:.7}, assault:{name:'アサルトライフル',cooldown:.105,recoil:1,automatic:true,mag:30,reload:1.8,spread:0.30,adsFov:.62,range:[10,30],targetSize:.9}, smg:{name:'サブマシンガン',cooldown:.065,recoil:1.35,automatic:true,mag:30,reload:1.55,spread:0.58,adsFov:.72,range:[5,20],targetSize:1.05} };
@@ -254,7 +255,7 @@ function pixelsPerDegree(){return W/clamp(S.fov,60,120);}
 function viewYawDegrees(){return G.view.x/pixelsPerDegree();}
 function lookLimits(){return{x:pixelsPerDegree()*LOOK.yaw,up:H*LOOK.up,down:H*LOOK.down};}
 
-const G = { phase:'menu',paused:false,aim:{x:400,y:300},view:{x:0,y:0},player:{x:0,z:0,height:1.7,jumpY:0,vy:0,grounded:true,originX:0,originZ:0},keys:Object.create(null),targets:[],tracers:[],inspectT:0,triggerHeld:false,fireMode:'auto',ads:0,ammo:30,reloadT:0 };
+const G = { phase:'menu',paused:false,aim:{x:400,y:300},view:{x:0,y:0},player:{x:0,z:0,height:1.7,jumpY:0,vy:0,grounded:true,originX:0,originZ:0},keys:Object.create(null),targets:[],tracers:[],explosions:[],inspectT:0,triggerHeld:false,fireMode:'auto',ads:0,ammo:30,reloadT:0 };
 function resize(){
   const ow=W,oh=H;W=Math.max(320,window.innerWidth);H=Math.max(240,window.innerHeight);
   if(G.aim&&ow&&oh){G.aim.x=W/2;G.aim.y=H/2;G.view.x=(G.view.x||0)/ow*W;G.view.y=(G.view.y||0)/oh*H;}
@@ -687,7 +688,7 @@ function requestFullscreen() {
 function startSession() {
   audioInit();
   G.keys=Object.create(null); G.player.x=G.player.originX=0; G.player.z=G.player.originZ=0; G.player.height=1.7; G.player.jumpY=0; G.player.vy=0; G.player.grounded=true;
-  G.stats = newStats(); G.targets = []; G.tracers=[]; G.inspectT=0; G.t = 0; G.cd = 3; G.cool = 0; G.triggerHeld = false; G.ads = 0; G.adsWanted = false; G.reloadT = 0; G.ammo = weaponInfo().mag; G.rec = 0; G.shake = 0; G.flash = 0; G.spawnT = 0; G.trackSpawnT=0; G.droneSpawnT=0; G.spawnQueued=0; G.lastSpawn = null;
+  G.stats = newStats(); G.targets = []; G.tracers=[]; G.explosions=[]; G.inspectT=0; G.t = 0; G.cd = 3; G.cool = 0; G.triggerHeld = false; G.ads = 0; G.adsWanted = false; G.reloadT = 0; G.ammo = weaponInfo().mag; G.rec = 0; G.shake = 0; G.flash = 0; G.spawnT = 0; G.trackSpawnT=0; G.droneSpawnT=0; G.spawnQueued=0; G.lastSpawn = null;
   G.limit = Number(C.time) || 60; G.paused = false; G.phase = 'countdown'; G.rs = 'wait'; G.rWait = 0; G.cueTimer = 0; G.lastCount = 4;
   G.aim.x = W / 2; G.aim.y = H / 2; G.view.x = 0; G.view.y = 0;
   ['menu', 'settings', 'pause', 'result'].forEach(id => $(id).classList.add('hidden'));
@@ -721,6 +722,7 @@ function update(dt) {
   G.shake = Math.max(0, G.shake - dt * 7); G.flash = Math.max(0, G.flash - dt * 14);
   G.inspectT=Math.max(0,(G.inspectT||0)-dt);
   for(let i=G.tracers.length-1;i>=0;i--){G.tracers[i].life-=dt;if(G.tracers[i].life<=0)G.tracers.splice(i,1);}
+  for(let i=G.explosions.length-1;i>=0;i--){G.explosions[i].life-=dt;if(G.explosions[i].life<=0)G.explosions.splice(i,1);}
 
   if (G.cueTimer > 0) { G.cueTimer -= dt; if (G.cueTimer <= 0 && G.phase === 'running') { if (C.mode === 'reaction' && G.rs === 'wait') setCue('待機…', 0, true); else setCue('', 0); } }
   if (G.phase === 'countdown') {
@@ -877,6 +879,8 @@ function fire() {
     }
   }
   if (hit) {
+    // 2026-12-16: 命中確定済みの各標的につき一度だけ、実際の接触ワールド座標へ爆発演出を登録。命中判定・得点には関与しない。
+    if(S.hitExplosion){for(const contact of hitTargets){const position=Aim3D.pointFromScreen(contact.pelletX,contact.pelletY,Math.max(.5,contact.hitDepth),shotCamera);if(position&&position.every(Number.isFinite))G.explosions.push({position,life:.52,maxLife:.52,radius:contact.t.targetType==='drone'?.34:.26});}G.explosions.splice(0,Math.max(0,G.explosions.length-8));}
     st.hits++; // 命中数は命中した弾数ではなく、命中した射撃回数。
     let firstZone=null;
     for(const contact of hitTargets){
@@ -928,7 +932,7 @@ function endSession() {
   $('hud').classList.add('hidden'); showResult(r, prev);
 }
 function quitToMenu() {
-  G.phase = 'menu'; G.paused = false; G.inspectT=0; G.tracers=[]; clearInput(); stopLoop(); setCue('', 0);
+  G.phase = 'menu'; G.paused = false; G.inspectT=0; G.tracers=[]; G.explosions=[]; clearInput(); stopLoop(); setCue('', 0);
   if (typeof releaseLock === 'function') releaseLock();
   if(document.fullscreenElement&&document.exitFullscreen){const fs=document.exitFullscreen();if(fs&&fs.catch)fs.catch(()=>{});}
   ['hud', 'pause', 'result', 'settings'].forEach(id => $(id).classList.add('hidden')); $('cue').classList.add('hidden');
@@ -967,6 +971,7 @@ function render(){
   const cam=cameraOpts();
   Aim3D.render({...cam,quality:S.quality||'standard',boundary:areaBounds(),weapon:C.weapon||'assault',
     kick:S.recoil?G.rec*S.recoilAmt:0,flash:S.flash?G.flash:0,shake:S.shake?G.shake:0,
+    explosions:S.hitExplosion?G.explosions:[],
     ads:G.ads,reload:G.reloadT>0?1-G.reloadT/G.reloadDuration:0,
     inspect:G.inspectT>0?Math.sin(Math.PI*(1-G.inspectT/1.4)):0,tracers:G.tracers||[],
     targetColor:C.targetColor||DEF_CFG.targetColor,
@@ -1085,7 +1090,7 @@ $('btnCsv').addEventListener('click', () => {
 // 設定スライダー等
 const SBIND = [['sSensX', 'sensX', 'oSensX', v => v.toFixed(2)], ['sSensY', 'sensY', 'oSensY', v => v.toFixed(2)], ['sFov', 'fov', 'oFov', v => v + '°'], ['sRecoilAmt', 'recoilAmt', 'oRecoilAmt', v => v.toFixed(1)], ['sVol', 'volume', 'oVol', v => Math.round(v * 100) + '%'], ['sCrossSize', 'crossSize', 'oCrossSize', v => v + 'px'], ['sCrossThickness', 'crossThickness', 'oCrossThickness', v => v + 'px']];
 SBIND.forEach(([id, key, out, fmt]) => { const el = $(id); el.value = S[key]; $(out).textContent = fmt(Number(S[key])); el.addEventListener('input', () => { const prev = S[key]; S[key] = Number(el.value); if (key === 'fov' && prev > 0) { G.view.x = G.view.x / (W / prev) * (W / S.fov); clampView(); } $(out).textContent = fmt(S[key]); saveObj(KEY_S, S); if (key === 'fov') render(); }); });
-[['sReload', 'reload'], ['sRecoil', 'recoil'], ['sShake', 'shake'], ['sFlash', 'flash'], ['sMute', 'mute']].forEach(([id, key]) => { const el = $(id); el.checked = !!S[key]; el.addEventListener('change', () => { S[key] = el.checked; if(key==='reload'&&!S.reload){G.reloadT=0;G.ammo=weaponInfo().mag;} saveObj(KEY_S, S); updateHUD(); }); });
+[['sReload', 'reload'], ['sRecoil', 'recoil'], ['sShake', 'shake'], ['sFlash', 'flash'], ['sHitExplosion', 'hitExplosion'], ['sMute', 'mute']].forEach(([id, key]) => { const el = $(id); el.checked = !!S[key]; el.addEventListener('change', () => { S[key] = el.checked; if(key==='reload'&&!S.reload){G.reloadT=0;G.ammo=weaponInfo().mag;} saveObj(KEY_S, S); updateHUD(); }); });
 $('sCrossColor').value = S.crossColor; $('sCrossColor').addEventListener('change', e => { S.crossColor = e.target.value; saveObj(KEY_S, S); });
 $('sCrossType').value = ['cross','dot','circle','square'].includes(S.crossType) ? S.crossType : 'cross'; $('sCrossType').addEventListener('change', e => { S.crossType=e.target.value; saveObj(KEY_S,S); updateCrosshair(); });
 $('sQuality').value = ['low','standard','high'].includes(S.quality) ? S.quality : 'standard'; $('sQuality').addEventListener('change', e => { S.quality=e.target.value; saveObj(KEY_S,S); render(); });
@@ -1141,7 +1146,7 @@ window.__aim = {
   G, C, S, field, endSession, pauseGame, resumeGame, startSession, summarize, loadHist,
   targets: () => G.targets.map(t => ({ id:t.id,x:tx(t),y:ty(t),r:curR(t),st:t.st,a:t.a,kind:t.kind,world3d:!!t.world3d,position:t.world3d?.position.slice() })),
   lookAt: lookAtScreen,
-  state: () => ({ phase: G.phase, paused: G.paused, t: G.t, cd: G.cd, rs: G.rs, stats: G.stats, aim: { x: W / 2, y: H / 2 }, view: { ...G.view }, rec: G.rec, raf: !!raf, locked: !!document.pointerLockElement, cool: G.cool, limit: G.limit }),
+  state: () => ({ phase: G.phase, paused: G.paused, t: G.t, cd: G.cd, rs: G.rs, stats: G.stats, explosionCount:G.explosions.length, hitExplosionEnabled:!!S.hitExplosion, aim: { x: W / 2, y: H / 2 }, view: { ...G.view }, rec: G.rec, raf: !!raf, locked: !!document.pointerLockElement, cool: G.cool, limit: G.limit }),
   size: () => ({ W,H }),
   test: {
     loadObj, saveObj, saveHist, vol, tone, noise, audioInit, params,
