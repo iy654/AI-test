@@ -201,7 +201,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     }""")
     check('トラッキング: 照準が3D標的から外れている間はHP・スコアが変化しない',
           tracking['miss']['hp']==100 and tracking['miss']['trackT']==0 and tracking['miss']['score']==0 and
-          tracking['hit']['hp']==60 and abs(tracking['hit']['trackT']-.4)<1e-8 and tracking['hit']['score']==20 and\n          tracking['paused']['hp']==60 and abs(tracking['paused']['trackT']-.4)<1e-8 and tracking['paused']['score']==20, tracking)
+          tracking['hit']['hp']==60 and abs(tracking['hit']['trackT']-.4)<1e-8 and tracking['hit']['score']==20 and
+          tracking['paused']['hp']==60 and abs(tracking['paused']['trackT']-.4)<1e-8 and tracking['paused']['score']==20, tracking)
     check('トラッキング: 有効照準の累計1秒でHP0・撃破、追従スコア50点',
           tracking['completed']['hp']==0 and abs(tracking['completed']['trackT']-1)<1e-8 and
           tracking['completed']['kills']==1 and tracking['completed']['score']==50, tracking)
