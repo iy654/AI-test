@@ -221,9 +221,9 @@ def run(playwright_browser):
       try{
         G.stats=newStats();G.targets=[];G.tracers=[];G.phase='running';G.paused=false;G.cool=0;
         G.reloadT=.5;G.reloadDuration=1;G.ads=.5;G.inspectT=.7;G.ammo=30;G.rec=.3;
-        G.shake=0;G.flash=0;G.triggerHeld=false;S.recoil=true;S.reload=false;C.weapon='assault';C.mode='flick';
-        const fired=fire(),trace=G.tracers[0];
-        return {fired,created:!!trace,finite:!!trace&&[...trace.start,...trace.end].every(Number.isFinite)};
+        G.shake=0;G.flash=0;G.triggerHeld=false;S.recoil=true;S.reload=false;C.weapon='';C.mode='flick';
+        const defaultWeapon=weaponInfo()===WEAPONS.assault,fired=fire(),trace=G.tracers[0];
+        return {defaultWeapon,fired,created:!!trace,finite:!!trace&&[...trace.start,...trace.end].every(Number.isFinite)};
       }finally{
         G.stats=saved.stats;G.targets=saved.targets;G.tracers=saved.tracers;G.phase=saved.phase;G.paused=saved.paused;
         G.cool=saved.cool;G.reloadT=saved.reloadT;G.reloadDuration=saved.reloadDuration;G.ads=saved.ads;
@@ -232,7 +232,7 @@ def run(playwright_browser):
       }
     }""")
     check('射撃演出: 反動・リロード中・武器確認中の各表示分岐も銃口位置へ反映する',
-          poseBranches['fired'] and poseBranches['created'] and poseBranches['finite'],poseBranches)
+          poseBranches['defaultWeapon'] and poseBranches['fired'] and poseBranches['created'] and poseBranches['finite'],poseBranches)
     check('命中位置と標的中心の距離が記録される', len(s['errPx']) == 1 and s['errPx'][0] < 12, s['errPx'])
     p.wait_for_timeout(250)
     check('命中した標的が退場する', all(q['id'] != t['id'] for q in tg(p)))
