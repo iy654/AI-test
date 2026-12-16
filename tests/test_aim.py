@@ -81,6 +81,8 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720), init_script=None)
       };
     })();""")
     page.goto(URL)
+    if not page.url.startswith('http://127.0.0.1:'):
+        raise RuntimeError('Browser tests must run from the local HTTP origin, not file://')
     return ctx, page, errs, reqs
 
 def close_ctx(ctx):
@@ -435,7 +437,7 @@ def run(playwright_browser):
     check('2回目も正常にrunningへ', wait_phase(p, 'running', 12))
     check('2回目で標的が出現し統計がリセットされる', wait_target(p) is not None and st(p)['stats']['shots'] == 0)
     check('Escで中止→メニューへ戻れる', (p.keyboard.press('Escape') or True) and (p.click('#btnQuit') or True) and st(p)['phase'] == 'menu' and p.is_visible('#menu'))
-    check('エラー・外部通信なし(1)', not errs and all(is_local_test_request(u) for u in reqs), (errs, [u for u in reqs if not u.startswith('file:')]))
+    check('エラー・外部通信なし(1)', not errs and all(is_local_test_request(u) for u in reqs), (errs, [u for u in reqs if not is_local_test_request(u)]))
     close_ctx(ctx)
 
     # WebGL-unavailable fallback is a supported runtime path and must remain error-free.
