@@ -266,6 +266,180 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               renderer_info.get('supported') is True and not errs, {'info':renderer_info,'errors':errs})
         close_ctx(ctx)
 
+
+        # 2026-12-16: Run #340の未カバー30ブロックから、到達可能な防御・入力・射撃経路を追加検証。
+        # 実際の3Dワールド座標とUIイベントを使い、旧2D処理や閾値変更は行わない。
+        ctx, page, errs, reqs = new_page(b, settings={'lock':False,'volume':0,'reload':False})
+        extra = page.evaluate("""() => {
+          const T=__aim.test,out={},oldOcc=Aim3D.isOccluded,oldPoint=Aim3D.pointFromScreen,
+            oldProject=Aim3D.projectPoint,oldShot=window.shotAim;
+          const saved={phase:G.phase,paused:G.paused,targets:G.targets,stats:G.stats,mode:C.mode,
+            move:C.move,area:C.area,droneEnabled:C.droneEnabled,droneMax:C.droneMax,weapon:C.weapon,
+            trackSpawnT:G.trackSpawnT,droneSpawnT:G.droneSpawnT,spawnQueued:G.spawnQueued,
+            spawnT:G.spawnT,t:G.t,limit:G.limit,view:{...G.view},player:G.player};
+          const safe=(k,f)=>{try{out[k]=f();}catch(e){out[k]='ERR:'+String(e&&e.message||e)}};
+          try{
+            G.phase='running';G.paused=false;G.view={x:0,y:0};G.targets=[];G.stats=T.newStats();
+            safe('look-at-rejected-target-and-player-defaults',()=>{
+              const oldPlayer=G.player;
+              const target={targetType:'drone',st:'on',a:1,world3d:{position:[2,4,-18],distance:18,radius:.4}};
+              G.targets=[{}, {...target,st:'out'},target];
+              Aim3D.projectPoint=()=>({visible:true,x:W/2+5,y:H/2+5,depth:18});
+              G.player=null;lookAtScreen(W/2+5,H/2+5);
+              const defaultPlayer=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
+              G.player=oldPlayer;Aim3D.projectPoint=oldProject;
+              G.targets=[{...target,st:'out'}];lookAtScreen(1e12,1e12);
+              const extreme=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
+              return defaultPlayer&&extreme;
+            });
+            safe('world-spawn-and-area-fallbacks',()=>{
+              const width=MOVE_AREA.standard.width,area=C.area;
+              try{
+                MOVE_AREA.standard.width=0;const p=pickWorldSpawn(cameraOpts(),weaponInfo(),.075);
+                C.area='unknown-area';const range=horizontalTargetRange([G.player.originX,0,7]);
+                return Number.isFinite(p.distance)&&range>0;
+              }finally{MOVE_AREA.standard.width=width;C.area=area;}
+            });
+            safe('spawn-unsupported-and-addpop-class',()=>{
+              const supported=Aim3D.supported;
+              try{Aim3D.supported=false;const no3d=T.spawnTarget({});Aim3D.supported=supported;
+                T.addPop(W/2,H/2,'classed-feedback','warning');
+                return no3d===null&&document.querySelector('#feedback').classList.contains('warning');
+              }finally{Aim3D.supported=supported;}
+            });
+            safe('update-reaction-drone-and-drone-cap-fallback',()=>{
+              const mode=C.mode,enabled=C.droneEnabled,max=C.droneMax,phase=G.phase;
+              const oldRandom=Math.random;
+              try{
+                G.phase='running';G.paused=false;G.targets=[];C.mode='reaction';C.droneEnabled=true;
+                G.rs='wait';G.rWait=0;Math.random=()=>.1;T.update(.02);
+                const reactionDrone=G.targets.some(t=>t.targetType==='drone')&&G.rs==='live';
+                G.targets=[];C.mode='flick';C.droneEnabled=true;C.droneMax='invalid';
+                G.droneSpawnT=0;Aim3D.supported=false;T.update(.02);
+                const unsupportedBreak=G.targets.length===0;
+                return reactionDrone&&unsupportedBreak;
+              }finally{Math.random=oldRandom;Aim3D.supported=true;C.mode=mode;C.droneEnabled=enabled;C.droneMax=max;G.phase=phase;}
+            });
+            safe('tracking-update-depth-sort',()=>{
+              G.phase='running';G.paused=false;C.mode='tracking';G.targets=[];G.view={x:0,y:0};
+              const near=__make3DTestTarget(W/2,H/2,.075),far=__make3DTestTarget(W/2,H/2,.075);
+              near.st=far.st='on';near.a=far.a=1;near.trackHp=far.trackHp=100;
+              far.world3d.position[2]-=4;G.targets=[far,near];G.trackSpawnT=1;
+              T.update(.01);
+              return G.stats.trackTotal>0&&G.stats.trackT>0&&near.trackHp<100&&far.trackHp===100;
+            });
+            safe('fire-null-ray-offscreen-and-precision-drone-skip',()=>{
+              const phase=G.phase,mode=C.mode,weapon=C.weapon,targets=G.targets,stats=G.stats,cool=G.cool;
+              try{
+                G.phase='running';G.paused=false;C.weapon='handgun';S.reload=false;G.cool=0;C.mode='flick';
+                const h=__make3DTestTarget(W/2,H/2,.075);h.st='on';h.a=1;G.targets=[h];
+                Aim3D.pointFromScreen=()=>[NaN,NaN,NaN];T.fire();const nullRay=G.stats.shots===1;
+                Aim3D.pointFromScreen=oldPoint;G.cool=0;G.stats=T.newStats();
+                const off=__make3DTestTarget(W*.85,H/2,.075);off.st='on';off.a=1;G.targets=[off];T.fire();
+                const offscreenMiss=G.stats.misses===1;
+                G.cool=0;G.stats=T.newStats();C.mode='precision';
+                const d=T.spawnTarget({targetType:'drone'});if(d){d.st='on';d.a=1;}
+                G.targets=d?[d]:[];T.fire();const droneSkipped=G.stats.impacts.length===0;
+                return nullRay&&offscreenMiss&&droneSkipped;
+              }finally{Aim3D.pointFromScreen=oldPoint;G.phase=phase;C.mode=mode;C.weapon=weapon;G.targets=targets;G.stats=stats;G.cool=cool;}
+            });
+            safe('fire-drone-score-zones-and-depth-tie',()=>{
+              const phase=G.phase,mode=C.mode,weapon=C.weapon,targets=G.targets,stats=G.stats,cool=G.cool;
+              try{
+                G.phase='running';G.paused=false;C.mode='flick';C.weapon='handgun';G.view={x:0,y:0};
+                const d=T.spawnTarget({targetType:'drone'});if(!d)return false;d.st='on';d.a=1;G.targets=[d];
+                const r=T.curR(d),base=G.stats.score;
+                window.shotAim=()=>({x:W/2+r*.5,y:H/2});G.cool=0;T.fire();const middle=G.stats.score-base===100;
+                window.shotAim=()=>({x:W/2+r*.8,y:H/2});G.cool=0;T.fire();const outer=G.stats.score-base===150;
+                window.shotAim=()=>({x:W/2,y:H/2});G.cool=0;G.stats=T.newStats();
+                const a=__make3DTestTarget(W/2,H/2,.075),b=__make3DTestTarget(W/2,H/2,.075);
+                a.id=30001;b.id=30002;a.st=b.st='on';a.a=b.a=1;G.targets=[a,b];T.fire();
+                return middle&&outer&&G.stats.hits===1;
+              }finally{window.shotAim=oldShot;G.phase=phase;C.mode=mode;C.weapon=weapon;G.targets=targets;G.stats=stats;G.cool=cool;}
+            });
+            // Exercise real pointer/click/key listeners in their eligible session states.
+            safe('canvas-click-and-keyup-listeners',()=>{
+              const cv=document.querySelector('#cv'),phase=G.phase,weapon=C.weapon;
+              try{
+                G.phase='running';G.paused=false;C.weapon='assault';
+                document.dispatchEvent(new KeyboardEvent('keydown',{key:'v',repeat:false,bubbles:true}));
+                document.dispatchEvent(new KeyboardEvent('keyup',{key:'w',bubbles:true}));
+                cv.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
+                cv.dispatchEvent(new MouseEvent('mousemove',{movementX:4,movementY:2,bubbles:true}));
+                return G.fireMode==='semi'||G.fireMode==='auto';
+              }finally{G.phase=phase;C.weapon=weapon;}
+            });
+            safe('settings-drone-max-and-invalid-color',()=>{
+              C.droneEnabled=true;G.targets=[0,1,2].map(i=>({id:31000+i,targetType:'drone',st:'on',a:1,world3d:{position:[i,4,-20],distance:20,radius:.4}}));
+              const max=document.querySelector('#sDroneMax');max.value='1';max.dispatchEvent(new Event('change',{bubbles:true}));
+              const removed=G.targets.filter(t=>t.st==='out').length>=2;
+              const color=document.querySelector('#selTargetColor');color.value='invalid-color';color.dispatchEvent(new Event('input',{bubbles:true}));
+              return removed&&C.targetColor===DEF_CFG.targetColor;
+            });
+            safe('quit-fullscreen-exit-promise',()=>{
+              const desc=Object.getOwnPropertyDescriptor(document,'fullscreenElement'),exit=document.exitFullscreen;
+              let called=0;
+              try{
+                Object.defineProperty(document,'fullscreenElement',{configurable:true,value:document.documentElement});
+                document.exitFullscreen=()=>{called++;return Promise.reject(new Error('exit denied'));};
+                quitToMenu();return called===1;
+              }finally{
+                document.exitFullscreen=exit;
+                if(desc)Object.defineProperty(document,'fullscreenElement',desc);else delete document.fullscreenElement;
+              }
+            });
+          }finally{
+            Aim3D.isOccluded=oldOcc;Aim3D.pointFromScreen=oldPoint;Aim3D.projectPoint=oldProject;window.shotAim=oldShot;
+            Object.assign(C,{mode:saved.mode,move:saved.move,area:saved.area,droneEnabled:saved.droneEnabled,
+              droneMax:saved.droneMax,weapon:saved.weapon});
+            Object.assign(G,{phase:saved.phase,paused:saved.paused,targets:saved.targets,stats:saved.stats,
+              trackSpawnT:saved.trackSpawnT,droneSpawnT:saved.droneSpawnT,spawnQueued:saved.spawnQueued,
+              spawnT:saved.spawnT,t:saved.t,limit:saved.limit});
+            G.view=saved.view;G.player=saved.player;
+          }
+          return out;
+        }""")
+        check('coverage-residual: 視点・ワールド生成・追従更新・ドローン反応経路',
+              extra.get('look-at-rejected-target-and-player-defaults') is True and
+              extra.get('world-spawn-and-area-fallbacks') is True and
+              extra.get('spawn-unsupported-and-addpop-class') is True and
+              extra.get('update-reaction-drone-and-drone-cap-fallback') is True and
+              extra.get('tracking-update-depth-sort') is True, extra)
+        check('coverage-residual: 射撃レイ・命中領域・ドローン得点・入力/設定イベント',
+              extra.get('fire-null-ray-offscreen-and-precision-drone-skip') is True and
+              extra.get('fire-drone-score-zones-and-depth-tie') is True and
+              extra.get('canvas-click-and-keyup-listeners') is True and
+              extra.get('settings-drone-max-and-invalid-color') is True and
+              extra.get('quit-fullscreen-exit-promise') is True, extra)
+        check('coverage-residual: Run #340追加経路でブラウザエラーなし', not errs, errs)
+        close_ctx(ctx)
+
+        # Renderer fallback injection: patch the actual WebGL context returned to renderer3d.js.
+        # Fail the first shader compilation only; the compatibility 3D shader must then initialize.
+        fallback_script = """(() => {
+          const original=HTMLCanvasElement.prototype.getContext;
+          HTMLCanvasElement.prototype.getContext=function(type,...args){
+            const gl=original.call(this,type,...args);
+            if(type==='webgl'&&gl&&!window.__shaderFallbackPatched){
+              window.__shaderFallbackPatched=true;window.__shaderFallbackCalls=0;
+              const proto=Object.getPrototypeOf(gl),base=proto.getShaderParameter;
+              proto.getShaderParameter=function(shader,param){
+                if(param===this.COMPILE_STATUS&&window.__shaderFallbackCalls++===0)return false;
+                return base.call(this,shader,param);
+              };
+            }
+            return gl;
+          };
+        })();"""
+        ctx, page, errs, reqs = new_page(b, init_script=fallback_script, settings={'lock':False,'volume':0})
+        renderer_info = page.evaluate("Aim3D.info()")
+        fallback_calls = page.evaluate("window.__shaderFallbackCalls||0")
+        page.evaluate("Aim3D.render({quality:'standard',targets:[]})")
+        check('coverage-residual: PBRシェーダ失敗時に互換3Dシェーダへフォールバック',
+              renderer_info.get('supported') is True and fallback_calls >= 1 and not errs,
+              {'info':renderer_info,'shaderChecks':fallback_calls,'errors':errs})
+        close_ctx(ctx)
+
     finally:
         try: close_ctx(ctx)
         except Exception: pass
