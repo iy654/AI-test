@@ -46,6 +46,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     }""")
     check('弾道トレーサー: 銃口から3Dワールド座標へ表示用ラインを描画できる',
           tracer['valid'],tracer)
+    tracerCapacity=p.evaluate("Aim3D.info().tracerBufferCapacity")
+    check('弾道トレーサー: 30本分の固定描画バッファを再利用する',
+          tracerCapacity==30,tracerCapacity)
     materialInfo=p.evaluate("Aim3D.info()")
     check('武器描画: 部位別roughness/metalness属性がWebGL頂点へ渡される',
           materialInfo.get('materialAttributes')==2 and materialInfo.get('vertexStrideFloats')==11,
