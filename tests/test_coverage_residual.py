@@ -208,8 +208,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
                 h.id=10001;far.id=10002;h.st=far.st='on';h.a=far.a=1;
                 far.world3d.position[2]-=4;G.targets=[far,h];T.fire();
                 const impact=G.stats.impacts.length===1;
-                G.cool=0;G.targets=[{id:10003,targetType:'ground',st:'on',a:1,world3d:{position:[0,0,-20],distance:20,radius:.1}}];
-                T.fire();const missImpact=G.stats.impacts.length===2;
+                G.cool=0;const offCenter=__make3DTestTarget(W/2+220,H/2,.075);
+                offCenter.id=10003;offCenter.st='on';offCenter.a=1;G.targets=[offCenter];
+                const beforeMiss=G.stats.impacts.length;T.fire();
+                const missImpact=G.stats.impacts.length===beforeMiss+1&&G.stats.impacts.at(-1).dx<0;
                 return impact&&missImpact;
               }finally{G.phase=phase;C.mode=mode;C.weapon=weapon;G.targets=targets;G.stats=stats;G.cool=cool;G.ammo=ammo;S.reload=reload;}
             });
@@ -299,9 +301,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               G.player=null;lookAtScreen(W/2+5,H/2+5);
               const defaultPlayer=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
               G.player=oldPlayer;Aim3D.projectPoint=oldProject;
-              G.targets=[];G.view.x=0;G.view.y=0;window.lookAtScreen(-1e12,1e12);
-              const lim=lookLimits(),extreme=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y)&&Math.abs(G.view.x)<=lim.x&&G.view.y>=-lim.up&&G.view.y<=lim.down;
-              return {defaultPlayer,extreme,x:G.view.x,y:G.view.y,limitX:lim.x,limitDown:lim.down,fov:cameraOpts().fov};
+              G.targets=[];G.view.x=0;G.view.y=0;
+              // Exercise both extreme-coordinate directions through the actual screen-ray guard.
+              lookAtScreen(1e300,1e300);
+              const lim=lookLimits(),extremeDown=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y)&&Math.abs(G.view.x)<=lim.x&&Math.abs(G.view.y-lim.down)<1e-6;
+              lookAtScreen(-1e300,-1e300);
+              const extremeUp=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y)&&Math.abs(G.view.x)<=lim.x&&Math.abs(G.view.y+lim.up)<1e-6;
+              return {defaultPlayer,extreme:extremeDown&&extremeUp,extremeDown,extremeUp,x:G.view.x,y:G.view.y,limitX:lim.x,limitDown:lim.down,fov:cameraOpts().fov};
             });
             safe('world-spawn-and-area-fallbacks',()=>{
               const width=MOVE_AREA.standard.width,area=C.area;
