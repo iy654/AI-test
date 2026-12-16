@@ -72,8 +72,10 @@ function weaponViewmodelPose(o={}){
  return{x,y,z,type,ads,sightHeight,sightZ,muzzleZ:z+muzzleOffsetZ,muzzleY:y+muzzleOffsetY};
 }
 function viewmodelWorldPoint(local,o={}){
- const b=basis(o);
- return b.eye.map((value,index)=>value+b.right[index]*local[0]+b.up[index]*local[1]+b.forward[index]*(-local[2]));
+ const b=basis(o),baseFov=o.baseFov||o.fov||90,currentFov=o.fov||baseFov;
+ // The viewmodel keeps baseFov while the world camera narrows during ADS; compensate so projected muzzle coordinates remain registered to the rendered model.
+ const screenScale=Math.tan(currentFov*Math.PI/360)/Math.tan(baseFov*Math.PI/360);
+ return b.eye.map((value,index)=>value+b.right[index]*local[0]*screenScale+b.up[index]*local[1]*screenScale+b.forward[index]*(-local[2]));
 }
 function inspectionTransform(local,inspect){
  const amount=Math.max(0,Math.min(1,inspect||0));
@@ -234,5 +236,5 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
  }
  gl.uniform1f(L.weaponPass,0);weaponMotion=0;
 }
-window.Aim3D={supported:true,render,pointFromScreen,projectPoint,isOccluded,isPlayerBlocked(x,z,r=.48){return blockers.some(q=>Math.hypot(x-q.x,z-q.z)<q.r+r);},cameraInfo(o={}){let b=basis(o);return{yaw:o.yaw||0,pitch:o.pitch||0,direction:b.forward,weaponAnchoredToView:true};},muzzlePoint(o={}){const pose=weaponViewmodelPose(o),b=basis(o);if(pose.ads>=.5)return b.eye.map((value,index)=>value+b.forward[index]*.55);const local=inspectionTransform([pose.x,pose.muzzleY,pose.muzzleZ],o.inspect);return viewmodelWorldPoint(local,o);},sightPoint(o={}){const pose=weaponViewmodelPose({...o,ads:1}),local=[pose.x,pose.y+pose.sightHeight,pose.z+pose.sightZ];return viewmodelWorldPoint(local,o);},info(){return{supported:true,renderer:'WebGL 3D',...meta,vertices:env,vertexStrideFloats:11,groundNearZ:4,groundFarZ:-318,groundHalfWidth:240};}};
+window.Aim3D={supported:true,render,pointFromScreen,projectPoint,isOccluded,isPlayerBlocked(x,z,r=.48){return blockers.some(q=>Math.hypot(x-q.x,z-q.z)<q.r+r);},cameraInfo(o={}){let b=basis(o);return{yaw:o.yaw||0,pitch:o.pitch||0,direction:b.forward,weaponAnchoredToView:true};},muzzlePoint(o={}){const pose=weaponViewmodelPose(o),local=inspectionTransform([pose.x,pose.muzzleY,pose.muzzleZ],o.inspect),alignment=1-pose.ads;return viewmodelWorldPoint([local[0]*alignment,local[1]*alignment,local[2]],o);},sightPoint(o={}){const pose=weaponViewmodelPose({...o,ads:1}),local=[pose.x,pose.y+pose.sightHeight,pose.z+pose.sightZ];return viewmodelWorldPoint(local,o);},info(){return{supported:true,renderer:'WebGL 3D',...meta,vertices:env,vertexStrideFloats:11,groundNearZ:4,groundFarZ:-318,groundHalfWidth:240};}};
 })();
