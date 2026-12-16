@@ -142,6 +142,7 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
    for(let i=0;i<4;i++)B(x-.105+i*.07,y+.12,z-.16,.025,.018,.16,'rubber');
    B(x,y-.31,z-.30,.10,.13,.10,'polymer');B(x,y+.22,z-.12,.14,.035,.24,'coated');
    B(x,y+.30,z-.18,.18,.10,.16,'rubber');B(x,y+.30,z-.18,.12,.055,.12,'glass');
+   B(x+.18,y+.015,z-.05,.035,.05,.10,'brass'); // 独立セレクター部品
  }else{
    B(x,y,z+.18,.36,.20,.68,'wood');B(x,y,z-.25,.34,.20,.45,'coated');B(x,y+.02,z-.68,.22,.15,.48,'steel');
    CZ(x,y+.02,z-1.02,.052,.76,'steel');B(x,y-.28,z-.11,.19,.38,.19,'polymer');
