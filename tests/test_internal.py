@@ -1255,8 +1255,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       out.lookAtInvalidSafe=G.view.x===0&&G.view.y===0;
       lookAtScreen(W/2+80,H/2+30);
       out.lookAtRay=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
-      lookAtScreen(W*1e8,H*1e8);
-      out.lookAtExtreme=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y)&&Math.abs(G.view.x)<=L.x&&G.view.y>=-L.up&&G.view.y<=L.down;
+      const savedLookTargets=G.targets,lookCam=cameraOpts(),lookFocal=W/(2*Math.tan(lookCam.fov*Math.PI/360));
+      G.targets=[];G.view.x=0;G.view.y=0;
+      const hugeX=-1e30,hugeY=1e30,hugeDx=hugeX-W/2,hugeDy=hugeY-H/2;
+      out.lookAtExtremeGuard=Math.abs(hugeDx)>lookFocal*1e6&&Math.abs(hugeDy)>lookFocal*1e6;
+      lookAtScreen(hugeX,hugeY);
+      out.lookAtExtreme=G.view.x===-L.x&&G.view.y===L.down;
+      G.targets=savedLookTargets;
       G.player.x=0;G.player.z=0;G.player.height=1.7;G.player.jumpY=0;
       const point=Aim3D&&Aim3D.pointFromScreen?Aim3D.pointFromScreen(W/2+35,H/2-12,25,cameraOpts()):null;
       if(point){
@@ -1291,7 +1296,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       return out;
     }""")
     check('内部一括: プレイヤー移動・走行・しゃがみ・ジャンプ・着地・障害物', all(r.get(k, False) for k in ['walkForward','diagonalNormalized','sprint','crouch','jump','landing','collisionStopsForward']), r)
-    check('内部一括: 視点操作の無効値・上下限・画面レイ・3D標的追従', all(r.get(k, False) for k in ['lookInvalidSafe','lookHardClamped','lookAtInvalidSafe','lookAtRay','lookAtExtreme','lookAtWorldTarget']), r)
+    check('内部一括: 視点操作の無効値・上下限・画面レイ・3D標的追従', all(r.get(k, False) for k in ['lookInvalidSafe','lookHardClamped','lookAtInvalidSafe','lookAtRay','lookAtExtremeGuard','lookAtExtreme','lookAtWorldTarget']), r)
     check('内部一括: WebGL 3D描画の環境・標的3種・武器5種・ADS・被弾演出', all(r.get(k, False) for k in ['worldTargetKinds','crosshairAdsHit','fullWebGLRender']), r)
     check('内部一括: HUDの通常・リロード・距離・ADS・追従・反応・範囲fallback', all(r.get(k, False) for k in ['hudBase','hudReloadRangeAds','hudTracking','hudReaction','hudAreaFallback']), r)
     check('内部一括: プレイヤー/描画/HUDの分岐マトリクスで実行時エラーなし', not errs, errs)
