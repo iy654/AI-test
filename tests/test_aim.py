@@ -142,18 +142,52 @@ def coverage_report():
 
 def st(page): return page.evaluate('__aim.state()')
 def tg(page): return page.evaluate('__aim.targets()')
+# 2026-12-16: CIのソフトウェアWebGL描画負荷でrequestAnimationFrameが間引かれ、
+# 実時間待機だけではゲーム内時計が進まず、開始/終了/モードのテストが誤って失敗していた。
+# テスト時はアプリ本体のupdate(dt)を固定刻みで進め、実時間やGPU描画速度に依存しない。
+def advance_game(page, seconds, step=0.05):
+    page.evaluate("""([seconds,step]) => {
+      let remaining=seconds;
+      while(remaining>1e-9){
+        const dt=Math.min(step,remaining);
+        __aim.test.update(dt);
+        remaining-=dt;
+      }
+      __aim.test.updateHUD();
+    }""", [seconds,step])
+
 def wait_phase(page, ph, timeout=15):
-    t0 = time.time()
-    while time.time() - t0 < timeout:
-        if st(page)['phase'] == ph: return True
-        page.wait_for_timeout(50)
-    return False
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        reached = page.evaluate("""(phase) => {
+          if(G.phase===phase)return true;
+          for(let i=0;i<5;i++){
+            __aim.test.update(.05);
+            if(G.phase===phase)return true;
+          }
+          __aim.test.updateHUD();
+          return G.phase===phase;
+        }""", ph)
+        if reached: return True
+        page.wait_for_timeout(10)
+    return st(page)['phase'] == ph
+
 def wait_target(page, timeout=6):
-    t0 = time.time()
-    while time.time() - t0 < timeout:
-        ts = [t for t in tg(page) if t['st'] == 'on']
-        if ts: return ts[0]
-        page.wait_for_timeout(30)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        found = page.evaluate("""() => {
+          if(G.targets.some(t=>t.st==='on'))return true;
+          for(let i=0;i<5;i++){
+            __aim.test.update(.05);
+            if(G.targets.some(t=>t.st==='on'))return true;
+          }
+          __aim.test.updateHUD();
+          return G.targets.some(t=>t.st==='on');
+        }""")
+        if found:
+            ts = [t for t in tg(page) if t['st'] == 'on']
+            if ts:return ts[0]
+        page.wait_for_timeout(10)
     return None
 def aim_at(page, x, y):
     # カーソル座標ではなく、視点を動かして指定した画面座標を中央へ移す
@@ -376,7 +410,9 @@ def run(playwright_browser):
     p.wait_for_timeout(300)
     shoot(p)
     r0 = st(p)['rec']
-    p.wait_for_timeout(400)
+    # 2026-12-16: 実時間sleepでは低FPSのCI環境でupdate(dt)が十分に呼ばれないため、
+    # 反動回復の400msをゲーム時計で決定的に進める。
+    advance_game(p, 0.4)
     r1 = st(p)['rec']
     check('反動は発射直後に発生し一定時間で戻る', r0 > 0.5 and r1 == 0, (r0, r1))
     # ---- 3. 一時停止 ----
@@ -428,8 +464,15 @@ def run(playwright_browser):
     # ---- 5. 終了→リザルト→再挑戦 ----
     check('制限時間で終了しリザルト表示', wait_phase(p, 'result', 15) and p.is_visible('#result'))
     r = p.evaluate('G.last')
-    check('命中+ミス=射撃数、命中率が正しい', r['hits'] + r['misses'] == r['shots'] and abs(r['acc'] - r['hits'] / r['shots'] * 100) < 1e-6, (r['hits'], r['misses'], r['shots'], r['acc']))
-    check('リザルトに主要項目が表示される', all(k in p.inner_text('#rTable') for k in ['合計スコア', '命中数', '射撃数', '命中率', '平均反応時間', '平均命中誤差']))
+    # 2026-12-16: 結果未生成時のNone参照で後続検証が例外終了しないよう、
+    # セッション終了そのものを先に判定し、失敗内容を一括レポートへ残す。
+    check('結果データが生成される', r is not None, r)
+    check('命中+ミス=射撃数、命中率が正しい',
+          r is not None and r['hits'] + r['misses'] == r['shots'] and
+          (r['shots'] == 0 and r['acc'] == 0 or r['shots'] > 0 and abs(r['acc'] - r['hits'] / r['shots'] * 100) < 1e-6),
+          r if r is not None else 'G.last is None')
+    check('リザルトに主要項目が表示される',
+          p.is_visible('#result') and all(k in p.inner_text('#rTable') for k in ['合計スコア', '命中数', '射撃数', '命中率', '平均反応時間', '平均命中誤差']))
     check('ループ停止(終了時にアニメーションループ停止)', not st(p)['raf'])
     check('履歴がlocalStorageに保存される', len(p.evaluate('__aim.loadHist()')) == 1)
     p.click('#btnRetry')
