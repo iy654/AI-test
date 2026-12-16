@@ -21,7 +21,8 @@ const P=(x,y,z)=>{if(!targetFrame)return[x,y,z];const dx=x-targetFrame.x,dz=z-ta
 function tri(A,B,C,col){let N=norm(cross(sub(B,A),sub(C,A)));for(let q of [A,B,C])a.push(...q,...N,...col);}
 function quad(A,B,C,D,col){tri(A,B,C,col);tri(A,C,D,col);}
 function targetColorFromHex(hex){const match=/^#([0-9a-f]{6})$/i.exec(String(hex||''));const value=match?match[1]:'687568';return [0,2,4].map(i=>parseInt(value.slice(i,i+2),16)/255);}
-function discXY(x,y,z,r,col){for(let i=0;i<32;i++){let t=i*Math.PI/16,u=(i+1)*Math.PI/16;tri(P(x,y,z),P(x+Math.cos(t)*r,y+Math.sin(t)*r,z),P(x+Math.cos(u)*r,y+Math.sin(u)*r,z),col);}}
+// 2026-12-15: 旧平板標的の円盤・2D着弾マーク専用。旧標的描画ブロックも無効化済みで現行の人型3D標的では参照されないため未使用ロジックとして保留。
+/* function discXY(x,y,z,r,col){for(let i=0;i<32;i++){let t=i*Math.PI/16,u=(i+1)*Math.PI/16;tri(P(x,y,z),P(x+Math.cos(t)*r,y+Math.sin(t)*r,z),P(x+Math.cos(u)*r,y+Math.sin(u)*r,z),col);}} */
 function box(x,y,z,w,h,d,c){let x0=x-w/2,x1=x+w/2,y0=y-h/2,y1=y+h/2,z0=z-d/2,z1=z+d/2;quad(P(x0,y0,z1),P(x1,y0,z1),P(x1,y1,z1),P(x0,y1,z1),c);quad(P(x1,y0,z0),P(x0,y0,z0),P(x0,y1,z0),P(x1,y1,z0),c);quad(P(x0,y0,z0),P(x0,y0,z1),P(x0,y1,z1),P(x0,y1,z0),c);quad(P(x1,y0,z1),P(x1,y0,z0),P(x1,y1,z0),P(x1,y1,z1),c);quad(P(x0,y1,z1),P(x1,y1,z1),P(x1,y1,z0),P(x0,y1,z0),c);quad(P(x0,y0,z0),P(x1,y0,z0),P(x1,y0,z1),P(x0,y0,z1),c);}
 // 2026-12-14: HP用の黒背景・水平ワールドバーは、背景なしのプレイヤー向きゲージに置換。
 // function hpBar(x,y,z,r,hp,hpMax,scale=1,lift=1.55){const ratio=Math.max(0,Math.min(1,hp/hpMax));box(x,y+r*lift*scale,z,r*2.5*scale,r*.16*scale,r*.08*scale,[.055,.065,.055]);box(x,y,z,r*2.5*ratio*scale,r*.1*scale,r*.1*scale,[.1,.9,.1]);}

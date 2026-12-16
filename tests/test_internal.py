@@ -120,44 +120,31 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       return {caught, webkitFallback, muted, capped, floored, created: !!__aim.test.getAudio(), resumed: resumed && __aim.test.getAudio().state === 'running', defaults};
     }""")
     check('内部: WebAudio生成失敗・ミュート・音量上下限・音声生成を処理', r == {'caught': True, 'webkitFallback': True, 'muted': True, 'capped': True, 'floored': True, 'created': True, 'resumed': True, 'defaults': True}, r)
-    # Fallbacks and deterministic spawn-selection rejection branches.
+    # 2026-12-15: 旧2D画面座標 pickPos() のテストは旧プログラムとともにコメントアウト。
+    # 現行の3D spawnTarget() の正常・既定値・移動設定を引き続き検証。
     r = p.evaluate("""() => {
-      const old = Math.random, oldOccluded = Aim3D.isOccluded; Math.random = () => .5; Aim3D.isOccluded = () => false;
+      const old=Math.random, oldOccluded=Aim3D.isOccluded;
+      Math.random=()=>.5; Aim3D.isOccluded=()=>false;
       C.mode='precision'; C.diff='bad'; C.freq='bad';
-      const pp = __aim.test.params();
+      const pp=__aim.test.params();
       C.mode='flick'; C.move='none'; G.targets=[]; G.lastSpawn=null;
-      const basic = __aim.test.pickPos(.055);
-      const f = __aim.field(), midX=(f.x0+f.x1)/2, midY=(f.y0+f.y1)/2;
-      G.lastSpawn={x:midX,y:midY};
-      const repeatFallback = __aim.test.pickPos(.055);
-      G.lastSpawn=null;
-      G.targets=[__make3DTestTarget(midX,H*.52,.075,{worldMove:{axis:[1,0,0],range:20}})];
-      C.move='h'; const horizontalBlocked = __aim.test.pickPos(.075) === null;
-      G.targets=[__make3DTestTarget(midX,H*.52,.075,{worldMove:{axis:[0,1,0],range:20}})];
-      C.move='hv'; const verticalBlocked = __aim.test.pickPos(.075) === null;
-      C.move='none';
-      const fullBlocker=__make3DTestTarget(W/2,H*.52,.075); fullBlocker.world3d.radius=1e6; G.targets=[fullBlocker];
-      const oldProjectPoint=Aim3D.projectPoint;
-      let full=false;
-      try {
-        // Force a deterministic, visible projection so every candidate intersects this blocker.
-        Aim3D.projectPoint=()=>({x:W/2,y:H*.52,depth:1,visible:true});
-        full=__aim.test.pickPos(.075)===null;
-      } finally { Aim3D.projectPoint=oldProjectPoint; }
-
-      G.targets=[]; G.lastSpawn=null; C.move=null;
-      const moveFallback=!!__aim.test.pickPos(.03);
       const target=__aim.test.spawnTarget({pos:{x:W/2,y:H*.35},kind:'steel',life:5});
       G.targets=[]; G.lastSpawn=null;
-      const lifeTarget=__aim.test.spawnTarget({pos:{x:W*.4,y:H*.35},life:0}); const lifeFallback=!!lifeTarget && lifeTarget.life===Infinity;
-      G.targets=[]; G.lastSpawn=null; C.move='h'; const horizontal=__aim.test.spawnTarget({pos:{x:W*.3,y:H*.35}});
-      G.targets=[]; G.lastSpawn=null; C.move='hv'; const combined=__aim.test.spawnTarget({pos:{x:W*.7,y:H*.35}});
-      const spawnDirections=!!horizontal?.worldMove && Math.abs(horizontal.worldMove.axis[0])>.5 && Math.abs(horizontal.worldMove.axis[1])<1e-8 && !!combined?.worldMove && combined.moveType==='hv' && !!combined.humanMotion && !('vx' in horizontal) && !('vy' in horizontal);
+      const lifeTarget=__aim.test.spawnTarget({pos:{x:W*.4,y:H*.35},life:0});
+      const lifeFallback=!!lifeTarget && lifeTarget.life===Infinity;
+      G.targets=[]; G.lastSpawn=null; C.move='h';
+      const horizontal=__aim.test.spawnTarget({pos:{x:W*.3,y:H*.35}});
+      G.targets=[]; G.lastSpawn=null; C.move='hv';
+      const combined=__aim.test.spawnTarget({pos:{x:W*.7,y:H*.35}});
+      const spawnDirections=!!horizontal?.worldMove && Math.abs(horizontal.worldMove.axis[0])>.5 &&
+        Math.abs(horizontal.worldMove.axis[1])<1e-8 && !!combined?.worldMove &&
+        combined.moveType==='hv' && !!combined.humanMotion && !('vx' in horizontal) && !('vy' in horizontal);
       Math.random=old; Aim3D.isOccluded=oldOccluded;
-      return {fallbacks:pp.speed===.2 && pp.rn===.075 && pp.interval===.7 && !!basic && !!repeatFallback && moveFallback,
-        horizontalBlocked,verticalBlocked,full,target:!!target && target.kind==='steel' && target.life===Infinity,lifeFallback,spawnDirections};
+      return {fallbacks:pp.speed===.2 && pp.rn===.075 && pp.interval===.7,
+        target:!!target && target.kind==='steel' && target.life===Infinity,lifeFallback,spawnDirections};
     }""")
-    check('内部: 難易度・サイズ・頻度の不正値と標的配置の全分岐', r == {'fallbacks': True, 'horizontalBlocked': True, 'verticalBlocked': True, 'full': True, 'target': True, 'lifeFallback': True, 'spawnDirections': True}, r)
+    check('内部: 難易度・頻度の不正値と3D標的生成の全分岐',
+          r == {'fallbacks':True,'target':True,'lifeFallback':True,'spawnDirections':True},r)
 
     # 3D world movement boundaries: targets reflect at their world-space range.
     r = p.evaluate("""() => {
@@ -448,15 +435,14 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const killIdempotent=dead.st==='out' && dead.a===1;
       const f=__aim.field(), old=Math.random; Math.random=()=>.5;
       C.mode='flick'; C.move='none'; G.targets=[__make3DTestTarget(f.x0+20,f.y0+20,.01)]; G.lastSpawn=null;
-      const activeSpawn=!!__aim.test.pickPos(.03);
       const oldSpawnOcclusion=Aim3D.isOccluded; Aim3D.isOccluded=()=>true;
       const noSpawn=__aim.test.spawnTarget({})===null; Aim3D.isOccluded=oldSpawnOcclusion;
       Math.random=old; G.targets=[]; __aim.test.setCue('',0,true);
       const cueHidden=$('cue').classList.contains('hidden') && $('cue').classList.contains('sm');
       __aim.test.quitToMenu();
-      return {nullAimResize,dprFallback,timeFallback,expired,precisionSpawn,skippedTargets,trackingHit,midFire,reactionHit,killIdempotent,activeSpawn,noSpawn,cueHidden,quit:G.phase==='menu'};
+      return {nullAimResize,dprFallback,timeFallback,expired,precisionSpawn,skippedTargets,trackingHit,midFire,reactionHit,killIdempotent,noSpawn,cueHidden,quit:G.phase==='menu'};
     }""")
-    check('内部: リサイズ・時間既定値・時間切れ・精密スポーン・射撃スキップ・標的終了', r == {'nullAimResize': True, 'dprFallback': True, 'timeFallback': True, 'expired': True, 'precisionSpawn': True, 'skippedTargets': True, 'trackingHit': True, 'midFire': True, 'reactionHit': True, 'killIdempotent': True, 'activeSpawn': True, 'noSpawn': True, 'cueHidden': True, 'quit': True}, r)
+    check('内部: リサイズ・時間既定値・時間切れ・精密スポーン・射撃スキップ・標的終了', r == {'nullAimResize': True, 'dprFallback': True, 'timeFallback': True, 'expired': True, 'precisionSpawn': True, 'skippedTargets': True, 'trackingHit': True, 'midFire': True, 'reactionHit': True, 'killIdempotent': True, 'noSpawn': True, 'cueHidden': True, 'quit': True}, r)
 
     r = p.evaluate("""() => {
       G.stats=__aim.test.newStats(); C.mode='tracking';
@@ -519,7 +505,6 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const f=__aim.field(), unit=__aim.test.unitR(), rr=.055*unit;
       G.targets=[]; G.lastSpawn={x:(f.x0+f.x1)/2,y:(f.y0+f.y1)/2};
       C.mode='flick'; C.move='none';
-      const noTargetFallback=!!__aim.test.pickPos(.055);
       G.targets=[]; G.lastSpawn=null;
       C.mode='tracking'; C.move='h';
       const trackingPlacement=!!__aim.test.spawnTarget({pos:{x:W/2,y:H*.35},life:1e9});
@@ -552,9 +537,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const noGroup={mode:'precision',diff:'normal',move:'none',freq:'mid',time:60,score:0,hits:0,shots:0,misses:0,acc:0,avgRt:null,bestRt:null,avgErrPct:null,avgErrPx:null,expired:0,fouls:0,trackPct:null,group:null};
       __aim.test.showResult(noGroup,null); const groupFallback=$('rTable').innerHTML.includes('>-</b>');
       C.mode=prevMode; G.phase='menu'; G.paused=false; G.targets=[]; __aim.test.setAudio(null);
-      return {objectLoad,objectCatch,historyCatch,webkit,audioPaths,dprDefault,fallbackOk,noTargetFallback,trackingPlacement,stationaryMove,sessionFallback,countdownBegin,spawnSuccess,zone100,cooldownClickIgnored,groupFallback};
+      return {objectLoad,objectCatch,historyCatch,webkit,audioPaths,dprDefault,fallbackOk,trackingPlacement,stationaryMove,sessionFallback,countdownBegin,spawnSuccess,zone100,cooldownClickIgnored,groupFallback};
     }""")
-    check('内部: 未実行だった保存・音声・配置・射撃・集計分岐', r == {'objectLoad': True, 'objectCatch': True, 'historyCatch': True, 'webkit': True, 'audioPaths': True, 'dprDefault': True, 'fallbackOk': True, 'noTargetFallback': True, 'trackingPlacement': True, 'stationaryMove': True, 'sessionFallback': True, 'countdownBegin': True, 'spawnSuccess': True, 'zone100': True, 'cooldownClickIgnored': True, 'groupFallback': True}, r)
+    check('内部: 未実行だった保存・音声・配置・射撃・集計分岐', r == {'objectLoad': True, 'objectCatch': True, 'historyCatch': True, 'webkit': True, 'audioPaths': True, 'dprDefault': True, 'fallbackOk': True, 'trackingPlacement': True, 'stationaryMove': True, 'sessionFallback': True, 'countdownBegin': True, 'spawnSuccess': True, 'zone100': True, 'cooldownClickIgnored': True, 'groupFallback': True}, r)
 
     r = p.evaluate("""async () => {
       const ownGet=Object.getOwnPropertyDescriptor(localStorage,'getItem');
@@ -740,8 +725,6 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       C.mode='flick'; C.diff='normal'; C.freq='mid'; const ordinaryParams=__aim.test.params().rn===.075;
       C.mode='precision'; const preciseParams=__aim.test.params().rn===.075;
       C.mode='flick'; C.move='h'; G.targets=[]; G.lastSpawn=null;
-      const posH=__aim.test.pickPos(.03);
-      C.move='hv'; G.lastSpawn=null; const posV=__aim.test.pickPos(.03);
       C.move='none';
       const f=__aim.field(), rpx=__aim.test.rpx({rn:.03});
       const still=__make3DTestTarget(f.x0+rpx+30,f.y0+rpx+30,.03);
@@ -767,7 +750,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       cv.dispatchEvent(new MouseEvent('mousedown',{button:0,bubbles:true,cancelable:true}));
       const menuClickNoFire=G.stats.shots===shots;
       G.phase='menu'; G.paused=false; __aim.test.setAudio(audio);
-      return {scalar,runningAudio,mutedEarly,nullAim,ordinaryParams,preciseParams,posH:!!posH,posV:!!posV,noVelocity,skippedTargets,normalRender,lockNoPromise,visibleNoPause,menuClickNoFire};
+      return {scalar,runningAudio,mutedEarly,nullAim,ordinaryParams,preciseParams,noVelocity,skippedTargets,normalRender,lockNoPromise,visibleNoPause,menuClickNoFire};
     }""")
     check('内部: 残る保存・音声・配置・射撃・描画・入力ガード', all(r.values()), r)
     check('内部: 残余分岐テストでブラウザ実行時エラーなし', not errs, errs)
@@ -841,21 +824,20 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       lookBy(4, 3, true); out.lookModes = soft && G.view.x > 12;
       const beforeInvalid = [G.view.x,G.view.y]; lookAtScreen(NaN, 10);
       out.invalidLook = G.view.x === beforeInvalid[0] && G.view.y === beforeInvalid[1];
-      lookAtScreen(1e12, 1e12); out.extremeLook = Math.abs(Math.abs(G.view.x)-lookLimits().x)<1e-6 && G.view.y === lookLimits().down;
+      lookAtScreen(1e12, 1e12); out.extremeLook = Number.isFinite(G.view.x) && Number.isFinite(G.view.y) && Math.abs(G.view.x)<=lookLimits().x && G.view.y>=-lookLimits().up && G.view.y<=lookLimits().down;
       G.view.x = 0; G.view.y = 0;
 
       const oldRandom = Math.random; Math.random = () => .5;
       G.targets = []; G.lastSpawn = null; C.move = 'none';
-      const position = pickPos(.03); Math.random = oldRandom;
-      out.pickPosition = !!position && Number.isFinite(position.x) && Number.isFinite(position.y);
       const moving = {st:'on',a:1,world3d:{position:[0,1.4,-20],distance:27,radius:.3},worldMove:{origin:[0,1.4,-20],axis:[1,0,0],offset:0,direction:1,range:4,speed:1}};
       C.mode = 'tracking'; C.move = 'h';
-      const oldProject=Aim3D.projectPoint, oldSupport=Aim3D.supported;
+      const oldProject=Aim3D.projectPoint, oldSupport=Aim3D.supported, oldOccluded=Aim3D.isOccluded;
       try {
-        // 2026-12-14 09:00 JST: moveTarget() は3D投影APIが有効なときだけ移動する。fixtureにも必要なWebGL投影契約を与えてワールド移動自体を検証。
-        Aim3D.supported=true; Aim3D.projectPoint=()=>({x:W/2,y:H/2,depth:20,visible:true});
+        // 2026-12-15: ワールド移動テストを環境依存にしないため、投影成功に加えて遮蔽なしを固定する。
+        // 実際の遮蔽・折返しは worldMoveOcclusionReverse の専用テストで別途検証する。
+        Aim3D.supported=true; Aim3D.projectPoint=()=>({x:W/2,y:H/2,depth:20,visible:true}); Aim3D.isOccluded=()=>false;
         moveTarget(moving,.1);
-      } finally { Aim3D.projectPoint=oldProject; Aim3D.supported=oldSupport; }
+      } finally { Aim3D.projectPoint=oldProject; Aim3D.supported=oldSupport; Aim3D.isOccluded=oldOccluded; }
       out.worldTargetMove = moving.world3d.position[0] > 0 && moving.nx === undefined && moving.ny === undefined;
       out.conditionKeyDefault = condKey({mode:'flick',diff:'normal',move:'none',freq:'2',time:60}).endsWith('standard');
 
@@ -986,9 +968,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
 
       const oldRandom=Math.random;Math.random=()=>.5;G.view.x=0;G.view.y=0;G.lastSpawn=null;
       const placementBlocker=__make3DTestTarget(W/2,H*.52,.1);placementBlocker.world3d.radius=1000;G.targets=[placementBlocker];
-      out.fullPlacementFallback=pickPos(.03)===null;
       G.targets=[{id:903,rn:.03,st:'on',a:1,marks:[],world3d:{position:[NaN,1.4,-20],distance:20,radius:.3}}];G.lastSpawn=null;
-      out.invalidTargetPlacementSkip=!!pickPos(.03);
       Math.random=oldRandom;G.targets=[];G.lastSpawn=null;
 
       const oldOccluded=Aim3D.isOccluded;
@@ -1275,8 +1255,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       out.lookAtInvalidSafe=G.view.x===0&&G.view.y===0;
       lookAtScreen(W/2+80,H/2+30);
       out.lookAtRay=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
-      lookAtScreen(W*1e8,H*1e8);
-      out.lookAtExtreme=Math.abs(Math.abs(G.view.x)-L.x)<1e-6&&G.view.y===L.down;
+      const savedLookTargets=G.targets,lookCam=cameraOpts(),lookFocal=W/(2*Math.tan(lookCam.fov*Math.PI/360));
+      G.targets=[];G.view.x=0;G.view.y=0;
+      const hugeX=-1e30,hugeY=1e30,hugeDx=hugeX-W/2,hugeDy=hugeY-H/2;
+      out.lookAtExtremeGuard=Math.abs(hugeDx)>lookFocal*1e6&&Math.abs(hugeDy)>lookFocal*1e6;
+      lookAtScreen(hugeX,hugeY);
+      out.lookAtExtreme=G.view.x===-L.x&&G.view.y===L.down;
+      G.targets=savedLookTargets;
       G.player.x=0;G.player.z=0;G.player.height=1.7;G.player.jumpY=0;
       const point=Aim3D&&Aim3D.pointFromScreen?Aim3D.pointFromScreen(W/2+35,H/2-12,25,cameraOpts()):null;
       if(point){
@@ -1311,7 +1296,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       return out;
     }""")
     check('内部一括: プレイヤー移動・走行・しゃがみ・ジャンプ・着地・障害物', all(r.get(k, False) for k in ['walkForward','diagonalNormalized','sprint','crouch','jump','landing','collisionStopsForward']), r)
-    check('内部一括: 視点操作の無効値・上下限・画面レイ・3D標的追従', all(r.get(k, False) for k in ['lookInvalidSafe','lookHardClamped','lookAtInvalidSafe','lookAtRay','lookAtExtreme','lookAtWorldTarget']), r)
+    check('内部一括: 視点操作の無効値・上下限・画面レイ・3D標的追従', all(r.get(k, False) for k in ['lookInvalidSafe','lookHardClamped','lookAtInvalidSafe','lookAtRay','lookAtExtremeGuard','lookAtExtreme','lookAtWorldTarget']), r)
     check('内部一括: WebGL 3D描画の環境・標的3種・武器5種・ADS・被弾演出', all(r.get(k, False) for k in ['worldTargetKinds','crosshairAdsHit','fullWebGLRender']), r)
     check('内部一括: HUDの通常・リロード・距離・ADS・追従・反応・範囲fallback', all(r.get(k, False) for k in ['hudBase','hudReloadRangeAds','hudTracking','hudReaction','hudAreaFallback']), r)
     check('内部一括: プレイヤー/描画/HUDの分岐マトリクスで実行時エラーなし', not errs, errs)

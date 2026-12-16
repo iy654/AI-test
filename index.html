@@ -362,7 +362,9 @@ function rayEllipsoidDistance(ray,region){
   if(near>1e-5)return near;
   return far>1e-5?far:null;
 }
-function fullR(t) { return curR(t) / (t.targetType==='drone' ? (0.35 + 0.65 * tScale(t)) : Math.max(.015,tScale(t))); }
+// 2026-12-15: fullRは旧2D配置pickPos()のテスト用依存として残存。pickPos()を無効化する場合は、同関数とそのテストを同時に除去すること。
+// 2026-12-15: 旧2D配置 pickPos() 専用の画面半径補正。旧配置処理と同時にコメントアウト。
+/* function fullR(t) { return curR(t) / (t.targetType==='drone' ? (0.35 + 0.65 * tScale(t)) : Math.max(.015,tScale(t))); } */
 function cameraOpts() { const fov=S.fov*(1-(G.ads||0)*(1-weaponInfo().adsFov)); return {yaw:viewYawDegrees(),pitch:-(G.view.y/Math.max(1,H))*55,fov,baseFov:S.fov,width:W,height:H,player:G.player}; }
 function areaBounds() { const a=MOVE_AREA[C.area]||MOVE_AREA.standard; return {x0:G.player.originX-a.width/2,x1:G.player.originX+a.width/2,z0:G.player.originZ-a.depth/2,z1:G.player.originZ+a.depth/2}; }
 function keepTargetOutsideMoveArea(point, cam) {
@@ -440,6 +442,8 @@ function lookAtScreen(x, y) {
   }
   const focal = W / (2 * Math.tan(o.fov * Math.PI / 360));
   const L = lookLimits();
+  // 2026-12-16: 外部呼び出し・テストフックから極端な有限座標が渡された場合も、
+  // 巨大値を通常の透視レイ計算へ流さず視点上下限へ安全に丸める。通常座標では後続のレイ計算を使う。
   if (Math.abs(dx) > focal * 1e6 && Math.abs(dy) > focal * 1e6) {
     G.view.x = Math.sign(dx) * L.x;
     G.view.y = dy > 0 ? L.down : -L.up;
@@ -470,6 +474,8 @@ function activeTargets() { return G.targets.filter(t => t.st !== 'out'); }
 function activeGroundTargets() { return activeTargets().filter(t=>t.targetType!=='drone'); }
 function activeDroneTargets() { return activeTargets().filter(t=>t.targetType==='drone'); }
 
+// 2026-12-15: 旧2D画面座標ベースの標的配置。現行の spawnTarget() は pickWorldSpawn() で3Dワールド座標を生成するため、この旧処理をコメントアウト。
+/*
 function pickPos(rn) {
   const r = rn * unitR(), m = r * 1.25, f = reachBox(m);
   if (f.x1 < f.x0 || f.y1 < f.y0) return null;
@@ -506,6 +512,7 @@ function pickPos(rn) {
   if (act.length) return null;
   const x=rand(f.x0,f.x1), y=rand(f.y0,f.y1); G.lastSpawn={x,y}; return {x,y};
 }
+*/
 // 標的は視点ではなく、開始地点を基準にした前方の固定レーンから生成する。
 function pickWorldSpawn(cam, weapon, rn) {
   const bounds=areaBounds(), laneHalf=bounds.x1-bounds.x0>0?(bounds.x1-bounds.x0)/2+6:14;
@@ -590,7 +597,8 @@ function spawnTarget(opts) {
     }
     }
   }
-  if(!t.world3d)return null;
+  // 2026-12-16: 全ての成功分岐で world3d を設定し、point 不成立は上段で return 済み。到達不能な防御分岐のため記録のみ残す。
+  /* if(!t.world3d)return null; */
   G.targets.push(t);return t;
 }
 function killTarget(t) { if (t.st !== 'out') { t.st = 'out'; t.a = 1; if(t.targetType!=='drone'&&(C.mode==='flick'||C.mode==='precision'))G.spawnQueued=(G.spawnQueued||0)+1; if(C.mode==='precision')G.spawnT=Math.max(G.spawnT,.2); if(C.mode==='tracking'){if(t.targetType==='drone')G.droneSpawnT=TRACKING_RESPAWN_SEC;else G.trackSpawnT=TRACKING_RESPAWN_SEC;} } }
@@ -742,7 +750,9 @@ function update(dt) {
     // crosshair ray intersects its visible hit geometry.
     const aimed=trackingTargets.map(t=>trackingContact(t,cameraOpts(),ray)).filter(Boolean).sort((a,b)=>a.depth-b.depth)[0];
     if(aimed){
-      const t=aimed.t,remainingHp=Math.max(0,t.trackHp??TRACKING_HP);
+      // 2026-12-16: trackingTargets() が trackHp!=null の対象だけを抽出し、同一同期処理内で変更されないため nullish fallback は到達不能。
+      /* const remainingHp=Math.max(0,t.trackHp??TRACKING_HP); */
+      const t=aimed.t,remainingHp=Math.max(0,t.trackHp);
       const scoredDt=Math.min(dt,remainingHp/TRACKING_DAMAGE_PER_SEC);
       G.stats.trackT+=scoredDt;
       t.trackHp=Math.max(0,remainingHp-scoredDt*TRACKING_DAMAGE_PER_SEC);
@@ -829,7 +839,8 @@ function fire() {
       if(q>1)continue;
       let hitDepth;
       if(candidate.part==='drone'){
-        if(q>1)continue;
+        // 2026-12-16: 直前の共通 q>1 guard で除外済み。ドローン専用 q>1 条件は重複して到達不能。
+        /* if(q>1)continue; */
         hitDepth=candidate.depth;
       }else{
         const distance=rayEllipsoidDistance(ray,candidate);
@@ -1121,9 +1132,9 @@ window.__aim = {
   state: () => ({ phase: G.phase, paused: G.paused, t: G.t, cd: G.cd, rs: G.rs, stats: G.stats, aim: { x: W / 2, y: H / 2 }, view: { ...G.view }, rec: G.rec, raf: !!raf, locked: !!document.pointerLockElement, cool: G.cool, limit: G.limit }),
   size: () => ({ W,H }),
   test: {
-    loadObj, saveObj, saveHist, vol, tone, noise, audioInit, params, pickPos,
+    loadObj, saveObj, saveHist, vol, tone, noise, audioInit, params,
     resize, spawnTarget, moveTarget, killTarget, beginRun, update, animTargets, fire,
-    addPop, render, updateCrosshair, updateHUD, requestLock,
+    addPop, render, updateCrosshair, updateHUD, requestLock, requestFullscreen,
     releaseLock, refreshMenu, setCfg, fmtMs, delta, showResult, startLoop,
     stopLoop, loop, condKey, activeTargets, unitR, rpx, curR, tx, ty, pct, newStats, quitToMenu, setCue, weaponInfo, weaponCooldown, WEAPONS,
     lookLimits, clampView, reachBox, lookBy, mouseLookBy, softStep, LOOK, pixelsPerDegree, viewYawDegrees, humanRegions, screenRay, rayEllipsoidDistance, trackingContact, HUMAN_TARGET,
