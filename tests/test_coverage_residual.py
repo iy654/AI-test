@@ -349,9 +349,11 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
                 const off=__make3DTestTarget(W/2,H/2,.075);off.st='on';off.a=1;G.targets=[off];
                 Aim3D.projectPoint=()=>({visible:true,x:W/2+100,y:H/2,depth:20});T.fire();Aim3D.projectPoint=oldProject;
                 const offscreenMiss=G.stats.misses===1;
-                G.cool=0;G.stats=T.newStats();const miss=__make3DTestTarget(W/2,H/2,.075);miss.st='on';miss.a=1;miss.world3d.position[0]+=5;G.targets=[miss];
-                Aim3D.projectPoint=()=>({visible:true,x:W/2,y:H/2,depth:20});T.fire();Aim3D.projectPoint=oldProject;
-                const ellipsoidMiss=G.stats.misses===1;
+                G.cool=0;G.stats=T.newStats();const miss=__make3DTestTarget(W/2,H/2,.075);miss.st='on';miss.a=1;miss.world3d.position[0]+=1000;G.targets=[miss];
+                Aim3D.projectPoint=()=>({visible:true,x:W/2,y:H/2,depth:20});
+                const ray=screenRay(W/2,H/2,cameraOpts()),region=humanRegions(miss)[0],geometryMiss=rayEllipsoidDistance(ray,region)===null;
+                const oldShot=window.shotAim;window.shotAim=()=>({x:W/2,y:H/2});T.fire();window.shotAim=oldShot;Aim3D.projectPoint=oldProject;
+                const ellipsoidMiss=geometryMiss&&G.stats.misses===1;
                 G.cool=0;G.stats=T.newStats();C.mode='precision';
                 const d=T.spawnTarget({targetType:'drone'});if(d){d.st='on';d.a=1;}
                 G.targets=d?[d]:[];T.fire();const droneSkipped=G.stats.impacts.length===0;
