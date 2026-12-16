@@ -165,6 +165,13 @@ def run(playwright_browser):
     ctx, p, errs, reqs = new_page(b)
     s = st(p)
     check('初期画面はメニュー表示でゲーム未開始', s['phase'] == 'menu' and p.is_visible('#menu') and not s['raf'])
+    p.click('#btnSettings')
+    check('設定に命中時爆発のON/OFF項目があり初期値はON', p.is_visible('#sHitExplosion') and p.is_checked('#sHitExplosion'))
+    p.uncheck('#sHitExplosion')
+    check('爆発OFF設定がブラウザ保存へ反映される', p.evaluate("JSON.parse(localStorage.getItem('aimtrainer.settings.v1')).hitExplosion") is False)
+    p.check('#sHitExplosion')
+    check('爆発ONへ戻せる', p.is_checked('#sHitExplosion'))
+    p.click('#btnSettingsClose')
     check('初期画面にサイズ選択がなく、ほかの訓練条件を選べる', all(p.is_visible(i) for i in ['#modes', '#selTime', '#selMove', '#selFreq', '#selDiff']) and p.locator('#selSize').count() == 0)
     p.click('#btnStart')
     s = st(p)
@@ -234,6 +241,8 @@ def run(playwright_browser):
     check('射撃演出: 反動・リロード中・武器確認中の各表示分岐も銃口位置へ反映する',
           poseBranches['defaultWeapon'] and poseBranches['fired'] and poseBranches['created'] and poseBranches['finite'],poseBranches)
     check('命中位置と標的中心の距離が記録される', len(s['errPx']) == 1 and s['errPx'][0] < 12, s['errPx'])
+    check('命中時に実接触位置の3D爆発エフェクトが生成される', s.get('explosionCount',0)>0 and s.get('hitExplosionEnabled') is True, s)
+    check('命中演出は照準判定後の得点・命中数を変更しない', s['stats']['hits']==1 and s['stats']['score']>0, {'hits':s['stats']['hits'],'score':s['stats']['score']})
     p.wait_for_timeout(250)
     check('命中した標的が退場する', all(q['id'] != t['id'] for q in tg(p)))
     # 人型標的の頭部は胴体と独立して判定し、現行仕様の200点を加算する。
