@@ -254,7 +254,7 @@ function pixelsPerDegree(){return W/clamp(S.fov,60,120);}
 function viewYawDegrees(){return G.view.x/pixelsPerDegree();}
 function lookLimits(){return{x:pixelsPerDegree()*LOOK.yaw,up:H*LOOK.up,down:H*LOOK.down};}
 
-const G = { phase:'menu',paused:false,aim:{x:400,y:300},view:{x:0,y:0},player:{x:0,z:0,height:1.7,jumpY:0,vy:0,grounded:true,originX:0,originZ:0},keys:Object.create(null),targets:[],triggerHeld:false,fireMode:'auto',ads:0,ammo:30,reloadT:0 };
+const G = { phase:'menu',paused:false,aim:{x:400,y:300},view:{x:0,y:0},player:{x:0,z:0,height:1.7,jumpY:0,vy:0,grounded:true,originX:0,originZ:0},keys:Object.create(null),targets:[],tracers:[],inspectT:0,triggerHeld:false,fireMode:'auto',ads:0,ammo:30,reloadT:0 };
 function resize(){
   const ow=W,oh=H;W=Math.max(320,window.innerWidth);H=Math.max(240,window.innerHeight);
   if(G.aim&&ow&&oh){G.aim.x=W/2;G.aim.y=H/2;G.view.x=(G.view.x||0)/ow*W;G.view.y=(G.view.y||0)/oh*H;}
@@ -687,7 +687,7 @@ function requestFullscreen() {
 function startSession() {
   audioInit();
   G.keys=Object.create(null); G.player.x=G.player.originX=0; G.player.z=G.player.originZ=0; G.player.height=1.7; G.player.jumpY=0; G.player.vy=0; G.player.grounded=true;
-  G.stats = newStats(); G.targets = []; G.t = 0; G.cd = 3; G.cool = 0; G.triggerHeld = false; G.ads = 0; G.adsWanted = false; G.reloadT = 0; G.ammo = weaponInfo().mag; G.rec = 0; G.shake = 0; G.flash = 0; G.spawnT = 0; G.trackSpawnT=0; G.droneSpawnT=0; G.spawnQueued=0; G.lastSpawn = null;
+  G.stats = newStats(); G.targets = []; G.tracers=[]; G.inspectT=0; G.t = 0; G.cd = 3; G.cool = 0; G.triggerHeld = false; G.ads = 0; G.adsWanted = false; G.reloadT = 0; G.ammo = weaponInfo().mag; G.rec = 0; G.shake = 0; G.flash = 0; G.spawnT = 0; G.trackSpawnT=0; G.droneSpawnT=0; G.spawnQueued=0; G.lastSpawn = null;
   G.limit = Number(C.time) || 60; G.paused = false; G.phase = 'countdown'; G.rs = 'wait'; G.rWait = 0; G.cueTimer = 0; G.lastCount = 4;
   G.aim.x = W / 2; G.aim.y = H / 2; G.view.x = 0; G.view.y = 0;
   ['menu', 'settings', 'pause', 'result'].forEach(id => $(id).classList.add('hidden'));
@@ -719,6 +719,8 @@ function update(dt) {
   if(G.reloadT>0){if(!S.reload){G.reloadT=0;G.ammo=weaponInfo().mag;}else{G.reloadT=Math.max(0,G.reloadT-dt);if(G.reloadT===0)G.ammo=weaponInfo().mag;}}
   G.rec = Math.max(0, G.rec - dt / 0.16 * 1);               // 反動は一定時間で元に戻る（フレームレート非依存）
   G.shake = Math.max(0, G.shake - dt * 7); G.flash = Math.max(0, G.flash - dt * 14);
+  G.inspectT=Math.max(0,(G.inspectT||0)-dt);
+  for(let i=(G.tracers||[]).length-1;i>=0;i--){G.tracers[i].life-=dt;if(G.tracers[i].life<=0)G.tracers.splice(i,1);}
 
   if (G.cueTimer > 0) { G.cueTimer -= dt; if (G.cueTimer <= 0 && G.phase === 'running') { if (C.mode === 'reaction' && G.rs === 'wait') setCue('待機…', 0, true); else setCue('', 0); } }
   if (G.phase === 'countdown') {
@@ -852,6 +854,14 @@ function fire() {
     }
     if(first)pelletContacts.push(first);
   }
+  // Display-only tracer segments reuse the resolved pellet ray/depth; they never participate in scoring or hit tests.
+  const tracerStart=Aim3D.muzzlePoint(shotCamera),tracerCount=weaponInfo().pellets?Math.min(3,pellets.length):1;
+  for(const pellet of pellets.slice(0,tracerCount)){
+    const contact=pelletContacts.find(c=>c.pelletX===pellet.x&&c.pelletY===pellet.y),depth=contact?contact.hitDepth:18;
+    const end=Aim3D.pointFromScreen(pellet.x,pellet.y,Math.max(.5,depth),shotCamera);
+    if(end&&end.every(Number.isFinite))G.tracers.push({start:tracerStart.slice(),end,life:.12,maxLife:.12});
+  }
+  if(G.tracers.length>30)G.tracers.splice(0,G.tracers.length-30);
   const hitTargets=[...new Map(pelletContacts.map(c=>[c.t.id,c])).values()];
   const hit=hitTargets[0]||null;
   if (C.mode === 'reaction' && G.rs === 'live' && !G.rFirst) { G.rFirst = true; st.rts.push(G.t - G.cueT); }
@@ -918,7 +928,7 @@ function endSession() {
   $('hud').classList.add('hidden'); showResult(r, prev);
 }
 function quitToMenu() {
-  G.phase = 'menu'; G.paused = false; clearInput(); stopLoop(); setCue('', 0);
+  G.phase = 'menu'; G.paused = false; G.inspectT=0; G.tracers=[]; clearInput(); stopLoop(); setCue('', 0);
   if (typeof releaseLock === 'function') releaseLock();
   if(document.fullscreenElement&&document.exitFullscreen){const fs=document.exitFullscreen();if(fs&&fs.catch)fs.catch(()=>{});}
   ['hud', 'pause', 'result', 'settings'].forEach(id => $(id).classList.add('hidden')); $('cue').classList.add('hidden');
@@ -931,7 +941,7 @@ function startLoop() { if (!raf) { lastTs = performance.now(); raf = requestAnim
 function stopLoop() { if (raf) cancelAnimationFrame(raf); raf = 0; }
 function pauseGame() {
   if (G.paused || (G.phase !== 'running' && G.phase !== 'countdown')) return;
-  G.paused = true; G.keys=Object.create(null); G.triggerHeld = false; G.adsWanted=false; G.ads=0; G.pausedAt = performance.now(); stopLoop(); if (typeof releaseLock === 'function') releaseLock();
+  G.paused = true; G.inspectT=0; G.keys=Object.create(null); G.triggerHeld = false; G.adsWanted=false; G.ads=0; G.pausedAt = performance.now(); stopLoop(); if (typeof releaseLock === 'function') releaseLock();
   $('pause').classList.remove('hidden'); render();
 }
 function resumeGame() {
@@ -958,6 +968,7 @@ function render(){
   Aim3D.render({...cam,quality:S.quality||'standard',boundary:areaBounds(),weapon:C.weapon||'assault',
     kick:S.recoil?G.rec*S.recoilAmt:0,flash:S.flash?G.flash:0,shake:S.shake?G.shake:0,
     ads:G.ads,reload:G.reloadT>0?1-G.reloadT/G.reloadDuration:0,
+    inspect:G.inspectT>0?Math.sin(Math.PI*(1-G.inspectT/1.4)):0,tracers:G.tracers||[],
     targetColor:C.targetColor||DEF_CFG.targetColor,
     // 2026-12-15: hitbox and renderer now consume the same target yaw; preserve drone path yaw as fallback.
   targets:G.targets.filter(t=>t.world3d).map(t=>({position:t.world3d.position,radius:t.world3d.radius,kind:t.kind,targetType:t.targetType,yaw:targetYaw(t),humanMotion:t.humanMotion,humanShape:HUMAN_TARGET,trackHp:t.trackHp,trackHpMax:t.trackHpMax,alpha:tScale(t),marks:t.marks}))});
@@ -1027,6 +1038,7 @@ document.addEventListener('keydown', e => {
   const key=e.key.toLowerCase();
   if(['w','a','s','d','shift','control','c',' '].includes(key) && (G.phase==='running'||G.phase==='countdown') && !G.paused){G.keys[key===' '?'space':key]=true;if(key===' ')e.preventDefault();}
   if (e.key.toLowerCase() === 'v' && weaponInfo().automatic && !e.repeat) { G.fireMode = G.fireMode === 'auto' ? 'semi' : 'auto'; updateHUD(); }
+  if (key==='t'&&!e.repeat&&G.phase==='running'&&!G.paused){G.inspectT=1.4;e.preventDefault();}
   if (e.key.toLowerCase()==='r'&&!e.repeat&&G.phase==='running'&&!G.paused)startReload();
   if (e.key === 'Escape') {
     if (G.phase === 'running' || G.phase === 'countdown') { if (!G.paused) pauseGame(); else if ($('settings').classList.contains('hidden') && performance.now() - (G.pausedAt || 0) > 400) resumeGame(); }
