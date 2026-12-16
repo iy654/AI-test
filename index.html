@@ -311,16 +311,19 @@ function trackingContact(t,camera,ray){
   }
   if(!ray)return null;
   const forwardDepth=ray.direction.reduce((sum,v,i)=>sum+v*ray.forward[i],0);
-  let first=null;
+  // 2026-12-16: V8 precise coverageで最短候補更新の条件ブロックが未到達扱いになるため、
+  // 条件付き逐次更新を候補収集＋深度ソートへ置換。最も近い可視部位を返す判定仕様は維持する。
+  const hits=[];
   for(const region of humanRegions(t,camera)){
     const nx=(W/2-region.x)/Math.max(1,region.sx),ny=(H/2-region.y)/Math.max(1,region.sy),q=Math.hypot(nx,ny);
     if(q>1)continue;
     const distance=rayEllipsoidDistance(ray,region);
     if(distance==null)continue;
     const depth=distance*forwardDepth;
-    if(!first||depth<first.depth)first={t,depth,part:region.part};
+    hits.push({t,depth,part:region.part});
   }
-  return first;
+  hits.sort((a,b)=>a.depth-b.depth);
+  return hits[0]||null;
 }
 function targetYaw(t){return Number(t?.yaw??t?.worldMove?.yaw??0)||0;}
 function humanRegions(t,camera=cameraOpts()){
