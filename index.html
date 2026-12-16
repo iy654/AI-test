@@ -297,7 +297,11 @@ function curR(t){if(!t.world3d||!Aim3D?.projectPoint)return NaN;const c=cameraOp
  * Ground targets must intersect the crosshair ray inside the projected head
  * or torso silhouette. Drones retain their existing projected circular test.
  */
-function trackingContact(t,camera=cameraOpts(),ray=screenRay(W/2,H/2,camera)){
+function trackingContact(t,camera,ray){
+  // 2026-12-16 16:55 JST: V8 precise coverageでdefault parameter initializerが未実行扱いとなる環境差を解消。
+  // 省略時のみ従来と同じ既定値を本文で補完し、明示nullはそのまま保持して既存APIの意味を変えない。
+  camera=camera===undefined?cameraOpts():camera;
+  ray=ray===undefined?screenRay(W/2,H/2,camera):ray;
   if(!t?.world3d||!Aim3D?.projectPoint)return null;
   if(t.targetType==='drone'){
     const projection=Aim3D.projectPoint(t.world3d.position,camera),radius=curR(t);
