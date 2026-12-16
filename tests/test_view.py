@@ -26,6 +26,12 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     }""")
     check('3D: 5種類の武器モデルが異なる形状で描画される',
           models['unique']==5 and models['anchored'] and all(x>0 for x in models['parts']),models)
+    materialInfo=p.evaluate("Aim3D.info()")
+    check('武器描画: 部位別roughness/metalness属性がWebGL頂点へ渡される',
+          materialInfo.get('materialAttributes')==2 and materialInfo.get('vertexStrideFloats')==11,
+          materialInfo)
+    check('武器描画: 既存G.flash値から銃口マズルフラッシュを描画できる',
+          materialInfo.get('muzzleFlash') is True,materialInfo)
     L=p.evaluate('__aim.test.lookLimits()')
     check('視点: 水平可動範囲は左右各180度（合計360度）',
           abs(L['x']/p.evaluate('__aim.test.pixelsPerDegree()')-180)<1e-6,L)
