@@ -85,6 +85,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     }""")
     check('武器確認中: トレーサー始点も確認モーション後の銃口変換に追従する',
           all(math.isfinite(inspect[k]) for k in ['x','y','depth']) and inspect['depth']>0,inspect)
+    defaultPose=p.evaluate("""() => {
+      const cam={yaw:0,pitch:0,weapon:'assault',player:{x:0,z:0,height:1.7}};
+      const q=Aim3D.muzzlePoint(cam),projected=Aim3D.projectPoint(q,cam);
+      return {finite:q.every(Number.isFinite)&&Number.isFinite(projected.x)&&Number.isFinite(projected.y),depth:projected.depth};
+    }""")
+    check('銃口座標: FOV未指定時も既定FOVでワールド位置を算出する',
+          defaultPose['finite'] and defaultPose['depth']>0,defaultPose)
     check('腰だめトレーサー: 5武器それぞれの実銃口位置から射出される',
           all(q['hipMuzzleX']>alignment['center']['x']+20 for q in aligned.values()),alignment)
     check('銃口位置: 武器ごとの銃身長に応じて奥行きが異なる',
