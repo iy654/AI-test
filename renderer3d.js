@@ -71,7 +71,10 @@ function weaponViewmodelPose(o={}){
  // 2026-12-16 10:00 JST: ADS時に武器モデルがHUDクロスヘアと中央標的を隠す問題を修正。ADS量に応じてビューモデルのみ下げる。
  // 旧処理（ADS時の武器モデル下降なし）は上記理由で未使用化。照準・射線・命中判定は変更しない。
  // const x=1.02*(1-ads),y=-.78*(1-ads)-sightHeight*ads-reloadDip,z=-2.1-(o.kick||0)*.08+.48*ads;
- const viewmodelDrop=.14*ads;
+ // 2026-12-16 14:42 JST: スナイパーの大型スコープがADS時に画面中央の標的を覆うため、スナイパーだけ追加で下げる。
+ // 既存の共通下降量は維持し、スナイパーの光学照準器を中央視界から退避。HUD照準・カメラ・射線・命中判定は変更しない。
+ const sniperClearanceDrop=type==='sniper'?.55*ads:0;
+ const viewmodelDrop=.14*ads+sniperClearanceDrop;
  const x=1.02*(1-ads),y=-.78*(1-ads)-sightHeight*ads-reloadDip-viewmodelDrop,z=-2.1-(o.kick||0)*.08+.48*ads;
  return{x,y,z,type,ads,sightHeight,sightZ,viewmodelDrop,muzzleZ:z+muzzleOffsetZ,muzzleY:y+muzzleOffsetY};
 }

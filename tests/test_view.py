@@ -65,6 +65,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     aligned=alignment['weapons']
     check('ADS武器表示: 5武器すべて横中央を維持し、HUDクロスヘアより下へ退避する',
           all(abs(q['sightX']-alignment['center']['x'])<=1 and q['sightY']>alignment['center']['y']+20 for q in aligned.values()),alignment)
+    sniperClearance=p.evaluate("""() => {const cam={yaw:0,pitch:0,width:W,height:H,fov:68*.34,baseFov:68,player:{x:0,z:0,height:1.7},weapon:'sniper',ads:1};const p=Aim3D.projectPoint(Aim3D.sightPoint(cam),cam);return {centerY:H/2,sightY:p.y,visible:p.y>H/2+300&&p.y<H+150};}""")
+    check('スナイパーADS: 大型スコープを中央標的から退避し、中央視界を確保する',
+          sniperClearance['visible'],sniperClearance)
     check('ADSトレーサー: 5武器すべて画面中央から射出される',
           all(abs(q['adsMuzzleX']-alignment['center']['x'])<=1 and abs(q['adsMuzzleY']-alignment['center']['y'])<=1 for q in aligned.values()),alignment)
     partial=p.evaluate("""() => {
