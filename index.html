@@ -373,6 +373,18 @@ function trackingContact(t,camera=cameraOpts(),ray=screenRay(W/2,H/2,camera)){
   return first;
 }
 function targetYaw(t){return Number(t?.yaw??t?.worldMove?.yaw??0)||0;}
+// ゾンビの姿勢情報。描画(renderer3d.js)と当たり判定(humanRegions)が同じ zombieRig() に渡す。
+function zombiePayload(t){return t.targetType==='zombie'?{state:t.state,stateT:t.stateT,attackLength:t.attackLength,dyingT:t.dyingT,dyingDuration:ZombieMode.CFG.dyingDuration,stagger:t.stagger,runner:t.runner,walkPhase:t.walkPhase,variant:t.variant}:undefined;}
+// ゾンビの部位: 頭・胴体・四肢(腕2・脚2)。zombieRig() が返す姿勢から楕円体を作り、見た目と一致させる。
+function zombieParts(t){
+  const rig=Aim3D.zombieRig({position:t.world3d.position,alpha:t.a,zombie:zombiePayload(t)}),p=t.world3d.position,yaw=targetYaw(t),c=Math.cos(yaw),s=Math.sin(yaw);
+  const w=q=>[p[0]+q[0]*c+q[2]*s,p[1]+q[1],p[2]-q[0]*s+q[2]*c];
+  return [
+    {part:'head',position:w(rig.head.c),radius:rig.head.r,score:HUMAN_TARGET.headScore},
+    {part:'body',position:w(rig.torso.c),rx:rig.torso.rx,ry:rig.torso.ry,rz:rig.torso.rz,score:HUMAN_TARGET.bodyScore},
+    ...[...rig.arms,...rig.legs].map(l=>({part:'limb',position:w(l.hit.c),rx:l.hit.rx,ry:l.hit.ry,rz:l.hit.rz,score:0}))
+  ];
+}
 function humanRegions(t,camera=cameraOpts()){
   if(!t?.world3d||t.targetType==='drone')return [];
   const p=t.world3d.position,pose=t.humanMotion||{offset:0,crouchBlend:0},foot=p[1]+(pose.offset||0),height=HUMAN_TARGET.height*Math.max(.015,Math.min(1,t.a??1)),crouch=clamp(pose.crouchBlend||0,0,1);
@@ -381,13 +393,13 @@ function humanRegions(t,camera=cameraOpts()){
   /*
   if(!t.humanMotion){const r=t.world3d.radius*Math.max(.015,Math.min(1,t.a??1)),projection=Aim3D.projectPoint(p,camera);if(!projection?.visible||projection.depth<=.05)return [];const radius=r*W/(2*Math.tan(camera.fov*Math.PI/360)*projection.depth);return [{part:'body',position:p,x:projection.x,y:projection.y,depth:projection.depth,sx:radius,sy:radius,radius,score:HUMAN_TARGET.bodyScore}];}
   */
-  const parts=[
+  const parts=t.targetType==='zombie'?zombieParts(t):[
     {part:'head',position:[p[0],foot+height*(HUMAN_TARGET.headCenter-HUMAN_TARGET.crouchHeadDrop*crouch),p[2]],radius:HUMAN_TARGET.headRadius*height,score:HUMAN_TARGET.headScore},
     {part:'body',position:[p[0],foot+height*(HUMAN_TARGET.bodyCenter-HUMAN_TARGET.crouchBodyDrop*crouch),p[2]],rx:HUMAN_TARGET.torsoWidth*height*.5,ry:HUMAN_TARGET.torsoHeight*height*.5*(1-HUMAN_TARGET.crouchTorsoShorten*crouch),rz:HUMAN_TARGET.torsoDepth*height*.5,score:HUMAN_TARGET.bodyScore}
   ];
   // 2026-12-15: renderer3d.js rotates the mesh with target.yaw, not worldMove.yaw.
   const yaw=targetYaw(t);
-  return parts.map(q=>{const projection=Aim3D.projectPoint(q.position,camera);if(!projection||!projection.visible||projection.depth<=.05)return null;const focal=W/(2*Math.tan(camera.fov*Math.PI/360)),relativeYaw=camera.yaw*Math.PI/180+yaw,projectedRadius=q.part==='body'?Math.hypot(q.rx*Math.cos(relativeYaw),q.rz*Math.sin(relativeYaw)):q.radius,sx=projectedRadius*focal/projection.depth,sy=(q.radius||q.ry)*focal/projection.depth;return {...q,yaw,x:projection.x,y:projection.y,depth:projection.depth,sx,sy,radius:Math.max(sx,sy)};}).filter(Boolean);
+  return parts.map(q=>{const projection=Aim3D.projectPoint(q.position,camera);if(!projection||!projection.visible||projection.depth<=.05)return null;const focal=W/(2*Math.tan(camera.fov*Math.PI/360)),relativeYaw=camera.yaw*Math.PI/180+yaw,projectedRadius=q.part!=='head'?Math.hypot(q.rx*Math.cos(relativeYaw),q.rz*Math.sin(relativeYaw)):q.radius,sx=projectedRadius*focal/projection.depth,sy=(q.radius||q.ry)*focal/projection.depth;return {...q,yaw,x:projection.x,y:projection.y,depth:projection.depth,sx,sy,radius:Math.max(sx,sy)};}).filter(Boolean);
 }
 // Convert a screen-space pellet to a world-space ray using the same camera basis as the renderer.
 function screenRay(x,y,camera){
@@ -1013,7 +1025,7 @@ function fire() {
     let firstZone=null;
     for(const contact of hitTargets){
       const t=contact.t,r=contact.radius,q=contact.d/r;
-      if(t.targetType==='zombie'){if(contact.part==='head')st.headshots++;else st.bodyHits++;if(!firstZone)firstZone={zone:contact.part==='head'?'ヘッドショット':'胴体',pts:0,zombie:true};for(const c of pelletContacts.filter(v=>v.t===t)){if(t.marks.length<8)t.marks.push({position:Aim3D.pointFromScreen(c.pelletX,c.pelletY,c.depth,shotCamera)});}continue;}
+      if(t.targetType==='zombie'){if(contact.part==='head')st.headshots++;else st.bodyHits++;if(!firstZone)firstZone={zone:contact.part==='head'?'ヘッドショット':contact.part==='limb'?'四肢':'胴体',pts:0,zombie:true};for(const c of pelletContacts.filter(v=>v.t===t)){if(t.marks.length<8)t.marks.push({position:Aim3D.pointFromScreen(c.pelletX,c.pelletY,c.depth,shotCamera)});}continue;}
       if(t.targetType!=='drone'){if(contact.part==='head')st.headshots++;else st.bodyHits++;}
       const basePts=t.targetType==='drone'?(q<=.33?150:q<=.66?100:50):contact.part==='head'?HUMAN_TARGET.headScore:HUMAN_TARGET.bodyScore,pts=basePts+(t.targetType==='drone'?50:0);
       const zone=t.targetType==='drone'?(basePts===150?'中心':basePts===100?'有効':'外周'):(contact.part==='head'?'ヘッドショット':'胴体');
@@ -1106,7 +1118,7 @@ function render(){
     inspect:G.inspectT>0?Math.sin(Math.PI*(1-G.inspectT/1.4)):0,tracers:G.tracers||[],
     targetColor:G.gameMode==='zombie'?'#5f7355':(C.targetColor||DEF_CFG.targetColor),
     // 2026-12-15: hitbox and renderer now consume the same target yaw; preserve drone path yaw as fallback.
-  targets:G.targets.filter(t=>t.world3d).map(t=>({position:t.world3d.position,radius:t.world3d.radius,kind:t.kind,targetType:t.targetType,yaw:targetYaw(t),humanMotion:t.humanMotion,humanShape:HUMAN_TARGET,trackHp:t.trackHp,trackHpMax:t.trackHpMax,alpha:tScale(t),marks:t.marks}))});
+  targets:G.targets.filter(t=>t.world3d).map(t=>({position:t.world3d.position,radius:t.world3d.radius,kind:t.kind,targetType:t.targetType,yaw:targetYaw(t),humanMotion:t.humanMotion,humanShape:HUMAN_TARGET,trackHp:t.trackHp,trackHpMax:t.trackHpMax,alpha:tScale(t),marks:t.marks,zombie:zombiePayload(t)}))});
   updateCrosshair();return true;
 }
 

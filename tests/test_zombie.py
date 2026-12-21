@@ -333,6 +333,51 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('低・高品質でも夜間描画が成立しエラーなし', not errs and p.evaluate('Aim3D.info().nightSky') is True, errs)
     p.evaluate("Aim3D.render({ quality: 'standard', targets: [], boundary: null })")
     check('夜フラグなしの描画では夜空を描かない（AIM練習の昼間環境は不変）', p.evaluate('Aim3D.info().nightSky') is False)
+    p.evaluate("window.Z = o => Object.assign({ state: 'approach', stateT: 0, attackLength: .7, dyingT: 0, dyingDuration: .5, stagger: 0, runner: false, walkPhase: 0, variant: { skin: .1, cloth: .1, build: 1 } }, o)")
+    # ---- 人型ゾンビ（フェーズ4）: 関節リグ・部位判定・歩行/攻撃/倒れ込み ----
+    parts = p.evaluate("humanRegions(G.targets.find(v => v.id === %d)).map(r => r.part).sort()" % zid)
+    check('ゾンビの部位は頭1・胴体1・四肢4（腕2＋脚2）に分かれる', parts == ['body', 'head', 'limb', 'limb', 'limb', 'limb'], parts)
+    rig = p.evaluate("""(() => { const z = G.targets.find(v => v.id === %d), r = Aim3D.zombieRig({ alpha: 1, zombie: zombiePayload(z) });
+      return { head: r.head.c[1], torso: r.torso.c[1], knee: r.legs[0].kn[1], hand: r.arms[0].ha[2], s: r.s }; })()""" % zid)
+    check('リグの高さ関係: 頭＞胴体＞膝、腕は前方へ伸びる（見た目と判定が同じ姿勢計算）', rig['head'] > rig['torso'] > rig['knee'] > 0 and rig['hand'] > 0.2, rig)
+    legs = p.evaluate("""(ph) => { const f = Aim3D.zombieRig({ alpha: 1, zombie: Z({ walkPhase: ph }) });
+      return [f.legs[0].an[2], f.legs[1].an[2]]; }""", 0.9)
+    legs2 = p.evaluate("""(ph) => { const f = Aim3D.zombieRig({ alpha: 1, zombie: Z({ walkPhase: ph }) });
+      return [f.legs[0].an[2], f.legs[1].an[2]]; }""", 0.9 + 3.14159)
+    check('歩行位相で脚が交互に前後する（左右の足の前後位置が反転）', abs(legs[0] - legs2[1]) < 1e-6 and abs(legs[0] - legs[1]) > 0.05, [legs, legs2])
+    fall = p.evaluate("""(() => { const a = Aim3D.zombieRig({ alpha: 1, zombie: Z({ state: 'dying', dyingT: .5 }) }), b = Aim3D.zombieRig({ alpha: 1, zombie: Z({}) });
+      return { up: b.head.c[1], down: a.head.c[1] }; })()""")
+    check('撃破時は倒れ込み、頭の位置が地面近くまで下がる', fall['down'] < fall['up'] * 0.3, fall)
+    pw = p.evaluate("(() => { const r = [{ s: 'approach' }, { s: 'attack', t: .35 }].map(o => Aim3D.zombieRig({ alpha: 1, zombie: Z({ state: o.s, stateT: o.t }) })); return [r[0].arms[0].ha[2], r[1].arms[0].ha[2]]; })()")
+    check('攻撃モーションで腕が前に突き出る', pw[1] > pw[0], pw)
+    build = p.evaluate("(() => { const a = Aim3D.zombieRig({ alpha: 1, zombie: Z({ variant: { skin: .1, cloth: .1, build: .9 } }) }), b = Aim3D.zombieRig({ alpha: 1, zombie: Z({ variant: { skin: .1, cloth: .1, build: 1.1 } }) }); return [a.head.c[1], b.head.c[1]]; })()")
+    check('個体差(build)で体格が変わり、判定も同じ縮尺に従う', build[1] > build[0])
+    run = p.evaluate("(() => [false, true].map(r => Aim3D.zombieRig({ alpha: 1, zombie: Z({ runner: r }) }).head.c[2]))()")
+    check('走る個体は歩行個体より前傾が強い（頭が前に出る）', run[1] > run[0], run)
+    # 部位ダメージ: 頭 > 胴体 > 四肢（拳銃）
+    zero_spread(p)
+    p.evaluate("G.targets = G.targets.filter(v => v.targetType !== 'zombie')")
+    res = {}
+    for part in ('limb', 'body', 'head'):
+        q = put_zombie(p, 0, 7 - 6, speed=0.0)
+        p.evaluate('__aim.test.stopLoop()')
+        pos = p.evaluate("""([id, part]) => { const q = G.targets.find(v => v.id === id), r = humanRegions(q).filter(v => v.part === part)[0]; return r ? { x: r.x, y: r.y } : null; }""", [q, part])
+        aim_at(p, pos['x'], pos['y'])
+        fire(p)
+        res[part] = p.evaluate("(id) => { const q = G.targets.find(v => v.id === id); return q.hp; }", q)
+        p.evaluate("(id) => { G.targets = G.targets.filter(v => v.id !== id); }", q)
+    check('部位でダメージ倍率が変わる: 頭 > 胴体 > 四肢', res['head'] < res['body'] < res['limb'] <= 100, res)
+    base = p.evaluate('__aim.ZombieMode.CFG.weaponDamage[__aim.C.weapon]')
+    check('四肢ダメージは設定の倍率(0.6)に従う（突撃銃30→18）', abs((100 - res['limb']) - base * p.evaluate('__aim.ZombieMode.CFG.limbMultiplier')) < 1e-6, [res, base])
+    # 描画: 人型モデルが三角形を持つ（カプセル1個ではない）
+    zid2 = put_zombie(p, 0, 7 - 5, speed=0.0)
+    p.evaluate('__aim.test.render()')
+    check('人型ゾンビ描画でエラーなし・接地影あり', not errs and p.evaluate('Aim3D.info().targetShadows') >= 1, errs)
+    close_ctx(ctx)
+    ctx, p, errs, reqs = new_page(b)
+    zstart(p)
+    p.evaluate("(() => { for (const st of ['approach','attack','retreat']) { const q = __aim.ZombieMode.makeZombie(__aim.zombie(), { x: 0, z: 2 }, () => .5, targetGroundY); q.st = 'on'; q.a = 1; q.state = st; q.stateT = .3; q.variant = { skin: st === 'attack' ? .9 : .1, cloth: st === 'retreat' ? .9 : .1, build: 1 }; G.targets.push(q); } const d = __aim.ZombieMode.makeZombie(__aim.zombie(), { x: 1, z: 2 }, () => .5, targetGroundY); d.st = 'on'; d.state = 'dying'; d.dead = true; d.dyingT = .25; d.a = .6; d.variant = { skin: .9, cloth: .9, build: 1 }; G.targets.push(d); __aim.test.render(); })()")
+    check('全状態（接近・攻撃・後退・死亡）の人型を描画してもエラーなし', not errs, errs)
     close_ctx(ctx)
     ctx, p, errs, reqs = new_page(b)
     check('AIM練習モードの背景は昼の空のまま（nightクラスなし）', not p.evaluate("document.querySelector('#world3d').classList.contains('night')") and start(p) and not p.evaluate("document.querySelector('#world3d').classList.contains('night')"))

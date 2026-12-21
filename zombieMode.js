@@ -27,6 +27,7 @@
     zombieHp: 100,
     headMultiplier: 2.5,        // 部位ごとのダメージ倍率（調整可能）
     bodyMultiplier: 1,
+    limbMultiplier: 0.6,        // 四肢（腕・脚）
     attackDuration: 0.7,        // 侵入後の攻撃動作時間
     retreatDuration: 2.5,       // 侵入後に陣地外へ離脱する時間
     dyingDuration: 0.5,         // 倒れ込み時間（その後フェードアウトして消滅）
@@ -132,7 +133,7 @@
       state: 'approach', stateT: 0,
       speed, runner, turnRate: 2.4 + rng() * 1.6, attackLength: CFG.attackDuration * (0.85 + rng() * 0.3),
       inside: false, pendingIntrusion: false, lastIntrusionT: -Infinity,
-      stagger: 0, dead: false, dyingT: 0,
+      stagger: 0, dead: false, dyingT: 0, walkPhase: rng() * 2 * Math.PI,
       variant: { skin: rng(), cloth: rng(), build: 0.92 + rng() * 0.16 } // 見た目の個体差（描画側で利用）
     };
     return z;
@@ -141,7 +142,7 @@
   /* ---- 被弾 ---- */
   function damageFor(weaponId, part) {
     const base = CFG.weaponDamage[weaponId] != null ? CFG.weaponDamage[weaponId] : CFG.weaponDamage.assault;
-    const mult = part === 'head' ? CFG.headMultiplier : CFG.bodyMultiplier;
+    const mult = part === 'head' ? CFG.headMultiplier : part === 'limb' ? CFG.limbMultiplier : CFG.bodyMultiplier;
     return base * mult;
   }
   function damageZombie(state, z, amount) {
@@ -222,6 +223,7 @@
       }
       const sl = Math.hypot(sx, sz);
       if (sl > 1e-6) { const cap = Math.max(step, z.speed * dt) * 0.6, m = Math.min(cap, sl * z.speed * dt); nx += sx / sl * m; nz += sz / sl * m; }
+      z.walkPhase += Math.hypot(nx - pos[0], nz - pos[2]) / 1.25 * 2 * Math.PI; // 1歩幅(1.25m)で1周期: 移動量に同期させ足の滑りを防ぐ
       pos[0] = nx; pos[2] = nz; pos[1] = env.groundY ? env.groundY(nx, nz) : pos[1];
       z.yaw = z.heading;
       z.world3d.distance = Math.hypot(nx - yard.cx, nz - yard.cz);
