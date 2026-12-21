@@ -50,6 +50,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 /* ---- ゾンビモード（2026-12-16 追加）---- */
 .gmodes{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:6px 0 4px}
 .gmodes button{padding:12px 6px;font-weight:700}
+#world3d.night{background:linear-gradient(#02040b 0%,#07101f 45%,#17233d 100%)} /* ゾンビモード専用の夜空（地平線は完全な黒にしない） */
 #zHud{left:50%;top:10px;transform:translateX(-50%);min-width:300px;text-align:center}
 #zHud .zrow{display:flex;gap:14px;justify-content:center;font-size:13px;margin-top:3px}
 #zHpBar{height:12px;background:#34372c;border:1px solid #7c8068;border-radius:6px;overflow:hidden;margin:3px 0}
@@ -1096,8 +1097,9 @@ function updateCrosshair(){
 }
 function render(){
   if(!Aim3D?.supported){updateCrosshair();return false;}
+  const night=G.gameMode==='zombie';$('world3d').classList.toggle('night',night);
   const cam=cameraOpts();
-  Aim3D.render({...cam,quality:S.quality||'standard',boundary:areaBounds(),weapon:activeWeaponId(),
+  Aim3D.render({...cam,night,quality:S.quality||'standard',boundary:areaBounds(),weapon:activeWeaponId(),
     kick:S.recoil?G.rec*S.recoilAmt:0,flash:S.flash?G.flash:0,shake:S.shake?G.shake:0,
     explosions:S.hitExplosion?G.explosions:[],
     ads:G.ads,reload:G.reloadT>0?1-G.reloadT/G.reloadDuration:0,

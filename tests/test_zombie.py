@@ -314,5 +314,27 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     info = p.evaluate('Aim3D.info()')
     check('WebGLでゾンビが描画される（接地影が生成される）', info.get('supported') is True and info.get('targetShadows', 0) >= 1, info.get('targetShadows'))
     check('ゾンビモードでもWebGL専用（2Dフォールバックなし）', not errs, errs)
+    # ---- 夜空・月・星（フェーズ3） ----
+    check('ゾンビモードは夜空（#world3dにnight）で描画され、月と星(260個)が生成される', p.evaluate("document.querySelector('#world3d').classList.contains('night')") and info.get('nightSky') is True and info.get('moon') is True and info.get('stars') == 260, (info.get('nightSky'), info.get('moon'), info.get('stars')))
+    moon = p.evaluate("""(() => {
+      const d = [-.40, .30, -.86], l = Math.hypot(...d), out = {};
+      for (const yaw of [0, 90, 180, 270]) {
+        G.view.x = yaw * __aim.test.pixelsPerDegree(); __aim.test.clampView();
+        const c = cameraOpts(), e = [G.player.x, 1.7, 7 + G.player.z];
+        const k = Aim3D.projectPoint([e[0] + d[0] / l * 298, e[1] + d[1] / l * 298, e[2] + d[2] / l * 298], c);
+        out[yaw] = { visible: !!k.visible, x: k.x };
+      }
+      G.view.x = 0; __aim.test.clampView();
+      return out; })()""")
+    check('月はワールド固定: 正面を向くと見え、背面(180度)では視界外。視点回転で夜空が消えない', moon['0']['visible'] is True and moon['180']['visible'] is False and moon['0']['x'] < 640, moon)
+    p.evaluate("(() => { __aim.test.render(); })()")
+    p.evaluate("Aim3D.render({ quality: 'low', night: true, targets: [], boundary: null, yaw: 1, pitch: .2 })")
+    p.evaluate("Aim3D.render({ quality: 'high', night: true, targets: [], boundary: null, yaw: 3, pitch: -.2 })")
+    check('低・高品質でも夜間描画が成立しエラーなし', not errs and p.evaluate('Aim3D.info().nightSky') is True, errs)
+    p.evaluate("Aim3D.render({ quality: 'standard', targets: [], boundary: null })")
+    check('夜フラグなしの描画では夜空を描かない（AIM練習の昼間環境は不変）', p.evaluate('Aim3D.info().nightSky') is False)
+    close_ctx(ctx)
+    ctx, p, errs, reqs = new_page(b)
+    check('AIM練習モードの背景は昼の空のまま（nightクラスなし）', not p.evaluate("document.querySelector('#world3d').classList.contains('night')") and start(p) and not p.evaluate("document.querySelector('#world3d').classList.contains('night')"))
     close_ctx(ctx)
     return
