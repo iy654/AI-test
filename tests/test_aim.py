@@ -1,8 +1,18 @@
-import json, sys, time, math
+import atexit, json, os, sys, time, math
+from functools import partial
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from threading import Thread
 from playwright.sync_api import sync_playwright
 from v8_coverage import legacy_merge, merge_precise_coverage
 
-URL = 'file://' + __import__('os').path.abspath(__import__('os').path.join(__import__('os').path.dirname(__file__), '..', 'index.html')) + ''
+# 2026-12-16: file://ではlocalStorageの永続性が保証されないため、実ブラウザ同様のHTTP localhost配信で回帰テストする。
+_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+_HTTP_SERVER = ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, directory=_REPO_ROOT))
+Thread(target=_HTTP_SERVER.serve_forever, daemon=True).start()
+# atexitは後登録から実行されるため、先にshutdown、続いてsocket closeとなる。
+atexit.register(_HTTP_SERVER.server_close)
+atexit.register(_HTTP_SERVER.shutdown)
+URL = f'http://127.0.0.1:{_HTTP_SERVER.server_port}/index.html'
 RESULTS = []
 COVERAGE_DATA = []
 COVERAGE_SESSIONS = {}
@@ -29,8 +39,10 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720), init_script=None)
     s.update(settings or {})
     c = {'mode': 'flick', 'time': 8, 'diff': 'normal', 'move': 'none', 'freq': 'mid', 'droneEnabled': False}
     c.update(cfg or {})
-    # 2026-12-15: file:// の再読込で window.name が初期化される環境があるため、テスト初期値の二重投入防止には同一タブで再読込後も維持される sessionStorage を使用する。
-    page.add_init_script("window.__aimTestMode = true; if (window.name !== '__aim_test_seeded') { localStorage.setItem('aimtrainer.settings.v1', %s); localStorage.setItem('aimtrainer.config.v1', %s); localStorage.setItem('aimtrainer.drone-visible-v2','1'); window.name='__aim_test_seeded'; }" % (json.dumps(json.dumps(s)), json.dumps(json.dumps(c))))
+    # 2026-12-16 16:13 JST: file://用のwindow.name初期値ガードはHTTP localhost移行で不要。旧方式は再利用しない理由を残してコメントアウト。
+    # page.add_init_script("window.__aimTestMode = true; if (window.name !== '__aim_test_seeded') { localStorage.setItem('aimtrainer.settings.v1', %s); localStorage.setItem('aimtrainer.config.v1', %s); localStorage.setItem('aimtrainer.drone-visible-v2','1'); window.name='__aim_test_seeded'; }" % (json.dumps(json.dumps(s)), json.dumps(json.dumps(c))))
+    # 2026-12-16: sessionStorageで初期値投入を一度に限定し、HTTP localhost上のlocalStorage実データを再読込後も検証する。
+    page.add_init_script("window.__aimTestMode = true; if (sessionStorage.getItem('__aim_test_seeded') !== '1') { localStorage.setItem('aimtrainer.settings.v1', %s); localStorage.setItem('aimtrainer.config.v1', %s); localStorage.setItem('aimtrainer.drone-visible-v2','1'); sessionStorage.setItem('__aim_test_seeded','1'); }" % (json.dumps(json.dumps(s)), json.dumps(json.dumps(c))))
     if init_script: page.add_init_script(init_script)
     # Keep test-only helpers available after page.reload(); the helper resolves
     # game functions at call time, after the application scripts have loaded.
@@ -109,18 +121,52 @@ def coverage_report():
 
 def st(page): return page.evaluate('__aim.state()')
 def tg(page): return page.evaluate('__aim.targets()')
+# 2026-12-16: CIのソフトウェアWebGL描画負荷でrequestAnimationFrameが間引かれ、
+# 実時間待機だけではゲーム内時計が進まず、開始/終了/モードのテストが誤って失敗していた。
+# テスト時はアプリ本体のupdate(dt)を固定刻みで進め、実時間やGPU描画速度に依存しない。
+def advance_game(page, seconds, step=0.05):
+    page.evaluate("""([seconds,step]) => {
+      let remaining=seconds;
+      while(remaining>1e-9){
+        const dt=Math.min(step,remaining);
+        __aim.test.update(dt);
+        remaining-=dt;
+      }
+      __aim.test.updateHUD();
+    }""", [seconds,step])
+
 def wait_phase(page, ph, timeout=15):
-    t0 = time.time()
-    while time.time() - t0 < timeout:
-        if st(page)['phase'] == ph: return True
-        page.wait_for_timeout(50)
-    return False
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        reached = page.evaluate("""(phase) => {
+          if(G.phase===phase)return true;
+          for(let i=0;i<5;i++){
+            __aim.test.update(.05);
+            if(G.phase===phase)return true;
+          }
+          __aim.test.updateHUD();
+          return G.phase===phase;
+        }""", ph)
+        if reached: return True
+        page.wait_for_timeout(10)
+    return st(page)['phase'] == ph
+
 def wait_target(page, timeout=6):
-    t0 = time.time()
-    while time.time() - t0 < timeout:
-        ts = [t for t in tg(page) if t['st'] == 'on']
-        if ts: return ts[0]
-        page.wait_for_timeout(30)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        found = page.evaluate("""() => {
+          if(G.targets.some(t=>t.st==='on'))return true;
+          for(let i=0;i<5;i++){
+            __aim.test.update(.05);
+            if(G.targets.some(t=>t.st==='on'))return true;
+          }
+          __aim.test.updateHUD();
+          return G.targets.some(t=>t.st==='on');
+        }""")
+        if found:
+            ts = [t for t in tg(page) if t['st'] == 'on']
+            if ts:return ts[0]
+        page.wait_for_timeout(10)
     return None
 def aim_at(page, x, y):
     # カーソル座標ではなく、視点を動かして指定した画面座標を中央へ移す
@@ -343,7 +389,8 @@ def run(playwright_browser):
     p.wait_for_timeout(300)
     shoot(p)
     r0 = st(p)['rec']
-    p.wait_for_timeout(400)
+    # 2026-12-16: 低FPSのCIで実時間sleepに依存せず、ゲーム内400msを固定刻みで進めて反動回復を検証する。
+    advance_game(p, 0.4)
     r1 = st(p)['rec']
     check('反動は発射直後に発生し一定時間で戻る', r0 > 0.5 and r1 == 0, (r0, r1))
     # ---- 3. 一時停止 ----
@@ -395,8 +442,15 @@ def run(playwright_browser):
     # ---- 5. 終了→リザルト→再挑戦 ----
     check('制限時間で終了しリザルト表示', wait_phase(p, 'result', 15) and p.is_visible('#result'))
     r = p.evaluate('G.last')
-    check('命中+ミス=射撃数、命中率が正しい', r['hits'] + r['misses'] == r['shots'] and abs(r['acc'] - r['hits'] / r['shots'] * 100) < 1e-6, (r['hits'], r['misses'], r['shots'], r['acc']))
-    check('リザルトに主要項目が表示される', all(k in p.inner_text('#rTable') for k in ['合計スコア', '命中数', '射撃数', '命中率', '平均反応時間', '平均命中誤差']))
+    # 2026-12-16: 結果未生成時のNone参照で後続検証が例外終了しないよう、
+    # セッション終了そのものを先に判定し、結果未生成自体を明示的な失敗として記録する。
+    check('結果データが生成される', r is not None, r)
+    check('命中+ミス=射撃数、命中率が正しい',
+          r is not None and r['hits'] + r['misses'] == r['shots'] and
+          (r['shots'] == 0 and r['acc'] == 0 or r['shots'] > 0 and abs(r['acc'] - r['hits'] / r['shots'] * 100) < 1e-6),
+          r if r is not None else 'G.last is None')
+    check('リザルトに主要項目が表示される',
+          p.is_visible('#result') and all(k in p.inner_text('#rTable') for k in ['合計スコア', '命中数', '射撃数', '命中率', '平均反応時間', '平均命中誤差']))
     check('ループ停止(終了時にアニメーションループ停止)', not st(p)['raf'])
     check('履歴がlocalStorageに保存される', len(p.evaluate('__aim.loadHist()')) == 1)
     p.click('#btnRetry')
@@ -404,7 +458,7 @@ def run(playwright_browser):
     check('2回目も正常にrunningへ', wait_phase(p, 'running', 12))
     check('2回目で標的が出現し統計がリセットされる', wait_target(p) is not None and st(p)['stats']['shots'] == 0)
     check('Escで中止→メニューへ戻れる', (p.keyboard.press('Escape') or True) and (p.click('#btnQuit') or True) and st(p)['phase'] == 'menu' and p.is_visible('#menu'))
-    check('エラー・外部通信なし(1)', not errs and all(u.startswith('file:') or u.startswith('data:') or u.startswith('blob:') for u in reqs), (errs, [u for u in reqs if not u.startswith('file:')]))
+    check('エラー・外部通信なし(1)', not errs and all(u.startswith('http://127.0.0.1:') or u.startswith('data:') or u.startswith('blob:') for u in reqs), (errs, [u for u in reqs if not u.startswith('file:')]))
     close_ctx(ctx)
 
     # WebGL-unavailable fallback is a supported runtime path and must remain error-free.

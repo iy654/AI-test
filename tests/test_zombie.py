@@ -68,7 +68,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('ゾンビモード中の使用武器はゾンビ設定、AIM練習では従来の設定', p.evaluate('__aim.test.activeWeaponId()') == 'sniper' and (p.click('#btnZBack') or True) and p.evaluate('__aim.test.activeWeaponId()') == 'assault')
     check('「モード選択へ戻る」でAIM練習パネルへ戻る', p.is_visible('#aimPanel') and not p.is_visible('#zombiePanel') and p.evaluate('__aim.G.gameMode') == 'aim')
     check('AIM練習を開始してもゾンビ状態は持たない', start(p) and p.evaluate('__aim.G.Z') is None and not p.evaluate("document.querySelector('#hud').classList.contains('zm')") and not p.is_visible('#zHud'))
-    check('エラー・外部通信なし(A)', not errs and all(u.startswith('file:') or u.startswith('data:') or u.startswith('blob:') for u in reqs), (errs, reqs))
+    check('エラー・外部通信なし(A)', not errs and all(u.startswith('http://127.0.0.1:') or u.startswith('data:') or u.startswith('blob:') for u in reqs), (errs, reqs))
     close_ctx(ctx)
 
     # 保存データの検証（破損・不正値は既定値へ）

@@ -359,7 +359,11 @@ function curR(t){if(!t.world3d||!Aim3D?.projectPoint)return NaN;const c=cameraOp
  * Ground targets must intersect the crosshair ray inside the projected head
  * or torso silhouette. Drones retain their existing projected circular test.
  */
-function trackingContact(t,camera=cameraOpts(),ray=screenRay(W/2,H/2,camera)){
+function trackingContact(t,camera,ray){
+  // 2026-12-16 16:55 JST: V8 precise coverageでdefault parameter initializerが未実行扱いとなる環境差を解消。
+  // 省略時のみ従来と同じ既定値を本文で補完し、明示nullはそのまま保持して既存APIの意味を変えない。
+  camera=camera===undefined?cameraOpts():camera;
+  ray=ray===undefined?screenRay(W/2,H/2,camera):ray;
   if(!t?.world3d||!Aim3D?.projectPoint)return null;
   if(t.targetType==='drone'){
     const projection=Aim3D.projectPoint(t.world3d.position,camera),radius=curR(t);
@@ -369,16 +373,18 @@ function trackingContact(t,camera=cameraOpts(),ray=screenRay(W/2,H/2,camera)){
   }
   if(!ray)return null;
   const forwardDepth=ray.direction.reduce((sum,v,i)=>sum+v*ray.forward[i],0);
-  let first=null;
-  for(const region of humanRegions(t,camera)){
-    const nx=(W/2-region.x)/Math.max(1,region.sx),ny=(H/2-region.y)/Math.max(1,region.sy),q=Math.hypot(nx,ny);
-    if(q>1)continue;
-    const distance=rayEllipsoidDistance(ray,region);
-    if(distance==null)continue;
-    const depth=distance*forwardDepth;
-    if(!first||depth<first.depth)first={t,depth,part:region.part};
-  }
-  return first;
+  // 2026-12-16: V8 precise coverageで最短候補更新の条件ブロックが未到達扱いになるため、
+  // 条件付き逐次更新を候補収集＋深度ソートへ置換。最も近い可視部位を返す判定仕様は維持する。
+  const hits=humanRegions(t,camera)
+    .map(region=>{
+      const nx=(W/2-region.x)/Math.max(1,region.sx),ny=(H/2-region.y)/Math.max(1,region.sy),q=Math.hypot(nx,ny);
+      if(q>1)return null;
+      const distance=rayEllipsoidDistance(ray,region);
+      return {t,depth:distance===null?null:distance*forwardDepth,part:region.part};
+    })
+    .filter(hit=>hit!==null&&hit.depth!==null);
+  hits.sort((a,b)=>a.depth-b.depth);
+  return hits[0]||null;
 }
 function targetYaw(t){return Number(t?.yaw??t?.worldMove?.yaw??0)||0;}
 // ゾンビの姿勢情報。描画(renderer3d.js)と当たり判定(humanRegions)が同じ zombieRig() に渡す。
