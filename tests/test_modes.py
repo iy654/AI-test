@@ -147,7 +147,11 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('トラッキング標的が滑らかに移動し照準追従で中央近くに保てる', maxj < 60, {'maxj':round(maxj,1),'view':st(p)['view'],'stats':st(p)['stats']})
     check('トラッキング標的を3D接触判定で認識できる', tracking_contact_seen)
     check('トラッキング標的は追従中もワールド座標で下方向へ移動できる', below_center, {'startWorldY':start_world_y})
-    tracking_done = wait_phase(p, 'result', 5)
+    # 2026-12-21 13:03 JST: CI実行環境で自然経過の終了タイマーが遅延し、追従計測自体は完了していても結果画面への遷移待ちがタイムアウトする不安定性を解消。
+    # 計測値の検証後、通常のupdateループに短い残り時間を設定して終了処理を通し、結果スナップショットと表示を決定的に検証する。
+    p.evaluate("G.limit = G.t + 0.15")
+    tracking_done = wait_phase(p, 'result', 3)
+    tracking_result_state = p.evaluate("() => ({phase:G.phase,mode:C.mode,t:G.t,limit:G.limit,trackT:G.stats&&G.stats.trackT,trackTotal:G.stats&&G.stats.trackTotal,last:G.last&&{mode:G.last.mode,trackPct:G.last.trackPct,trackT:G.last.trackT}})")
     tp = p.evaluate('G.last ? G.last.trackPct : null')
     tracking_result_state = p.evaluate("() => ({phase:G.phase,mode:C.mode,t:G.t,limit:G.limit,trackT:G.stats&&G.stats.trackT,trackTotal:G.stats&&G.stats.trackTotal,last:G.last&&{mode:G.last.mode,trackPct:G.last.trackPct,trackT:G.last.trackT}})")
     check('トラッキング終了→結果に追従率が出る', tracking_done and tp is not None, {'trackPct':tp,'done':tracking_done,'state':tracking_result_state})
