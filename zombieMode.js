@@ -29,7 +29,7 @@
     bodyMultiplier: 1,
     limbMultiplier: 0.6,        // 四肢（腕・脚）
     attackDuration: 0.7,        // 侵入後の攻撃動作時間
-    retreatDuration: 2.5,       // 侵入後に陣地外へ離脱する時間
+    // 2026-12-21 変更: 侵入後は離脱せずその場に停止して攻撃を繰り返す（攻撃周期は reentryCooldown）。旧 retreatDuration(離脱→再侵入方式)は廃止。
     dyingDuration: 0.5,         // 倒れ込み時間（その後フェードアウトして消滅）
     staggerDuration: 0.18,      // 被弾時の怯み
     zombieRadius: 0.35,
@@ -183,7 +183,7 @@
    * 戻り値: { intrusions: 今フレームでダメージが成立した回数, gameOverNow: このフレームで初めてgameOverになったか }
    */
   function stepZombies(state, zombies, dt, env) {
-    const out = { intrusions: 0, gameOverNow: false };
+    const out = { intrusions: 0, gameOverNow: false, sources: [] }; // sources: 今回ダメージを与えたゾンビの[x,z]（被弾方向表示用）
     if (state.phase === 'gameOver' || !(dt > 0)) return out;
     state.t += dt;
     state.damageFlash = Math.max(0, state.damageFlash - dt);
@@ -201,20 +201,17 @@
       }
       z.stateT += dt;
       z.stagger = Math.max(0, z.stagger - dt);
-      // 目標：接近=陣地中心 / 攻撃=プレイヤー / 離脱=陣地中心から遠ざかる方向
-      let tx = yard.cx, tz = yard.cz, speed = z.speed, away = false;
-      if (z.state === 'attack') { tx = player.x; tz = player.z; speed = z.speed * 0.5; }
-      else if (z.state === 'retreat') { away = true; speed = z.speed * 0.8; }
+      // 目標：接近=陣地中心 / 攻撃=その場に停止してプレイヤーの方を向く
+      let tx = yard.cx, tz = yard.cz, speed = z.speed;
+      if (z.state === 'attack') { tx = player.x; tz = player.z; speed = 0; }
       let dx = tx - pos[0], dz = tz - pos[2];
-      if (away) { dx = -dx; dz = -dz; }
       const dist = Math.hypot(dx, dz);
       const prevHeading = z.heading;
       if (dist > 1e-6) z.heading = turnToward(z.heading, Math.atan2(dx, dz), z.turnRate * dt);
       z.turnVel = (z.heading - prevHeading) / Math.max(dt, 1e-6); // 旋回速度(rad/s): 方向転換モーションに使う
       z.idleT += dt;
       let step = speed * dt * (z.stagger > 0 ? 0.15 : 1);
-      if (z.state === 'attack' && dist < 0.9) step = 0;        // プレイヤー手前で停止（重なりによる振動を避ける）
-      if (!away && z.state === 'approach' && dist < 1e-3) step = 0;
+      if (z.state === 'approach' && dist < 1e-3) step = 0;
       let nx = pos[0], nz = pos[2];
       if (step > 0) { const moved = moveWithAvoidance(z, z.heading, step, env); if (moved) { nx = moved.x; nz = moved.z; } }
       // 簡易分離：近すぎる個体から離れる。1フレームの変位は通常速度の範囲に制限して瞬間移動・速度上昇を防ぐ。
@@ -239,9 +236,7 @@
       // 状態遷移
       if (z.state === 'attack') {
         z.humanMotion.crouchBlend = 0.45 * Math.sin(Math.PI * clamp(z.stateT / z.attackLength, 0, 1)); // 攻撃動作（前傾）
-        if (z.stateT >= z.attackLength) { z.state = 'retreat'; z.stateT = 0; z.humanMotion.crouchBlend = 0; }
-      } else if (z.state === 'retreat') {
-        if (z.stateT >= CFG.retreatDuration && !nowInside) { z.state = 'approach'; z.stateT = 0; }
+        if (z.stateT >= CFG.reentryCooldown) z.pendingIntrusion = true; // 停止したまま次の一撃（攻撃周期ごとに1回だけダメージ）
       }
     }
 
@@ -252,7 +247,7 @@
       if (applied >= CFG.maxIntrusionsPerFrame || now - state.lastDamageT < CFG.damageInterval) break;
       z.pendingIntrusion = false; z.lastIntrusionT = now;
       z.state = 'attack'; z.stateT = 0;
-      state.lastDamageT = now; applied++;
+      state.lastDamageT = now; applied++; out.sources.push([z.world3d.position[0], z.world3d.position[2]]);
       const before = state.hp;
       state.hp = clamp(state.hp - CFG.intrusionDamage, 0, state.maxHp);
       state.damageTaken += before - state.hp; state.damageCount++; state.damageFlash = 0.35;
