@@ -155,6 +155,16 @@ function drawZombie(t,p){const rig=zombieRig(t),v=t.zombie.variant,at=q=>[p[0]+q
  // 脚: ズボン→（個体により）裸の下腿→靴
  for(const l of rig.legs){const hp=at(l.hip),kn=at(l.kn),an=at(l.an),ft=at(l.foot);ball(hp[0],hp[1],hp[2],.08*s,pants,5,8);zSeg(hp,kn,.078*s,.062*s,pants);ball(kn[0],kn[1],kn[2],.062*s,pants,4,6);zSeg(kn,an,.06*s,.045*s,v.cloth>.55?skinDark:pants);ellipsoid(ft[0],ft[1],ft[2],.055*s,.045*s,.13*s,shoe,4,8);}
  targetFrame=null;}
+// 2026-12-21 ゾンビモードの陣地小物（夜のみ・見た目専用で判定/遮蔽なし）: 陣地外周の木柵と、周囲の墓石。AIM練習(昼)では描かない。
+function yardProps(o){const q=o.boundary,zo=7,x0=q.x0-.6,x1=q.x1+.6,z0=zo+q.z0-.6,z1=zo+q.z1+.6,wood=[.20,.15,.11],wood2=[.15,.11,.08],stone=[.30,.32,.36],moss=[.17,.24,.16];let n=0;
+ const post=(x,z)=>{const g=groundY(x,z);box(x,g+.45,z,.09,.9,.09,wood);n++;};
+ const rail=(ax,az,bx,bz)=>{const g=groundY((ax+bx)/2,(az+bz)/2),w=Math.abs(bx-ax)||.05,d=Math.abs(bz-az)||.05;for(const h of [.38,.72])box((ax+bx)/2,g+h,(az+bz)/2,w,.06,d,wood2);};
+ for(let x=x0;x<=x1+1e-6;x+=1){post(x,z0);post(x,z1);}for(let z=z0+1;z<z1-1e-6;z+=1){post(x0,z);post(x1,z);}
+ rail(x0,z0,x1,z0);rail(x0,z1,x1,z1);rail(x0,z0,x0,z1);rail(x1,z0,x1,z1);
+ const cx=(q.x0+q.x1)/2,cz=zo+(q.z0+q.z1)/2;
+ for(let i=0;i<16;i++){const ang=i*2.399963,rad=9.5+(i%5)*1.1,x=cx+Math.sin(ang)*rad,z=cz+Math.cos(ang)*rad,g=groundY(x,z),h=.55+.18*(i%3),w=.38+.06*(i%2);
+  box(x,g+h/2,z,w,h,.1,i%4===0?moss:stone);ellipsoid(x,g+h,z,w/2,.11,.05,i%4===0?moss:stone,3,8);box(x,g+.04,z,w+.2,.08,.32,[.11,.12,.1]);n+=3;}
+ meta.yardProps=n;}
 function drawBoundary(o){const q=o.boundary;if(!q)return;const zoff=7,pts=[[q.x0,zoff+q.z0],[q.x1,zoff+q.z0],[q.x1,zoff+q.z1],[q.x0,zoff+q.z1]],v=[];for(let i=0;i<4;i++){const p=pts[i],n=pts[(i+1)%4],h=(x,z)=>-.12+.1*Math.sin(x*.12+z*.04)+.05*Math.cos(x*.24-z*.07);for(const [x,z] of [p,n])v.push(x,h(x,z)+.09,z,0,1,0,.24,.95,1,.82,.04);}gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,new Float32Array(v));gl.enable(gl.DEPTH_TEST);gl.lineWidth(2);gl.drawArrays(gl.LINES,env,v.length/11);}
 function drawTracers(o,cameraBasis){
  const traces=Array.isArray(o.tracers)?o.tracers:[];
@@ -258,8 +268,8 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
  targetFrame=null;}
  */
  // Heads and torsos are separate world-space meshes; local vertical dimensions are shared with humanRegions().
- meta.targetShadows=0;
- a.length=0;for(const t of o.targets||[]){if(t.targetType==='drone')continue;const p=t.position,r=t.radius,projection=projectPoint(p,o);if(!projection.visible)continue;if(t.targetType==='zombie'){drawZombie(t,p);continue;}const targetGround=groundY(p[0],p[2]);ellipsoid(p[0],targetGround+.024,p[2],r*.62,.012,r*.25,[.105,.12,.095],2,12);meta.targetShadows++;
+ meta.targetShadows=0;meta.yardProps=0;
+ a.length=0;if(o.night&&o.boundary)yardProps(o);for(const t of o.targets||[]){if(t.targetType==='drone')continue;const p=t.position,r=t.radius,projection=projectPoint(p,o);if(!projection.visible)continue;if(t.targetType==='zombie'){drawZombie(t,p);continue;}const targetGround=groundY(p[0],p[2]);ellipsoid(p[0],targetGround+.024,p[2],r*.62,.012,r*.25,[.105,.12,.095],2,12);meta.targetShadows++;
    const shape=t.humanShape||{height:1.7,headCenter:.90,bodyCenter:.38,headRadius:.10,torsoWidth:.32,torsoHeight:.78,torsoDepth:.18,crouchHeadDrop:.22,crouchBodyDrop:.08,crouchTorsoShorten:.34},fade=Math.max(.015,Math.min(1,t.alpha??1)),motion=t.humanMotion||{},crouch=Math.max(0,Math.min(1,motion.crouchBlend||0)),offset=motion.offset||0,size=shape.height*fade,ground=-.12+.1*Math.sin(p[0]*.12+p[2]*.04)+.05*Math.cos(p[0]*.24-p[2]*.07),headR=shape.headRadius*size,torsoW=shape.torsoWidth*size,torsoH=shape.torsoHeight*size*(1-shape.crouchTorsoShorten*crouch),torsoD=shape.torsoDepth*size,bodyY=p[1]+offset+size*(shape.bodyCenter-shape.crouchBodyDrop*crouch),headY=p[1]+offset+size*(shape.headCenter-shape.crouchHeadDrop*crouch);
     const selectedColor=targetColorFromHex(o.targetColor),bodyColor=selectedColor.map(v=>Math.min(1,v*.82)),headColor=selectedColor.map(v=>Math.min(1,v*1.45));
    targetFrame={x:p[0],y:p[1],z:p[2],yaw:t.yaw||0};

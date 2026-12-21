@@ -334,6 +334,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     p.evaluate("Aim3D.render({ quality: 'standard', targets: [], boundary: null })")
     check('夜フラグなしの描画では夜空を描かない（AIM練習の昼間環境は不変）', p.evaluate('Aim3D.info().nightSky') is False)
     p.evaluate("window.Z = o => Object.assign({ state: 'approach', stateT: 0, attackLength: .7, dyingT: 0, dyingDuration: .5, stagger: 0, turnVel: 0, idleT: 0, runner: false, walkPhase: 0, variant: { skin: .1, cloth: .1, build: 1 } }, o)")
+    p.evaluate('__aim.test.render()')
+    props = p.evaluate('Aim3D.info().yardProps')
+    check('ゾンビモードの夜は陣地の木柵と墓石(柵＋墓石)が描かれる', props > 70, props)
+    p.evaluate("Aim3D.render({ quality: 'standard', targets: [], boundary: null })")
+    check('夜でない描画・境界なしでは陣地小物を描かない（AIM練習は不変）', p.evaluate('Aim3D.info().yardProps') == 0)
+    p.evaluate("Aim3D.render({ quality: 'standard', night: true, targets: [], boundary: null })")
+    check('夜でも境界がなければ陣地小物は描かない', p.evaluate('Aim3D.info().yardProps') == 0)
     # ---- 人型ゾンビ（フェーズ4）: 関節リグ・部位判定・歩行/攻撃/倒れ込み ----
     parts = p.evaluate("humanRegions(G.targets.find(v => v.id === %d)).map(r => r.part).sort()" % zid)
     check('ゾンビの部位は頭1・胴体1・四肢4（腕2＋脚2）に分かれる', parts == ['body', 'head', 'limb', 'limb', 'limb', 'limb'], parts)
