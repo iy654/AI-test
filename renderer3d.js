@@ -60,18 +60,18 @@ function buildBurnt(){const r=seeded(777);
  for(const f of FRONTS){ellipsoid(f.x,groundY(f.x,f.z)+.04,f.z,f.len*.62,.05,2.2,[.045,.035,.03],2,12);}
 }
 function flameTongue(x,y,z,r,h,lx,lz,fade){// 下=黄橙の芯 → 中=橙 → 先端=赤、と縦方向に色が変わる炎の舌（根元から傾きが増す）
- const hs=[0,.34,.7],rs=[1,.78,.46],cs=[[1,.8,.28],[1,.46,.06],[.95,.16,.03]],ring=(k)=>{const lean=(hs[k]*hs[k]+.15*hs[k])*h;return Array.from({length:6},(_,i)=>{const t=i*Math.PI/3;return P(x+Math.cos(t)*r*rs[k]+lx*lean,y+hs[k]*h,z+Math.sin(t)*r*rs[k]+lz*lean);});},r0=ring(0),r1=ring(1),r2=ring(2),ap=P(x+lx*h*.9,y+h,z+lz*h*.9);
+ const hs=[0,.38,.78],rs=[1,.86,.4],cs=[[1,.86,.38],[1,.6,.12],[.98,.34,.05]],ring=(k)=>{const lean=(hs[k]*hs[k]+.15*hs[k])*h;return Array.from({length:6},(_,i)=>{const t=i*Math.PI/3;return P(x+Math.cos(t)*r*rs[k]+lx*lean,y+hs[k]*h,z+Math.sin(t)*r*rs[k]+lz*lean);});},r0=ring(0),r1=ring(1),r2=ring(2),ap=P(x+lx*h*.9,y+h,z+lz*h*.9);
  for(let i=0;i<6;i++){const n=(i+1)%6;quad(r0[i],r0[n],r1[n],r1[i],cs[0]);quad(r1[i],r1[n],r2[n],r2[i],cs[1]);tri(r2[i],r2[n],ap,cs[2]);}}
-function drawFires(o){const t=performance.now()/1000,b=basis(o),ex=b.eye[0],ez=b.eye[2];meta.fires=0;targetFrame=null;
+function drawFires(o){const t=performance.now()/1000*.35,b=basis(o),ex=b.eye[0],ez=b.eye[2];meta.fires=0;targetFrame=null;
  const ok=(x,z,lim)=>{const dx=x-ex,dz=z-ez,d2=dx*dx+dz*dz;return d2<lim*lim&&(dx*b.forward[0]+dz*b.forward[2]>-8||d2<400);};
- const tongue=(q,k)=>{const g=groundY(q.x,q.z),fl=1+.32*Math.sin(t*8+q.ph)+.18*Math.sin(t*15+q.ph*1.7),h=q.h*fl,lx=q.lean+.25*Math.sin(t*2.6+q.ph),lz=.2*Math.sin(t*2.1+q.ph*1.3);
-  flameTongue(q.x,g,q.z,q.r,h,lx,lz);meta.fires++;};
+ const tongue=(q,k)=>{const g=groundY(q.x,q.z),fl=1+.1*Math.sin(t*5+q.ph),h=q.h*.5*fl,lx=q.lean*.25+.05*Math.sin(t*2+q.ph),lz=.04*Math.sin(t*1.7+q.ph*1.3);
+  flameTongue(q.x,g,q.z,q.r*1.7,h,lx,lz);meta.fires++;};
  let first=a.length;
- for(const f of FRONTS){if(!ok(f.x,f.z,150))continue;const g=groundY(f.x,f.z);ellipsoid(f.x,g+.06,f.z,f.len*.6,.03,1.6,[1,.3,.05],2,12);for(const q of f.tongues)tongue(q);}
- for(const q of TUFTS)if(ok(q.x,q.z,85))tongue(q);
+ for(const f of FRONTS){if(!ok(f.x,f.z,90))continue;const g=groundY(f.x,f.z);ellipsoid(f.x,g+.06,f.z,f.len*.6,.03,1.6,[1,.3,.05],2,12);for(let k=0;k<f.tongues.length;k+=3)tongue(f.tongues[k]);}
+ for(let k=0;k<TUFTS.length;k+=2){const q=TUFTS[k];if(ok(q.x,q.z,55))tongue(q);}
  if(a.length>first){const data=new Float32Array(a.slice(first));gl.uniform3f(L.emissive,.9,.34,.05);gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,data);gl.drawArrays(gl.TRIANGLES,env,data.length/11);gl.uniform3f(L.emissive,0,0,0);a.length=first;}
  // 炎の上にたなびく黒煙（発光なし・暗色）
- first=a.length;for(const f of FRONTS){if(!ok(f.x,f.z,150))continue;for(let k=0;k<3;k++){const rise=4.2+k*2.2+.5*Math.sin(t*.7+k+f.x),rr=.8+k*.45,x=f.x+Math.cos(f.dir)*(k-1.5)*1.4+Math.sin(t*.5+k)*.6;ellipsoid(x,groundY(f.x,f.z)+rise,f.z+Math.sin(f.dir)*(k-1.5)*1.4,rr*1.3,rr*.8,rr,[.055,.045,.04],4,7);}}
+ first=a.length;for(const f of FRONTS){if(!ok(f.x,f.z,90))continue;for(let k=0;k<2;k++){const rise=4.2+k*2.2+.5*Math.sin(t*.7+k+f.x),rr=.8+k*.45,x=f.x+Math.cos(f.dir)*(k-1.5)*1.4+Math.sin(t*.5+k)*.6;ellipsoid(x,groundY(f.x,f.z)+rise,f.z+Math.sin(f.dir)*(k-1.5)*1.4,rr*1.3,rr*.8,rr,[.055,.045,.04],4,7);}}
  if(a.length>first){const data=new Float32Array(a.slice(first));gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,data);gl.drawArrays(gl.TRIANGLES,env,data.length/11);a.length=first;}}
 // 2026-12-21 撃破エフェクト「血しぶき」: 命中点から血滴が放物線で飛び散り、着地点に染みが残り、足元の血溜まりが広がる。染みと血溜まりは数秒残って縮んで消える。
 // 位置は経過時間からの解析式(等加速度)で求めるため状態を持たない。設定でオフにできる(o.deathFxが空)。
@@ -162,7 +162,7 @@ function drawNightSky(eye){if(!starVerts)starVerts=buildStars();
 // 2026-12-21 ゾンビの関節リグ。描画(drawZombie)と当たり判定(index.htmlのhumanRegions)が同じ姿勢計算を共有する。
 // 座標は足元を原点とするローカル座標（+zが前方、+yが上）。yaw回転とワールド位置は呼び出し側で適用する。
 function zombieRig(t){const z=t.zombie,v=z.variant,fade=Math.max(.015,Math.min(1,t.alpha)),s=v.build*fade,ph=z.walkPhase,run=z.runner?1:0,state=z.state;
- const fall=state==='dying'?Math.min(1,z.dyingT/z.dyingDuration):0,stag=z.stagger>0?Math.min(1,z.stagger/.18):0,att=state==='attack'?Math.sin(Math.PI*Math.min(1,z.stateT/z.attackLength)):0;
+ const fall=state==='dying'?Math.min(1,z.dyingT/z.dyingDuration):0,stag=state==='stun'?.9:z.stagger>0?Math.min(1,z.stagger/.18):0,att=state==='attack'?Math.sin(Math.PI*Math.min(1,z.stateT/z.attackLength)):0;
  const turn=Math.max(-1,Math.min(1,z.turnVel/3)),idle=(1-fall)*(1-Math.min(1,Math.abs(turn)*2)),sw=Math.sin(z.idleT*1.6),lean=.14+.16*run+.30*att-.30*stag+.035*sw*idle,amp=(.5+.3*run)*(1-fall),hipY=.95,cl=Math.cos(lean),sl=Math.sin(lean),th=-fall*Math.PI/2*.98,cf=Math.cos(th),sf=Math.sin(th);
  const fl=q=>[q[0],q[1]*cf-q[2]*sf+.13*fall,q[1]*sf+q[2]*cf],lt=(x,y,zz)=>{const dy=y-hipY;return[x+turn*.12*dy+.03*Math.sin(z.idleT*1.1)*idle*dy,hipY+dy*cl-zz*sl,dy*sl+zz*cl];};
  const U=(x,y,zz)=>fl(lt(x,y,zz)).map(c=>c*s),Lw=(x,y,zz)=>fl([x,y,zz]).map(c=>c*s);
@@ -177,13 +177,14 @@ function zSeg(A,B,r0,r1,col){const d=[B[0]-A[0],B[1]-A[1],B[2]-A[2]],len=Math.hy
  for(let i=0;i<8;i++){const j=(i+1)%8;quad(R0[i],R0[j],R1[j],R1[i],col);}}
 const ZLOD_DIST=22;// 2026-12-21 遠距離(22m超)・低品質ではゾンビの小ディテール(目・口・髪・血痕・顎)を省き、頂点数を削減する
 const ZSKIN=[[.52,.60,.45],[.60,.60,.49],[.46,.55,.48],[.58,.52,.44]],ZSHIRT=[[.34,.14,.12],[.16,.23,.34],[.36,.34,.29],[.12,.27,.16],[.40,.28,.14],[.23,.23,.26]],ZPANTS=[[.12,.14,.21],[.21,.19,.14],[.09,.10,.11],[.25,.27,.33]];
-function drawZombie(t,p,lod){const rig=zombieRig(t),v=t.zombie.variant,at=q=>[p[0]+q[0],p[1]+q[1],p[2]+q[2]],s=rig.s,
- skin=ZSKIN[Math.floor(v.skin*4)%4],shirt=ZSHIRT[Math.floor(v.cloth*6)%6],pants=ZPANTS[Math.floor((v.cloth*37%1)*4)%4],skinDark=skin.map(x=>x*.72),shoe=[.07,.065,.06],blood=[.30,.03,.03];
+function drawZombie(t,p,lod){const rig=zombieRig(t),v=t.zombie.variant,bp=t.zombie.boss|0,at=q=>[p[0]+q[0],p[1]+q[1],p[2]+q[2]],s=rig.s,
+ BOSSC=bp?[[[.42,.44,.47],[.20,.21,.24],[.12,.12,.14]],[[.50,.30,.52],[.30,.12,.30],[.16,.08,.18]],[[.17,.12,.12],[.10,.06,.06],[.06,.04,.04]]][bp-1]:null,
+ skin=bp?BOSSC[0]:ZSKIN[Math.floor(v.skin*4)%4],shirt=bp?BOSSC[1]:ZSHIRT[Math.floor(v.cloth*6)%6],pants=bp?BOSSC[2]:ZPANTS[Math.floor((v.cloth*37%1)*4)%4],skinDark=skin.map(x=>x*.72),shoe=[.07,.065,.06],blood=[.30,.03,.03];
  ellipsoid(p[0],groundY(p[0],p[2])+.024,p[2],.5*s,.012,.28*s,[.105,.12,.095],2,12);meta.targetShadows++;
  targetFrame={x:p[0],y:p[1],z:p[2],yaw:t.yaw||0};
  const E=(c,rx,ry,rz,col,la=6,lo=9)=>{const q=at(c);ellipsoid(q[0],q[1],q[2],rx*s,ry*s,rz*s,col,la,lo);};
  // 胴体・骨盤・首・頭
- E([rig.pelvis[0]/s,rig.pelvis[1]/s,rig.pelvis[2]/s],.17,.11,.11,pants);
+ E(rig.pelvis,.17,.11,.11,pants);
  {const q=at(rig.torso.c);ellipsoid(q[0],q[1],q[2],rig.torso.rx,rig.torso.ry,rig.torso.rz,shirt,lod?5:7,lod?7:10);
   if(!lod){ellipsoid(q[0]+(v.skin>.5?.07:-.08)*s,q[1]+.02*s,q[2]+.115*s,.07*s,.10*s,.025*s,blood,4,6);// 控えめな血痕
   ellipsoid(q[0],q[1]-.27*s,q[2]+.005*s,.19*s,.07*s,.115*s,pants.map(x=>x*1.15),4,8);}}// 裾の破れ/ベルト付近
@@ -196,6 +197,22 @@ function drawZombie(t,p,lod){const rig=zombieRig(t),v=t.zombie.variant,at=q=>[p[
  for(const a of rig.arms){const sh=at(a.sh),el=at(a.el),ha=at(a.ha);ball(sh[0],sh[1],sh[2],.062*s,shirt,5,8);zSeg(sh,el,.052*s,.045*s,shirt);ball(el[0],el[1],el[2],.045*s,skin,4,6);zSeg(el,ha,.042*s,.034*s,skin);ellipsoid(ha[0],ha[1]-.01*s,ha[2]+.02*s,.04*s,.03*s,.06*s,skinDark,4,7);}
  // 脚: ズボン→（個体により）裸の下腿→靴
  for(const l of rig.legs){const hp=at(l.hip),kn=at(l.kn),an=at(l.an),ft=at(l.foot);ball(hp[0],hp[1],hp[2],.08*s,pants,5,8);zSeg(hp,kn,.078*s,.062*s,pants);ball(kn[0],kn[1],kn[2],.062*s,pants,4,6);zSeg(kn,an,.06*s,.045*s,v.cloth>.55?skinDark:pants);ellipsoid(ft[0],ft[1],ft[2],.055*s,.045*s,.13*s,shoe,4,8);}
+ if(bp){const T=at(rig.torso.c),H=at(rig.head.c),hr=rig.head.r,steel=[.55,.57,.62],bone=[.88,.84,.70],glow=[1,.45,.06],sp=(A,B,r0)=>zSeg(A,B,r0*s,.004*s,bone);
+  if(bp===1){// ブルート: 鉄板の肩当て・胸当て・鉄兜
+   for(const a of rig.arms){const q=at(a.sh);ellipsoid(q[0]+a.side*.04*s,q[1]+.05*s,q[2],.15*s,.08*s,.14*s,steel,5,8);}
+   ellipsoid(T[0],T[1]+.03*s,T[2]+.09*s,.2*s,.26*s,.07*s,[.38,.40,.44],5,8);ellipsoid(T[0],T[1]-.1*s,T[2]+.14*s,.12*s,.03*s,.03*s,[.7,.6,.2],3,6);
+   ellipsoid(H[0],H[1]+.04*s,H[2]-.01*s,hr*1.12,hr*.8,hr*1.1,steel,5,9);zSeg([H[0],H[1]+.02*s,H[2]+hr*.9],[H[0],H[1]-.1*s,H[2]+hr*.95],.012*s,.012*s,[.1,.1,.1]);}
+  else if(bp===2){// ミュータント: 紫の肌・背中と肩の骨棘・肥大した拳・寄生瘤
+   for(const a of rig.arms){const q=at(a.sh),h=at(a.ha);sp([q[0]+a.side*.06*s,q[1]+.03*s,q[2]],[q[0]+a.side*.16*s,q[1]+.26*s,q[2]-.05*s],.035);ellipsoid(h[0],h[1]-.02*s,h[2]+.03*s,.1*s,.09*s,.13*s,skin.map(x=>x*.85),5,8);}
+   for(let i=0;i<4;i++)sp([T[0],T[1]+.2*s-i*.12*s,T[2]-.1*s],[T[0],T[1]+.3*s-i*.12*s,T[2]-.27*s],.03);
+   ellipsoid(T[0]-.12*s,T[1]+.05*s,T[2]+.1*s,.1*s,.09*s,.06*s,[.62,.2,.45],4,7);ellipsoid(H[0]+.07*s,H[1]+.02*s,H[2]+.06*s,.06*s,.06*s,.05*s,[.62,.2,.45],4,7);
+   for(const sd of [-1,1])ball(H[0]+sd*.05*s,H[1]+.02*s,H[2]+hr*.88,.026*s,[.9,.95,.3],4,6);}
+  else{// バーサーカー: 黒焦げの肌・燃える亀裂・巨大な角・赤熱する目
+   for(const sd of [-1,1]){zSeg([H[0]+sd*hr*.5,H[1]+hr*.7,H[2]],[H[0]+sd*hr*1.5,H[1]+hr*1.5,H[2]-hr*.1],.05*s,.02*s,bone);zSeg([H[0]+sd*hr*1.5,H[1]+hr*1.5,H[2]-hr*.1],[H[0]+sd*hr*1.3,H[1]+hr*2.5,H[2]+hr*.3],.02*s,.004*s,bone);ball(H[0]+sd*.05*s,H[1]+.02*s,H[2]+hr*.88,.032*s,[1,.7,.15],4,6);}
+   for(const a of rig.arms){const q=at(a.sh);sp([q[0]+a.side*.06*s,q[1]+.03*s,q[2]],[q[0]+a.side*.18*s,q[1]+.3*s,q[2]-.06*s],.04);}
+   for(let i=0;i<3;i++)sp([T[0],T[1]+.18*s-i*.12*s,T[2]-.1*s],[T[0],T[1]+.3*s-i*.12*s,T[2]-.3*s],.035);
+   for(const [dx,dy,rx,ry] of [[0,.1,.015,.2],[-.1,0,.012,.14],[.1,-.05,.012,.16],[0,-.15,.02,.1]])ellipsoid(T[0]+dx*s,T[1]+dy*s,T[2]+.125*s,rx*s,ry*s,.01*s,glow,3,6);
+   ellipsoid(H[0],H[1]-.05*s,H[2]+.1*s,.05*s,.012*s,.012*s,glow,3,6);}}
  targetFrame=null;}
 // 2026-12-21 ゾンビモードの陣地小物（夜のみ・見た目専用で判定/遮蔽なし）: 陣地外周の木柵と、周囲の墓石。AIM練習(昼)では描かない。
 function yardProps(o){const q=o.boundary,zo=7,x0=q.x0-.6,x1=q.x1+.6,z0=zo+q.z0-.6,z1=zo+q.z1+.6,wood=[.20,.15,.11],wood2=[.15,.11,.08],stone=[.30,.32,.36],moss=[.17,.24,.16];let n=0;
@@ -207,6 +224,15 @@ function yardProps(o){const q=o.boundary,zo=7,x0=q.x0-.6,x1=q.x1+.6,z0=zo+q.z0-.
  for(let i=0;i<16;i++){const ang=i*2.399963,rad=9.5+(i%5)*1.1,x=cx+Math.sin(ang)*rad,z=cz+Math.cos(ang)*rad,g=groundY(x,z),h=.55+.18*(i%3),w=.38+.06*(i%2);
   box(x,g+h/2,z,w,h,.1,i%4===0?moss:stone);ellipsoid(x,g+h,z,w/2,.11,.05,i%4===0?moss:stone,3,8);box(x,g+.04,z,w+.2,.08,.32,[.11,.12,.1]);n+=3;}
  meta.yardProps=n;}
+// 2026-12-21 木の柵: 陣地境界(青枠)の上に支柱と2段の横木を並べる。ゾンビが取り付いて攻撃している付近は横木が外れて垂れ下がる。
+function drawFence(o){const q=o.boundary;if(!q)return;const zoff=7,x0=q.x0,x1=q.x1,z0=zoff+q.z0,z1=zoff+q.z1,brk=(o.fence&&o.fence.breaks)||[],col=[.33,.22,.12],dark=[.22,.14,.08],first=a.length,N=8,segs=[];
+ const hit=(x,z)=>{for(const p of brk){const dx=p[0]-x,dz=p[1]-z;if(dx*dx+dz*dz<2.6)return true;}return false;},gy=(x,z)=>-.12+.1*Math.sin(x*.12+z*.04)+.05*Math.cos(x*.24-z*.07);
+ for(const [ax,az,bx,bz] of [[x0,z0,x1,z0],[x1,z0,x1,z1],[x1,z1,x0,z1],[x0,z1,x0,z0]])for(let i=0;i<N;i++)segs.push([ax+(bx-ax)*i/N,az+(bz-az)*i/N,ax+(bx-ax)*(i+1)/N,az+(bz-az)*(i+1)/N]);
+ for(const [px,pz,nx,nz] of segs){const g=gy(px,pz),g2=gy(nx,nz),mx=(px+nx)/2,mz=(pz+nz)/2;
+  cyl(px,g+.55,pz,.07,1.1,col);
+  if(hit(mx,mz)){branch(px,g+.95,pz,nx,g2+.22,nz,.045,dark);branch(px,g+.55,pz,mx,g+.08,mz,.045,dark);}
+  else{branch(px,g+.95,pz,nx,g2+.95,nz,.045,col);branch(px,g+.55,pz,nx,g2+.55,nz,.045,col);}}
+ if(a.length>first){const data=new Float32Array(a.slice(first));gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,data);gl.drawArrays(gl.TRIANGLES,env,data.length/11);a.length=first;}}
 function drawBoundary(o){const q=o.boundary;if(!q)return;const zoff=7,pts=[[q.x0,zoff+q.z0],[q.x1,zoff+q.z0],[q.x1,zoff+q.z1],[q.x0,zoff+q.z1]],v=[];for(let i=0;i<4;i++){const p=pts[i],n=pts[(i+1)%4],h=(x,z)=>-.12+.1*Math.sin(x*.12+z*.04)+.05*Math.cos(x*.24-z*.07);for(const [x,z] of [p,n])v.push(x,h(x,z)+.09,z,0,1,0,.24,.95,1,.82,.04);}gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,new Float32Array(v));gl.enable(gl.DEPTH_TEST);gl.lineWidth(2);gl.drawArrays(gl.LINES,env,v.length/11);}
 function drawTracers(o,cameraBasis){
  const traces=Array.isArray(o.tracers)?o.tracers:[];
@@ -303,7 +329,7 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
   gl.uniform1f(L.lightGain,nightGain);}
  else{gl.uniform3f(L.sunDirection,-.42,.88,.24);gl.uniform3f(L.skyAmbient,.48,.58,.72);gl.uniform3f(L.groundAmbient,.22,.20,.15);gl.uniform3f(L.sunColor,1.0,.91,.76);gl.uniform3f(L.fog,.62,.72,.78);gl.uniform1f(L.lightGain,1.0);}
  gl.uniform1f(L.weaponPass,0);gl.uniform3f(L.emissive,0,0,0);
- gl.bindBuffer(gl.ARRAY_BUFFER,buf);if(map==='burnt'){for(const[s,e]of[[seg.g1,seg.g2],[seg.c0,seg.c1],[seg.b0,env]])gl.drawArrays(gl.TRIANGLES,s,e-s);drawFires(o);}else gl.drawArrays(gl.TRIANGLES,0,seg.b0);drawBoundary(o);if(o.night)drawNightSky(eye);
+ gl.bindBuffer(gl.ARRAY_BUFFER,buf);if(map==='burnt'){for(const[s,e]of[[seg.g1,seg.g2],[seg.c0,seg.c1],[seg.b0,env]])gl.drawArrays(gl.TRIANGLES,s,e-s);drawFires(o);}else gl.drawArrays(gl.TRIANGLES,0,seg.b0);drawBoundary(o);if(o.fence)drawFence(o);if(o.night)drawNightSky(eye);
  // 2026-12-15: 旧的平板標的・支柱・同心円描画は、人型3D標的への置換で不要。
  /*
  a.length=0;for(const t of o.targets||[]){if(t.targetType==='drone')continue;const p=t.position,r=t.radius,k=projectPoint(p,o);if(!k.visible)continue;targetFrame={x:p[0],y:p[1],z:p[2],yaw:Math.atan2(basis(o).eye[0]-p[0],basis(o).eye[2]-p[2])};const ground=-.12+.1*Math.sin(p[0]*.12+p[2]*.04)+.05*Math.cos(p[0]*.24-p[2]*.07),fade=Math.max(.015,Math.min(1,t.alpha??1)),hh=r*2.5*fade,ww=r*2.65*fade,by=p[1]-hh/2,shade=[.12,.13,.11],board=t.kind==='steel'?[.43,.46,.48]:[.48,.47,.39];quad(P(p[0]-r*1.3*fade,ground+.018,p[2]),P(p[0],ground+.02,p[2]-r*.62*fade),P(p[0]+r*1.3*fade,ground+.018,p[2]),P(p[0],ground+.02,p[2]+r*.62*fade),shade);box(p[0],ground+(by-ground)/2,p[2],.075*fade,Math.max(.01,by-ground),.075*fade,[.24,.25,.23]);box(p[0],by+hh/2,p[2],ww,hh,.10*fade,board);box(p[0],ground+.09*fade,p[2],r*1.5*fade,.16*fade,r*.75*fade,[.27,.28,.25]);box(p[0]-ww*.38,by+hh*.52,p[2],.045*fade,hh*1.04,.07*fade,[.30,.31,.29]);box(p[0]+ww*.38,by+hh*.52,p[2],.045*fade,hh*1.04,.07*fade,[.30,.31,.29]);

@@ -23,7 +23,20 @@
     firstSpawnDelay: 1.5,
     startMaxAlive: 3,           // 開始時の同時出現数（3体以下）
     hardMaxAlive: 12,           // 同時出現の絶対上限
-    killsPerWave: 6,
+    killsPerWave: 6,            // ウェーブ1の敵数（以降 waveGrowth ずつ増える）
+    waveGrowth: 2,
+    waveBreak: 10,              // ウェーブクリア後、次のウェーブまでの待ち時間(秒)
+    // ボス（2026-12-21）: bossWave に1体出現し、倒すとクリア。HPが2/3・1/3を切るたびにノックバック→停止→加速。
+    bossEvery: 5, bossHpGrowth: 0.6, bossHp: 1200, // エンドレスでは2体目以降のボスのHPが +60% ずつ増える
+ bossScale: 1.9, bossRadius: 0.85,
+    bossSpeeds: Object.freeze([0.6, 0.95, 1.4]),       // フェーズ別の接近速度(m/s)
+    bossAtkInterval: Object.freeze([2.4, 2.0, 1.5]),   // フェーズ別の攻撃周期(秒)
+    bossAtkDamage: Object.freeze([25, 30, 35]),        // フェーズ別の1撃ダメージ
+    bossKnockDist: 3.2, bossKnockDur: 0.45, bossStun: 1.0, bossKnockJump: 1.4, // ノックバックは弧を描いて飛ぶ（真後ろ±20°は除外）
+    bossHopCd: Object.freeze([0, 3.6, 2.2]),           // 横移動(ジャンプ)の間隔(秒)。第1形態はなし
+    bossHopDist: Object.freeze([0, 2.8, 3.8]), bossHopDur: 0.55, bossHopJump: 1.0,
+    bossMinionCap: 3, bossMinionInterval: 5,           // ボス戦中の取り巻き（ボス含め同時3体まで）
+    fenceMargin: 0.15,         // 柵(陣地境界)の外側でゾンビが止まる余白（ゾンビ半径に加算）
     zombieHp: 100,
     // 2026-12-21 変更: 武器に依らず 頭=1発で撃破 / 胴体=2発で撃破（体力の1/2）。四肢のみ武器ダメージ×倍率。
     headShotsToKill: 1,
@@ -47,7 +60,10 @@
   const WEAPON_IDS = Object.freeze(['handgun', 'smg', 'assault', 'shotgun', 'sniper']);
   const ALIVE_CHOICES = Object.freeze([3, 5, 8]);
   const MAPS = Object.freeze({ forest: '暗闇の森', burnt: '焼野原' });
-  const DEFAULT_CONFIG = Object.freeze({ weapon: 'assault', difficulty: 'normal', maxAlive: 3, map: 'forest' });
+  const WAVE_CHOICES = Object.freeze([3, 5, 7, 0]); // 最大ウェーブ。0=エンドレス（5ウェーブごとにボス）
+  const DEFAULT_CONFIG = Object.freeze({ weapon: 'assault', difficulty: 'normal', maxAlive: 3, map: 'forest', maxWave: 5 });
+  // ボスウェーブ判定: 固定ウェーブ制は最終ウェーブのみ、エンドレスは5の倍数ごと。
+  const isBossWave = (state, wave) => state.maxWave > 0 ? wave === state.maxWave : wave % CFG.bossEvery === 0;
   const KEY_CONFIG = 'aimtrainer.zombie.config.v1';
   const KEY_HISTORY = 'aimtrainer.zombie.history.v1';
   const HISTORY_LIMIT = 200;
@@ -74,9 +90,12 @@
       yard: yardRect(finite(o.cx, 0), finite(o.cz, 0), o.side),
       difficulty,
       userMaxAlive: cap,
+      maxWave: WAVE_CHOICES.includes(o.maxWave) ? o.maxWave : DEFAULT_CONFIG.maxWave, bossCount: 0, bossSpawned: false,
       hp: CFG.maxHp, maxHp: CFG.maxHp,
       t: 0,                          // 生存時間（秒）
       kills: 0, wave: 1,
+      waveKills: 0, waveSpawned: 0,  // 現ウェーブの撃破数・出現数（ノルマは waveQuota）
+      breakT: 0, clearedWave: 0,     // >0 の間はウェーブクリア休憩中（次ウェーブまでの残り秒）
       damageCount: 0, damageTaken: 0,
       lastDamageT: -Infinity,
       spawnTimer: CFG.firstSpawnDelay,
@@ -87,6 +106,7 @@
     };
   }
   const waveForKills = kills => 1 + Math.floor(Math.max(0, kills) / CFG.killsPerWave);
+  const waveQuota = wave => CFG.killsPerWave + CFG.waveGrowth * (Math.max(1, wave) - 1);
   function waveParams(state) {
     const wave = state.wave, d = DIFFICULTY[state.difficulty];
     return {
@@ -141,6 +161,33 @@
     };
     return z;
   }
+  /* ---- ボス：通常ゾンビを大型化し、HP・速度・攻撃を差し替える ---- */
+  function makeBoss(state, point, rng, groundY) {
+    const z = makeZombie(state, point, rng, groundY);
+    z.boss = true; z.bossPhase = 1; z.runner = false;
+    z.hp = z.hpMax = Math.round(CFG.bossHp * (1 + CFG.bossHpGrowth * (state.bossCount || 0))); z.speed = CFG.bossSpeeds[0]; z.turnRate = 1.3;
+    z.attackLength = 0.9; z.atkInterval = CFG.bossAtkInterval[0]; z.atkDamage = CFG.bossAtkDamage[0];
+    z.collR = CFG.bossRadius; z.world3d.radius = CFG.bossRadius;
+    z.variant = { skin: 0.5, cloth: 0.5, build: CFG.bossScale };
+    z.kbT = 0; z.kbDir = [0, 0];
+    return z;
+  }
+  function bossEnterPhase(z, phase, yard) {
+    z.bossPhase = phase; z.state = 'stun'; z.stateT = 0; z.pendingIntrusion = false; z.inside = false;
+    z.speed = CFG.bossSpeeds[phase - 1]; z.atkInterval = CFG.bossAtkInterval[phase - 1]; z.atkDamage = CFG.bossAtkDamage[phase - 1];
+    const dx = z.world3d.position[0] - yard.cx, dz = z.world3d.position[2] - yard.cz, l = Math.hypot(dx, dz) || 1;
+    // 陣地(柵)から離れる向きを基準に、後方へ、真後ろから15〜70°左右どちらかにずらして吹き飛ばす
+    const off = (15 + Math.random() * 55) * (Math.random() < 0.5 ? -1 : 1) * Math.PI / 180, a = Math.atan2(dz, dx) + off;
+    z.kbT = CFG.bossKnockDur; z.kbDir = [Math.cos(a), Math.sin(a)];
+    z.hopCd = CFG.bossHopCd[phase - 1] || Infinity; z.hopT = 0;
+  }
+  function pushOutOfFence(yard, fm, x, z) { // 柵の内側(陣地側)へ入り込んだ位置を、最も浅い辺の外へ押し戻す
+    if (x > yard.x0 - fm && x < yard.x1 + fm && z > yard.z0 - fm && z < yard.z1 + fm) {
+      const pen = [x - (yard.x0 - fm), (yard.x1 + fm) - x, z - (yard.z0 - fm), (yard.z1 + fm) - z], k = pen.indexOf(Math.min(...pen));
+      if (k === 0) x = yard.x0 - fm; else if (k === 1) x = yard.x1 + fm; else if (k === 2) z = yard.z0 - fm; else z = yard.z1 + fm;
+    }
+    return [x, z];
+  }
 
   /* ---- 被弾 ---- */
   function damageFor(weaponId, part) {
@@ -152,11 +199,21 @@
   function damageZombie(state, z, amount) {
     if (!z || z.dead || z.state === 'dying' || state.phase === 'gameOver') return { applied: 0, killed: false };
     const applied = Math.min(z.hp, Math.max(0, amount));
-    z.hp -= applied; z.stagger = CFG.staggerDuration;
+    z.hp -= applied; if (!z.boss) z.stagger = CFG.staggerDuration; // ボスは被弾で怯まない（フェーズ移行時のみ停止）
     if (z.hp <= 1e-9) {
       z.hp = 0; z.dead = true; z.state = 'dying'; z.dyingT = 0; z.pendingIntrusion = false;
-      state.kills++; state.wave = waveForKills(state.kills);
+      state.kills++; state.waveKills++;
+      if (z.boss) {
+        if (state.maxWave > 0) { state.cleared = true; state.clearDelay = 1.6; } // 最終ウェーブのボス撃破でゲームクリア
+        else if (state.breakT <= 0) { state.breakT = CFG.waveBreak; state.clearedWave = state.wave; state.hp = state.maxHp; } // エンドレス: ボス撃破でウェーブクリア→続行
+        return { applied, killed: true };
+      }
+      if (!isBossWave(state, state.wave) && state.waveKills >= waveQuota(state.wave) && state.breakT <= 0) { state.breakT = CFG.waveBreak; state.clearedWave = state.wave; state.hp = state.maxHp; } // ウェーブクリア: HP全回復
       return { applied, killed: true };
+    }
+    if (z.boss) { // HP 2/3・1/3 を下回ったらフェーズ移行
+      const f = z.hp / z.hpMax, np = f <= 1 / 3 ? 3 : f <= 2 / 3 ? 2 : 1;
+      if (np > z.bossPhase) bossEnterPhase(z, np, state.yard);
     }
     return { applied, killed: false };
   }
@@ -189,7 +246,16 @@
   function stepZombies(state, zombies, dt, env) {
     const out = { intrusions: 0, gameOverNow: false, sources: [] }; // sources: 今回ダメージを与えたゾンビの[x,z]（被弾方向表示用）
     if (state.phase === 'gameOver' || !(dt > 0)) return out;
-    state.t += dt;
+    if (state.cleared) { // ボス撃破: 倒れる演出の後にクリア
+      state.clearDelay -= dt;
+      if (state.clearDelay <= 0) { state.phase = 'gameOver'; out.gameOverNow = true; return out; }
+    }
+    if (!(state.breakT > 0)) state.t += dt; // ウェーブ間の休憩は生存時間に含めない
+    state.bannerT = Math.max(0, (state.bannerT || 0) - dt); // 新ウェーブ開始の大見出し表示時間
+    if (state.breakT > 0) {
+      state.breakT -= dt;
+      if (state.breakT <= 0) { state.breakT = 0; state.bannerT = 2.5; state.wave++; state.waveKills = 0; state.waveSpawned = 0; state.bossSpawned = false; state.boss = null; state.spawnTimer = CFG.firstSpawnDelay; }
+    }
     state.damageFlash = Math.max(0, state.damageFlash - dt);
     const yard = state.yard, now = state.t, list = zombies.filter(z => z.targetType === 'zombie');
     const player = env.player || { x: yard.cx, z: yard.cz };
@@ -205,6 +271,39 @@
       }
       z.stateT += dt;
       z.stagger = Math.max(0, z.stagger - dt);
+      if (z.boss && z.state === 'stun') { // ノックバック→停止。終わったら次フェーズの速さで再接近
+        if (z.kbT > 0) {
+          const kd = Math.min(dt, z.kbT), mv = CFG.bossKnockDist * kd / CFG.bossKnockDur;
+          pos[0] += z.kbDir[0] * mv; pos[2] += z.kbDir[1] * mv; z.kbT -= kd;
+          [pos[0], pos[2]] = pushOutOfFence(yard, (z.collR || CFG.zombieRadius) + CFG.fenceMargin, pos[0], pos[2]);
+          const u = 1 - z.kbT / CFG.bossKnockDur; // 弧を描いて吹き飛ぶ
+          pos[1] = (env.groundY ? env.groundY(pos[0], pos[2]) : 0) + CFG.bossKnockJump * 4 * u * (1 - u);
+          z.world3d.distance = Math.hypot(pos[0] - yard.cx, pos[2] - yard.cz);
+        }
+        z.humanMotion.crouchBlend = 0.25; z.idleT += dt;
+        if (z.stateT >= CFG.bossStun) { z.state = 'approach'; z.stateT = 0; z.humanMotion.crouchBlend = 0; pos[1] = env.groundY ? env.groundY(pos[0], pos[2]) : pos[1]; }
+        continue;
+      }
+      if (z.boss && z.bossPhase >= 2) { // 形態が進むと横ジャンプで間合いをずらす
+        if (z.state === 'hop') {
+          const fmH = (z.collR || CFG.zombieRadius) + CFG.fenceMargin, hd = CFG.bossHopDist[z.bossPhase - 1];
+          z.hopT += dt; const u = Math.min(1, z.hopT / CFG.bossHopDur), mv = hd / CFG.bossHopDur * dt;
+          [pos[0], pos[2]] = pushOutOfFence(yard, fmH, pos[0] + z.hopDir[0] * mv, pos[2] + z.hopDir[1] * mv);
+          pos[1] = (env.groundY ? env.groundY(pos[0], pos[2]) : 0) + CFG.bossHopJump * 4 * u * (1 - u);
+          z.world3d.distance = Math.hypot(pos[0] - yard.cx, pos[2] - yard.cz);
+          z.inside = pos[0] > yard.x0 - fmH - 0.1 && pos[0] < yard.x1 + fmH + 0.1 && pos[2] > yard.z0 - fmH - 0.1 && pos[2] < yard.z1 + fmH + 0.1;
+          z.walkPhase += mv / 1.25 * 2 * Math.PI; z.idleT += dt;
+          if (u >= 1) { z.state = z.inside ? 'attack' : 'approach'; z.stateT = 0; z.hitDone = false; z.hopCd = CFG.bossHopCd[z.bossPhase - 1] * (0.8 + Math.random() * 0.4); pos[1] = env.groundY ? env.groundY(pos[0], pos[2]) : pos[1]; }
+          continue;
+        }
+        z.hopCd -= dt;
+        if (z.hopCd <= 0 && (z.state === 'approach' || z.state === 'attack')) {
+          const fx = yard.cx - pos[0], fz = yard.cz - pos[2], fl = Math.hypot(fx, fz) || 1, side = Math.random() < 0.5 ? -1 : 1, fw = z.bossPhase === 3 ? 0.5 : 0;
+          let hx = -fz / fl * side + fx / fl * fw, hz = fx / fl * side + fz / fl * fw; const hl = Math.hypot(hx, hz) || 1;
+          z.hopDir = [hx / hl, hz / hl]; z.state = 'hop'; z.stateT = 0; z.hopT = 0; z.pendingIntrusion = false;
+          continue;
+        }
+      }
       // 目標：接近=陣地中心 / 攻撃=その場に停止してプレイヤーの方を向く
       let tx = yard.cx, tz = yard.cz, speed = z.speed;
       if (z.state === 'attack') { tx = player.x; tz = player.z; speed = 0; }
@@ -227,33 +326,40 @@
       }
       const sl = Math.hypot(sx, sz);
       if (sl > 1e-6) { const cap = Math.max(step, z.speed * dt) * 0.6, m = Math.min(cap, sl * z.speed * dt); nx += sx / sl * m; nz += sz / sl * m; }
+      // 柵: ゾンビは陣地境界(柵)を越えられない。柵の外側で止まり、取り付いた瞬間から攻撃（柵を壊す）を始める。
+      const fm = (z.collR || CFG.zombieRadius) + CFG.fenceMargin;
+      if (nx > yard.x0 - fm && nx < yard.x1 + fm && nz > yard.z0 - fm && nz < yard.z1 + fm) {
+        const pen = [nx - (yard.x0 - fm), (yard.x1 + fm) - nx, nz - (yard.z0 - fm), (yard.z1 + fm) - nz], k = pen.indexOf(Math.min(...pen));
+        if (k === 0) nx = yard.x0 - fm; else if (k === 1) nx = yard.x1 + fm; else if (k === 2) nz = yard.z0 - fm; else nz = yard.z1 + fm;
+      }
       z.walkPhase += Math.hypot(nx - pos[0], nz - pos[2]) / 1.25 * 2 * Math.PI; // 1歩幅(1.25m)で1周期: 移動量に同期させ足の滑りを防ぐ
       pos[0] = nx; pos[2] = nz; pos[1] = env.groundY ? env.groundY(nx, nz) : pos[1];
       z.yaw = z.heading;
       z.world3d.distance = Math.hypot(nx - yard.cx, nz - yard.cz);
 
-      // 侵入検出：外側→内側に境界を横切った瞬間だけ（滞在中は検出しない）
-      const nowInside = insideYard(nx, nz, yard);
-      if (!z.inside && nowInside && z.state === 'approach' && now - z.lastIntrusionT >= CFG.reentryCooldown) z.pendingIntrusion = true;
+      // 柵への取り付き検出：柵に到達した瞬間に攻撃開始（以降は攻撃周期ごとに1回ダメージ）
+      const nowInside = nx > yard.x0 - fm - 0.1 && nx < yard.x1 + fm + 0.1 && nz > yard.z0 - fm - 0.1 && nz < yard.z1 + fm + 0.1;
+      if (!z.inside && nowInside && z.state === 'approach' && now - z.lastIntrusionT >= CFG.reentryCooldown) { z.state = 'attack'; z.stateT = 0; z.hitDone = false; } // 柵に触れたら攻撃モーション開始（ダメージはモーション終了時）
       z.inside = nowInside;
 
       // 状態遷移
       if (z.state === 'attack') {
         z.humanMotion.crouchBlend = 0.45 * Math.sin(Math.PI * clamp(z.stateT / z.attackLength, 0, 1)); // 攻撃動作（前傾）
-        if (z.stateT >= CFG.reentryCooldown) z.pendingIntrusion = true; // 停止したまま次の一撃（攻撃周期ごとに1回だけダメージ）
+        // 攻撃モーションが終わった瞬間に1回だけダメージ。以降は攻撃周期ごとに次のモーションを開始。
+        if (!z.hitDone && z.stateT >= z.attackLength) { z.pendingIntrusion = true; z.hitDone = true; }
+        else if (z.hitDone && z.stateT >= (z.atkInterval || CFG.reentryCooldown)) { z.stateT = 0; z.hitDone = false; }
       }
     }
 
     // 侵入ダメージの適用：1イベント1回、最小間隔と1フレーム上限で集中を防ぐ
     let applied = 0;
     for (const z of list) {
-      if (!z.pendingIntrusion || z.dead || z.st === 'out') { if (z.dead) z.pendingIntrusion = false; continue; }
+      if (!z.pendingIntrusion || z.dead || z.st === 'out' || state.cleared) { if (z.dead || state.cleared) z.pendingIntrusion = false; continue; }
       if (applied >= CFG.maxIntrusionsPerFrame || now - state.lastDamageT < CFG.damageInterval) break;
       z.pendingIntrusion = false; z.lastIntrusionT = now;
-      z.state = 'attack'; z.stateT = 0;
       state.lastDamageT = now; applied++; out.sources.push([z.world3d.position[0], z.world3d.position[2]]);
       const before = state.hp;
-      state.hp = clamp(state.hp - CFG.intrusionDamage, 0, state.maxHp);
+      state.hp = clamp(state.hp - (z.atkDamage || CFG.intrusionDamage), 0, state.maxHp);
       state.damageTaken += before - state.hp; state.damageCount++; state.damageFlash = 0.35;
     }
     out.intrusions = applied;
@@ -267,12 +373,17 @@
     state.spawnTimer -= dt;
     if (state.spawnTimer > 0) return null;
     const params = waveParams(state);
-    if (aliveCount(zombies) >= params.maxAlive) { state.spawnTimer = 0.2; return null; } // 上限到達中は待機
+    const bossWave = isBossWave(state, state.wave);
+    if (bossWave && state.bossSpawned) { state.spawnTimer = 0.5; return null; } // ボス戦は取り巻きを出さない
+    if (state.cleared || state.breakT > 0 || (!bossWave && state.waveSpawned >= waveQuota(state.wave))) { state.spawnTimer = 0.2; return null; } // 休憩中・ノルマ分出現済みは出さない
+    if (aliveCount(zombies) >= (bossWave ? CFG.bossMinionCap : params.maxAlive)) { state.spawnTimer = 0.2; return null; } // 上限到達中は待機
     const point = pickSpawnPoint(state, rng, env.isBlocked);
     if (!point) { state.spawnTimer = 0.25; return null; }
-    const z = makeZombie(state, point, rng, env.groundY);
-    zombies.push(z); state.spawned++;
-    state.spawnTimer = params.spawnInterval;
+    const spawnBoss = bossWave && !state.bossSpawned;
+    const z = spawnBoss ? makeBoss(state, point, rng, env.groundY) : makeZombie(state, point, rng, env.groundY);
+    if (spawnBoss) { state.bossSpawned = true; state.boss = z; state.bossCount++; }
+    zombies.push(z); state.spawned++; state.waveSpawned++;
+    state.spawnTimer = bossWave ? (spawnBoss ? CFG.bossMinionInterval : Math.max(params.spawnInterval, CFG.bossMinionInterval)) : params.spawnInterval;
     return z;
   }
 
@@ -284,7 +395,8 @@
       weapon: WEAPON_IDS.includes(o.weapon) ? o.weapon : DEFAULT_CONFIG.weapon,
       difficulty: DIFFICULTY[o.difficulty] ? o.difficulty : DEFAULT_CONFIG.difficulty,
       maxAlive: ALIVE_CHOICES.includes(alive) ? alive : DEFAULT_CONFIG.maxAlive,
-      map: MAPS[o.map] ? o.map : DEFAULT_CONFIG.map
+      map: MAPS[o.map] ? o.map : DEFAULT_CONFIG.map,
+      maxWave: WAVE_CHOICES.includes(Number(o.maxWave)) && o.maxWave != null ? Number(o.maxWave) : DEFAULT_CONFIG.maxWave
     };
   }
   function sanitizeRecord(r) {
@@ -315,7 +427,7 @@
 
   const api = {
     CFG, DIFFICULTY, WEAPON_IDS, ALIVE_CHOICES, DEFAULT_CONFIG, KEY_CONFIG, KEY_HISTORY, HISTORY_LIMIT,
-    MAPS, yardRect, insideYard, createState, waveForKills, waveParams, pickSpawnPoint, makeZombie, damageFor, damageZombie,
+    MAPS, WAVE_CHOICES, isBossWave, waveQuota, makeBoss, yardRect, insideYard, createState, waveForKills, waveParams, pickSpawnPoint, makeZombie, damageFor, damageZombie,
     stepZombies, updateSpawning, aliveCount, sanitizeConfig, sanitizeRecord, sanitizeHistory, makeRecord
   };
   root.ZombieMode = api;
