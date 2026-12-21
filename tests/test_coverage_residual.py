@@ -520,6 +520,59 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               {'visibleRegionHit':visible_region_hit,'errors':errs})
         close_ctx(ctx)
 
+        # 2026-12-21: WebP Blobのデコード失敗時に元Canvasへフォールバックするcompressed.onerrorを実際に発火させる。
+        # 通常の正常画像ロードだけでは到達しないため、Blob URLのImage読込だけをブラウザ内で失敗させる。
+        compressed_error_script = """(() => {
+          const descriptor=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'src');
+          Object.defineProperty(HTMLImageElement.prototype,'src',{
+            configurable:true,
+            get(){return descriptor.get.call(this);},
+            set(value){
+              if(String(value).startsWith('blob:')){
+                queueMicrotask(()=>this.dispatchEvent(new Event('error')));
+                return;
+              }
+              descriptor.set.call(this,value);
+            }
+          });
+        })();"""
+        ctx, page, errs, reqs = new_page(b, init_script=compressed_error_script, settings={'lock':False,'volume':0})
+        page.wait_for_timeout(1400)
+        compressed_fallback = page.evaluate("Aim3D.info().textures")
+        check('coverage-residual: WebPデコード失敗時にCanvasテクスチャへフォールバック',
+              compressed_fallback.get('requested')==7 and compressed_fallback.get('loaded')==7 and
+              compressed_fallback.get('failed')==0 and compressed_fallback.get('fallback')==7 and
+              compressed_fallback.get('compressedBytes',0)>0,
+              compressed_fallback)
+        check('coverage-residual: WebPデコード失敗フォールバックでブラウザエラーなし', not errs, errs)
+        close_ctx(ctx)
+
+        # 2026-12-21: 元JPGの読込失敗時にfailedカウンターを増やすimg.onerrorを実際に発火させる。
+        # テスト専用コンテキスト内でPBR画像のsrcだけ失敗させ、7枚すべての失敗診断を確認する。
+        source_error_script = """(() => {
+          const descriptor=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'src');
+          Object.defineProperty(HTMLImageElement.prototype,'src',{
+            configurable:true,
+            get(){return descriptor.get.call(this);},
+            set(value){
+              if(String(value).includes('/assets/polyhaven/') && String(value).endsWith('.jpg')){
+                queueMicrotask(()=>this.dispatchEvent(new Event('error')));
+                return;
+              }
+              descriptor.set.call(this,value);
+            }
+          });
+        })();"""
+        ctx, page, errs, reqs = new_page(b, init_script=source_error_script, settings={'lock':False,'volume':0})
+        page.wait_for_timeout(200)
+        source_failures = page.evaluate("Aim3D.info().textures")
+        check('coverage-residual: 元PBR画像の読込失敗をfailedカウンターへ反映',
+              source_failures.get('requested')==7 and source_failures.get('loaded')==0 and
+              source_failures.get('failed')==7 and source_failures.get('fallback')==0,
+              source_failures)
+        check('coverage-residual: 元PBR画像の読込失敗でブラウザ実行時エラーなし', not errs, errs)
+        close_ctx(ctx)
+
         # Renderer fallback injection: patch the actual WebGL context returned to renderer3d.js.
         # Fail the first shader compilation only; the compatibility 3D shader must then initialize.
         fallback_script = """(() => {
