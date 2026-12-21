@@ -30,6 +30,7 @@ select,input[type=number],input[type=color]{font:inherit;background:var(--panel2
 input[type=color]{width:100%;height:36px;padding:3px;cursor:pointer}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
 .note{font-size:12px;color:var(--dim);line-height:1.6;margin:8px 0}
+.selnote{font-size:11px;color:var(--dim);line-height:1.5}
 .slider{display:grid;grid-template-columns:130px 1fr 52px;gap:8px;align-items:center;font-size:13px;margin:6px 0}
 .chk{display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0}
 #hud{position:fixed;inset:0;pointer-events:none;z-index:10;font-variant-numeric:tabular-nums}
@@ -147,9 +148,9 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
    <div class="note">夜の野外で中央の正方形陣地を守ります。ゾンビは360度の外周から出現し、陣地へ侵入するとHPが減ります。HPが0になるとゲームオーバーです。</div>
    <div class="grid">
     <label class="f">使用武器<select id="zSelWeapon"><option value="handgun">ハンドガン</option><option value="smg">サブマシンガン</option><option value="assault">アサルトライフル</option><option value="shotgun">ショットガン</option><option value="sniper">スナイパーライフル</option></select></label>
-    <label class="f">難易度<select id="zSelDiff"><option value="easy">初級</option><option value="normal">標準</option><option value="hard">上級</option></select></label>
-    <label class="f">マップ<select id="zSelMap"><option value="forest">暗闇の森</option><option value="burnt">焼野原（炎で明るい）</option></select></label>
-    <label class="f">最大ウェーブ<select id="zSelWave"><option value="3">3（最終にBOSS）</option><option value="5">5（最終にBOSS）</option><option value="7">7（最終にBOSS）</option><option value="0">エンドレス（5ごとにBOSS）</option></select></label>
+    <label class="f">難易度<select id="zSelDiff"><option value="slow">入門</option><option value="easy">初級</option><option value="normal">標準</option><option value="hard">上級</option><option value="extreme">激ムズ</option><option value="insane">地獄</option></select><span class="selnote" id="zDiffNote"></span></label>
+    <label class="f">マップ<select id="zSelMap"><option value="forest">暗闇の森</option><option value="burnt">焼野原</option><option value="city">市街地</option></select></label>
+    <label class="f">最大ウェーブ<select id="zSelWave"><option value="3">3</option><option value="5">5</option><option value="7">7</option><option value="0">エンドレス</option></select><span class="selnote" id="zWaveNote"></span></label>
     <label class="f">ゾンビ同時出現数<select id="zSelAlive"><option value="3">3体</option><option value="5">5体</option><option value="8">8体</option></select></label>
    </div>
    <div class="note">操作: マウスで360度視点、WASDで陣地内を移動、左クリック射撃、右クリックADS、Rリロード、Escで一時停止。</div>
@@ -238,6 +239,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
  </div>
 </div>
 
+<script src="./assets/tex/tex_data.js"></script><!-- 画像のdata URI版(file://でもWebGLに使える) -->
 <script src="./renderer3d.js"></script>
 <script src="./zombieMode.js"></script>
 <script>
@@ -277,7 +279,8 @@ const MODE_DESC = {
   reaction: '「待機」のあと合図とともに標的が1体出現します。ドローン有効時は地面標的かドローンのどちらか一方です。合図から最初の射撃までを測ります。',
   precision: '標的を1体ずつ撃ちます。時間より精度重視で、中心からの距離とグルーピング(散布)を表示します。'
 };
-const DIFF_NAME = { easy: '初級', normal: '標準', hard: '上級' };
+const DIFF_NAME = { slow: '入門', easy: '初級', normal: '標準', hard: '上級', extreme: '激ムズ', insane: '地獄' };
+const DIFF_NOTE = { slow: '※ 敵の移動がかなり遅く、出現もゆっくりです。', easy: '※ 敵の移動がやや遅く、出現もゆっくりです。', normal: '※ 標準の速さです。', hard: '※ 敵の移動がやや速く、出現も早めです。', extreme: '※ 敵の移動がかなり速く、出現もかなり早いです。', insane: '※ 敵が非常に速く、次々に出現します。' };
 const MOVE_NAME = { none: '固定', h: '水平移動', hv: '水平移動＋動作' };
 const FREQ_NAME = { 1: '1体', 2: '2体', 3: '3体', 4: '4体', 5: '5体' };
 // 難易度プリセット（移動・出現頻度・速度・表示時間・間隔・同時数）
@@ -1284,7 +1287,7 @@ function refreshMenu() {
   $('histInfo').innerHTML = h.length ? '記録 ' + h.length + ' 回 ／ 最高スコア <b>' + Math.max(...h.map(x => x.score)) + '</b> ／ 直近スコア <b>' + h[h.length - 1].score + '</b>（命中率 ' + h[h.length - 1].acc.toFixed(1) + '%）' : 'この条件の記録はまだありません。';
 }
 function refreshZombieMenu() {
-  $('zSelWeapon').value = ZC.weapon; $('zSelDiff').value = ZC.difficulty; $('zSelAlive').value = String(ZC.maxAlive); $('zSelWave').value = String(ZC.maxWave); $('zSelMap').value = ZC.map;
+  $('zSelWeapon').value = ZC.weapon; $('zSelDiff').value = ZC.difficulty; $('zSelAlive').value = String(ZC.maxAlive); $('zSelWave').value = String(ZC.maxWave); $('zSelMap').value = ZC.map; updZWaveNote(); updZDiffNote();
   const h = loadZombieHist();
   $('zHistInfo').innerHTML = h.length ? '記録 ' + h.length + ' 回 ／ 最長生存 <b>' + Math.max(...h.map(x => x.survival)).toFixed(1) + '</b> 秒 ／ 最高ウェーブ <b>' + Math.max(...h.map(x => x.wave)) + '</b> ／ 最多撃破 <b>' + Math.max(...h.map(x => x.kills)) + '</b>' : 'ゾンビモードの記録はまだありません。';
 }
@@ -1307,6 +1310,12 @@ $('selDiff').addEventListener('change', e => { const p = PRESET[e.target.value];
 $('btnStart').addEventListener('click', startSession);
 document.querySelectorAll('#gameModes button').forEach(b => b.addEventListener('click', () => setGameMode(b.dataset.gamemode)));
 [['zSelWeapon', 'weapon'], ['zSelDiff', 'difficulty'], ['zSelAlive', 'maxAlive'], ['zSelWave', 'maxWave'], ['zSelMap', 'map']].forEach(([id, k]) => $(id).addEventListener('change', e => { setZombieCfg(k, e.target.value); render(); updateHUD(); }));
+const ZWAVE_NOTE = { 3: '※ 3ウェーブ目の最終にBOSSが出現します。', 5: '※ 5ウェーブ目の最終にBOSSが出現します。', 7: '※ 7ウェーブ目の最終にBOSSが出現します。', 0: '※ 終わりなく続き、5ウェーブごとにBOSSが出現します。' };
+function updZDiffNote() { $('zDiffNote').textContent = DIFF_NOTE[$('zSelDiff').value] || ''; }
+$('zSelDiff').addEventListener('change', updZDiffNote);
+function updZWaveNote() { $('zWaveNote').textContent = ZWAVE_NOTE[$('zSelWave').value] || ''; }
+$('zSelWave').addEventListener('change', updZWaveNote);
+updZWaveNote(); updZDiffNote();
 $('btnZStart').addEventListener('click', startZombieSession);
 $('btnZRetry').addEventListener('click', startZombieSession);
 $('btnZMenu').addEventListener('click', quitToMenu);
@@ -1420,5 +1429,7 @@ window.__aim = {
   resize();refreshMenu();if(!window.Aim3D||!Aim3D.supported){$('graphicsError').classList.remove('hidden');$('btnStart').disabled=true;$('btnZStart').disabled=true;}else{$('btnStart').disabled=false;$('btnZStart').disabled=false;render();}
 })();
 </script>
+<div id="fpsMeter" style="position:fixed;left:8px;top:8px;z-index:99999;padding:2px 8px;font:700 12px/1.6 monospace;color:#9f9;background:rgba(0,0,0,.55);border-radius:4px;pointer-events:none">FPS --</div>
+<script>/* FPS表示(画面左上): 0.5秒ごとに更新 */(function(){const el=document.getElementById("fpsMeter");let f=0,t=performance.now();(function tick(){f++;const n=performance.now();if(n-t>=500){const v=f*1000/(n-t);el.textContent="FPS "+v.toFixed(0);el.style.color=v>=50?"#9f9":v>=30?"#fd6":"#f87";f=0;t=n;}requestAnimationFrame(tick);})();})();</script>
 </body>
 </html>

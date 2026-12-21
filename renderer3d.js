@@ -4,17 +4,34 @@ const canvas=document.getElementById('world3d'); if(!canvas)return;
 const gl=canvas.getContext('webgl',{alpha:true,antialias:true,depth:true});
 if(!gl){window.Aim3D={supported:false,render(){},info(){return{supported:false}}};return;}
 const V="attribute vec3 p;attribute vec3 n;attribute vec3 c;attribute vec2 material;uniform mat4 mvp;uniform vec3 cameraPos;varying vec3 N;varying vec3 C;varying vec2 Material;varying float F;varying vec3 W;void main(){vec4 wp=vec4(p,1.0);gl_Position=mvp*wp;N=n;C=c;Material=material;W=p;F=material.x<0.0?0.0:clamp((length(p-cameraPos)-24.0)/160.0,0.0,.82);}";
-const F="precision mediump float;varying vec3 N;varying vec3 C;varying vec2 Material;varying float F;varying vec3 W;uniform vec3 fog;uniform vec3 cameraPos;uniform float weaponPass;uniform vec3 emissive;uniform vec3 sunDirection;uniform vec3 skyAmbient;uniform vec3 groundAmbient;uniform vec3 sunColor;uniform float lightGain;uniform sampler2D texGround;uniform sampler2D texGroundN;uniform sampler2D texGroundR;uniform sampler2D texGroundAO;uniform sampler2D texBark;uniform sampler2D texBarkN;uniform sampler2D texBarkR;float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x),mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x),f.y);}vec3 triGround(vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.0));w/=max(w.x+w.y+w.z,.001);return texture2D(texGround,p.zy*s).rgb*w.x+texture2D(texGround,p.xz*s).rgb*w.y+texture2D(texGround,p.xy*s).rgb*w.z;}vec3 triBark(vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.0));w/=max(w.x+w.y+w.z,.001);return texture2D(texBark,p.zy*s).rgb*w.x+texture2D(texBark,p.xz*s).rgb*w.y+texture2D(texBark,p.xy*s).rgb*w.z;}void main(){vec3 n=normalize(N);vec3 light=normalize(sunDirection);vec3 viewDir=normalize(cameraPos-W);vec3 halfDir=normalize(light+viewDir);float ndl=max(dot(n,light),0.0);float ground=1.0-smoothstep(.025,.48,W.y);float bark=smoothstep(.035,.13,C.r-C.g)*(1.0-ground);float foliage=smoothstep(.12,.32,C.g-C.r);float stone=smoothstep(.02,.10,C.r-C.b)*(1.0-ground-bark);float broad=noise(W.xz*.12),mid=noise(W.xz*.65),fine=noise(W.xz*3.7),grain=noise(W.xz*13.0);float earth=(broad-.5)*.32+(mid-.5)*.22+(fine-.5)*.12;vec3 groundAlbedo=triGround(W,n,.46);vec3 barkAlbedo=triBark(W,n,.34);vec3 groundN=texture2D(texGroundN,W.xz*.46).rgb*2.0-1.0;vec3 barkN=texture2D(texBarkN,W.xz*.34).rgb*2.0-1.0;vec3 detailN=normalize(mix(groundN,barkN,bark));n=normalize(n+detailN*.16*(ground+bark));ndl=max(dot(n,light),0.0);halfDir=normalize(light+viewDir);float roughG=texture2D(texGroundR,W.xz*.46).r;float roughB=texture2D(texBarkR,W.xz*.34).r;float ao=texture2D(texGroundAO,W.xz*.46).r;vec3 proceduralGround=mix(vec3(.19,.23,.13),vec3(.35,.31,.22),broad);vec3 albedo=C*(.92+earth);albedo=mix(albedo,groundAlbedo,ground*.96);albedo=mix(albedo,barkAlbedo,bark*.94);albedo=mix(albedo,albedo*vec3(.74,.79,.68),stone*.42);albedo*=1.0+(grain-.5)*.08*foliage;albedo=mix(albedo,proceduralGround,ground*.06);vec3 ambientLight=mix(groundAmbient,skyAmbient,clamp(n.y*.5+.5,0.0,1.0));float diffuse=dot(ambientLight,vec3(.333333))+ndl*1.02*lightGain;float metalness=mix(smoothstep(.36,.55,C.b)*(1.0-ground-bark)*.72,Material.y,weaponPass);float roughness=mix(mix(mix(.86,.28,metalness),mix(roughG,roughB,bark),max(ground,bark)),Material.x,weaponPass);float specPower=mix(7.0,76.0,1.0-roughness);float spec=pow(max(dot(n,halfDir),0.0),specPower)*mix(.018,.28,metalness)*ndl;float rim=pow(1.0-max(dot(n,viewDir),0.0),3.0)*.055*(1.0-ground);vec3 color=albedo*(diffuse+sunColor.r*ndl*.10)*mix(1.0,ao,ground*.48)+sunColor*(spec+rim)+emissive;vec3 mapped=vec3(1.0)-exp(-color*1.18);mapped=pow(max(mapped,vec3(0.0)),vec3(.94));gl_FragColor=vec4(mix(mapped,fog,F),1.0);} ";
-const F_LITE="precision mediump float;varying vec3 N;varying vec3 C;varying vec2 Material;varying float F;varying vec3 W;uniform vec3 fog;uniform vec3 cameraPos;uniform vec3 emissive;uniform vec3 sunDirection;uniform vec3 skyAmbient;uniform vec3 groundAmbient;uniform float lightGain;uniform vec3 sunColor;void main(){vec3 n=normalize(N);vec3 light=normalize(sunDirection);vec3 ambientLight=mix(groundAmbient,skyAmbient,clamp(n.y*.5+.5,0.0,1.0));float diffuse=dot(ambientLight,vec3(.333333))+max(dot(n,light),0.0)*1.02*lightGain;vec3 color=C*diffuse+sunColor*max(dot(n,light),0.0)*.10+vec3((1.0-Material.x)*Material.y*.12)+emissive;vec3 mapped=vec3(1.0)-exp(-color*1.12);mapped=pow(max(mapped,vec3(0.0)),vec3(.94));gl_FragColor=vec4(mix(mapped,fog,F),1.0);} ";
+const FP="#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n";// 2026-12-21 頂点側(highp)とcameraPosの精度が食い違いリンク失敗→PBR無効になる環境があったため、フラグメントも可能ならhighpに統一
+const F=FP+"varying vec3 N;varying vec3 C;varying vec2 Material;varying float F;varying vec3 W;uniform vec3 fog;uniform vec3 cameraPos;uniform float weaponPass;uniform vec3 emissive;uniform vec3 sunDirection;uniform vec3 skyAmbient;uniform vec3 groundAmbient;uniform vec3 sunColor;uniform float lightGain;uniform sampler2D texGround;uniform sampler2D texGroundN;uniform sampler2D texRA;uniform sampler2D texBark;uniform sampler2D texBarkN;uniform sampler2D texDetail;uniform sampler2D texFacade;uniform float winGlow,facadeOn;float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x),mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x),f.y);}vec3 triGround(vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.0));w/=max(w.x+w.y+w.z,.001);return texture2D(texGround,p.zy*s).rgb*w.x+texture2D(texGround,p.xz*s).rgb*w.y+texture2D(texGround,p.xy*s).rgb*w.z;}vec3 triDetail(vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.0));w/=max(w.x+w.y+w.z,.001);return texture2D(texDetail,p.zy*s).rgb*w.x+texture2D(texDetail,p.xz*s).rgb*w.y+texture2D(texDetail,p.xy*s).rgb*w.z;}vec3 triBark(vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.0));w/=max(w.x+w.y+w.z,.001);return texture2D(texBark,p.zy*s).rgb*w.x+texture2D(texBark,p.xz*s).rgb*w.y+texture2D(texBark,p.xy*s).rgb*w.z;}void main(){if(Material.y>2.5&&weaponPass<.5){vec3 ln=normalize(N);float lndl=max(dot(ln,normalize(sunDirection)),0.0);vec3 alb=C,lem=vec3(0.0),lgl=vec3(0.0);if(Material.y>8.0){vec3 lg=texture2D(texGround,W.xz*.46).rgb/vec3(.568,.529,.365);lg=mix(vec3(1.0),mix(vec3(dot(lg,vec3(.333333))),lg,.35),.85);alb=C*lg*.82;}else if(Material.y<6.5){float wm=facadeOn*step(abs(ln.y),.5);if(wm>.5){vec3 lf=texture2D(texFacade,(abs(ln.x)>abs(ln.z)?vec2(W.z,W.y):vec2(W.x,W.y))*vec2(.05,.0245)).rgb;alb=mix(C*(lf.r*2.0),vec3(.05,.065,.085)*(.6+lf.r*1.6),lf.g*.7);lgl=vec3(1.0,.72,.38)*lf.b*lf.g*winGlow*1.1;}}else{alb=C;lem=C*1.7;}vec3 lamb=mix(groundAmbient,skyAmbient,clamp(ln.y*.5+.5,0.0,1.0));vec3 lc=alb*(dot(lamb,vec3(.333333))+lndl*1.02*lightGain+sunColor.r*lndl*.10)+lem+lgl;vec3 lm=vec3(1.0)-exp(-lc*1.18);lm=pow(max(lm,vec3(0.0)),vec3(.94));gl_FragColor=vec4(mix(lm,fog,F),1.0);return;}vec3 n=normalize(N);vec3 light=normalize(sunDirection);vec3 viewDir=normalize(cameraPos-W);vec3 halfDir=normalize(light+viewDir);float ndl=max(dot(n,light),0.0);float ground=(1.0-smoothstep(.025,.48,W.y))*(1.0-weaponPass);float bark=smoothstep(.035,.13,C.r-C.g)*(1.0-ground);float foliage=smoothstep(.12,.32,C.g-C.r);float stone=smoothstep(.02,.10,C.r-C.b)*(1.0-ground-bark);float broad=noise(W.xz*.12),mid=noise(W.xz*.65),fine=noise(W.xz*3.7),grain=noise(W.xz*13.0);float earth=(broad-.5)*.32+(mid-.5)*.22+(fine-.5)*.12;vec3 groundAlbedo=triGround(W,n,.46);vec3 barkAlbedo=triBark(W,n,.34);vec3 groundN=texture2D(texGroundN,W.xz*.46).rgb*2.0-1.0;vec3 barkN=texture2D(texBarkN,W.xz*.34).rgb*2.0-1.0;vec3 detailN=normalize(mix(groundN,barkN,bark));n=normalize(n+detailN*.16*(ground+bark));ndl=max(dot(n,light),0.0);halfDir=normalize(light+viewDir);vec3 raG=texture2D(texRA,W.xz*.46).rgb;float roughG=raG.r;float roughB=texture2D(texRA,W.xz*.34).b;float ao=raG.g;vec3 dt=triDetail(W,n,1.6);vec3 proceduralGround=mix(vec3(.19,.23,.13),vec3(.35,.31,.22),broad);vec3 albedo=C*(.92+earth);vec3 gr=groundAlbedo/vec3(.568,.529,.365),br=barkAlbedo/vec3(.371,.336,.249);gr=mix(vec3(1.0),mix(vec3(dot(gr,vec3(.333333))),gr,.35),.85);br=mix(vec3(1.0),mix(vec3(dot(br,vec3(.333333))),br,.35),.85);albedo=mix(albedo,albedo*gr,ground*.96);albedo=mix(albedo,albedo*br,bark*.94);albedo=mix(albedo,albedo*vec3(.74,.79,.68),stone*.42);albedo*=1.0+(grain-.5)*.08*foliage;float burnt=(1.0-ground)*(1.0-bark)*(1.0-weaponPass)*(1.0-smoothstep(.075,.11,max(C.r,max(C.g,C.b))));albedo*=mix(1.0,dt.r*2.0,foliage*.85);albedo*=mix(1.0,dt.g*2.0,burnt*.9);albedo*=mix(1.0,dt.b*2.0,stone*.8);vec3 ft=vec3(0.0);if(facadeOn>.5&&Material.y>2.5&&Material.y<6.5)ft=texture2D(texFacade,(abs(N.x)>abs(N.z)?vec2(W.z,W.y):vec2(W.x,W.y))*vec2(.05,.0245)).rgb;vec3 glowAdd=vec3(0.0);float emF=step(6.5,Material.y)*(1.0-weaponPass),wallM=step(2.5,Material.y)*(1.0-step(6.5,Material.y))*(1.0-weaponPass)*facadeOn*step(abs(N.y),.5);albedo=mix(albedo,mix(C*(ft.r*2.0),vec3(.05,.065,.085)*(.6+ft.r*1.6),ft.g*.7),wallM);glowAdd+=vec3(1.0,.72,.38)*ft.b*ft.g*winGlow*1.1*wallM;albedo=mix(albedo,C,emF);glowAdd+=C*1.7*emF;albedo=mix(albedo,proceduralGround,ground*.06);vec3 ambientLight=mix(groundAmbient,skyAmbient,clamp(n.y*.5+.5,0.0,1.0));float diffuse=dot(ambientLight,vec3(.333333))+ndl*1.02*lightGain;float metalness=mix(smoothstep(.36,.55,C.b)*(1.0-ground-bark)*.72,Material.y,weaponPass);float roughness=mix(mix(mix(.86,.28,metalness),mix(roughG,roughB,bark),max(ground,bark)),Material.x,weaponPass);float specPower=mix(7.0,76.0,1.0-roughness);float spec=pow(max(dot(n,halfDir),0.0),specPower)*mix(.018,.28,metalness)*ndl;float rim=pow(1.0-max(dot(n,viewDir),0.0),3.0)*.055*(1.0-ground);vec3 color=albedo*(diffuse+sunColor.r*ndl*.10)*mix(1.0,ao,ground*.48)+sunColor*(spec+rim)+emissive+glowAdd;vec3 mapped=vec3(1.0)-exp(-color*1.18);mapped=pow(max(mapped,vec3(0.0)),vec3(.94));gl_FragColor=vec4(mix(mapped,fog,F),1.0);} ";
+const F_LITE=FP+"varying vec3 N;varying vec3 C;varying vec2 Material;varying float F;varying vec3 W;uniform vec3 fog;uniform vec3 cameraPos;uniform vec3 emissive;uniform vec3 sunDirection;uniform vec3 skyAmbient;uniform vec3 groundAmbient;uniform float lightGain;uniform vec3 sunColor;void main(){vec3 n=normalize(N);vec3 light=normalize(sunDirection);vec3 ambientLight=mix(groundAmbient,skyAmbient,clamp(n.y*.5+.5,0.0,1.0));float diffuse=dot(ambientLight,vec3(.333333))+max(dot(n,light),0.0)*1.02*lightGain;vec3 color=C*diffuse+sunColor*max(dot(n,light),0.0)*.10+vec3((1.0-Material.x)*Material.y*.12)+emissive;vec3 mapped=vec3(1.0)-exp(-color*1.12);mapped=pow(max(mapped,vec3(0.0)),vec3(.94));gl_FragColor=vec4(mix(mapped,fog,F),1.0);} ";
 function sh(t,s){let x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x));return x;}
 function program(fragment){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,V));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,fragment));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p;}
 let pr,textured=true;try{pr=program(F);}catch(error){console.warn("PBR shader unavailable; keeping 3D with the compatibility shader:",error);textured=false;try{pr=program(F_LITE);}catch(fallbackError){console.error("WebGL 3D shader initialization failed:",fallbackError);window.Aim3D={supported:false,render(){},info(){return{supported:false,error:String(fallbackError)}}};return;}}gl.useProgram(pr);
-const L={p:gl.getAttribLocation(pr,'p'),n:gl.getAttribLocation(pr,'n'),c:gl.getAttribLocation(pr,'c'),material:gl.getAttribLocation(pr,'material'),m:gl.getUniformLocation(pr,'mvp'),fog:gl.getUniformLocation(pr,'fog'),cameraPos:gl.getUniformLocation(pr,'cameraPos'),weaponPass:gl.getUniformLocation(pr,'weaponPass'),emissive:gl.getUniformLocation(pr,'emissive'),sunDirection:gl.getUniformLocation(pr,'sunDirection'),skyAmbient:gl.getUniformLocation(pr,'skyAmbient'),groundAmbient:gl.getUniformLocation(pr,'groundAmbient'),sunColor:gl.getUniformLocation(pr,'sunColor'),lightGain:gl.getUniformLocation(pr,'lightGain')};
-function texture(path,unit){const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([128,128,128,255]));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.generateMipmap(gl.TEXTURE_2D);const img=new Image();img.onload=()=>{gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0);};img.src=path;return t;}
-const texPaths=['forrest_ground_01_diff','forrest_ground_01_nor_gl','forrest_ground_01_rough','forrest_ground_01_ao'];
-const barkPaths=['bark_brown_02_diff','bark_brown_02_nor_gl','bark_brown_02_rough'];
-const texUnits=[...texPaths.map((name,i)=>({name,path:'./assets/polyhaven/forrest_ground_01/'+name+'_1k.jpg',unit:i})),...barkPaths.map((name,i)=>({name,path:'./assets/polyhaven/bark_brown_02/'+name+'_1k.jpg',unit:i+4}))];
-if(textured)for(const q of texUnits){texture(q.path,q.unit);const loc=gl.getUniformLocation(pr,'tex'+(q.unit<4?'Ground':'Bark')+(q.unit===1||q.unit===5?'N':q.unit===2||q.unit===6?'R':q.unit===3?'AO':''));gl.uniform1i(loc,q.unit);}gl.activeTexture(gl.TEXTURE0);
+const L={p:gl.getAttribLocation(pr,'p'),n:gl.getAttribLocation(pr,'n'),c:gl.getAttribLocation(pr,'c'),material:gl.getAttribLocation(pr,'material'),m:gl.getUniformLocation(pr,'mvp'),fog:gl.getUniformLocation(pr,'fog'),cameraPos:gl.getUniformLocation(pr,'cameraPos'),weaponPass:gl.getUniformLocation(pr,'weaponPass'),emissive:gl.getUniformLocation(pr,'emissive'),sunDirection:gl.getUniformLocation(pr,'sunDirection'),skyAmbient:gl.getUniformLocation(pr,'skyAmbient'),groundAmbient:gl.getUniformLocation(pr,'groundAmbient'),sunColor:gl.getUniformLocation(pr,'sunColor'),lightGain:gl.getUniformLocation(pr,'lightGain'),winGlow:gl.getUniformLocation(pr,'winGlow'),facadeOn:gl.getUniformLocation(pr,'facadeOn')};
+function texture(path,unit,o={}){const t=gl.createTexture(),wrap=o.clamp?gl.CLAMP_TO_EDGE:gl.REPEAT,ph=o.ph==null?128:o.ph;gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([ph,ph,ph,255]));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,wrap);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,wrap);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.generateMipmap(gl.TEXTURE_2D);const img=new Image();img.onload=()=>{gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0);if(o.done)o.done();};img.src=path;return t;}
+// 2026-12-21 テクスチャは assets/tex の軽量版(合計約0.2MB、生成: tools/gen_textures.ps1)。旧polyhaven 1K 7枚(約5MB)は読み込まない。
+// 旧: texPaths/barkPaths(diff/nor/rough/ao 計7枚)。現行: 地面diff・地面nor・RA(粗さ/AOを1枚に統合)・樹皮diff・樹皮nor・細部(葉/焼けた幹/岩)の6枚。
+const TEXDIR='./assets/tex/',TEXV='?v=20261221b',TEXSRC=f=>(window.TEXDATA&&window.TEXDATA[f])||TEXDIR+f+TEXV;// file://で開くと画像がcross-origin扱いでWebGLに使えないため、tex_data.js(data URI)を優先
+if(textured){for(const [name,file,unit] of [['texGround','ground_diff.jpg',0],['texGroundN','ground_nor.jpg',1],['texRA','ground_ra.png',2],['texBark','bark_diff.jpg',3],['texBarkN','bark_nor.jpg',4],['texDetail','detail.png',5]]){texture(TEXSRC(file),unit);gl.uniform1i(gl.getUniformLocation(pr,name),unit);}}gl.activeTexture(gl.TEXTURE0);
+// 建物の壁面テクスチャ(facade.png)はユニット8。結合テクスチャユニットが9未満の環境では使わず、単色の壁にフォールバック。
+let facadeOK=false;if(textured&&gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS)>8){texture(TEXSRC('facade.png'),8);gl.uniform1i(gl.getUniformLocation(pr,'texFacade'),8);facadeOK=true;gl.activeTexture(gl.TEXTURE0);}gl.uniform1f(L.facadeOn,facadeOK?1:0);
+// 空(雲テクスチャ)と炎/煙/光だまり(スプライト)は別の小さなシェーダ。失敗しても本体(3D)は動かし、従来のCSS背景/無表示にフォールバックする。
+function program2(vs,fs,attribs){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,vs));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,fs));attribs.forEach((n,i)=>gl.bindAttribLocation(p,i,n));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p;}
+let fxReady=false,sky=null,fx=null,skyBuf=null,fxBuf=null,SU={},FU={},lastMVP=null;
+try{
+ const PH="#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n";
+ sky=program2("attribute vec2 q;varying vec2 v;void main(){v=q;gl_Position=vec4(q,.9999,1.0);}",PH+"varying vec2 v;uniform vec3 camF,camR,camU,s0,s1,s2,cloudCol;uniform vec2 tanXY;uniform vec4 cloudP;uniform float mid,time;uniform sampler2D tex;void main(){vec3 d=normalize(camF+camR*(v.x*tanXY.x)+camU*(v.y*tanXY.y));float t=.5*(1.-clamp(asin(clamp(d.y,-1.,1.))/.37,-1.,1.));vec3 c=t<mid?mix(s0,s1,t/mid):mix(s1,s2,(t-mid)/(1.-mid));vec2 uv=d.xz/(max(d.y,0.)+.12)*cloudP.x+vec2(time*cloudP.y,time*cloudP.y*.37);float n=texture2D(tex,uv).r*.65+texture2D(tex,uv*2.7+.31).r*.35;float dens=smoothstep(cloudP.z,cloudP.z+.28,n)*smoothstep(.02,.26,d.y);vec3 cc=cloudCol*mix(1.,.80,smoothstep(cloudP.z,cloudP.z+.5,n));gl_FragColor=vec4(mix(c,cc,dens*cloudP.w),1.);}",['q']);
+ fx=program2("attribute vec3 p;attribute vec2 u;attribute vec4 c;uniform mat4 mvp;varying vec2 U;varying vec4 C;void main(){U=u;C=c;gl_Position=mvp*vec4(p,1.0);}","precision mediump float;varying vec2 U;varying vec4 C;uniform sampler2D tex;uniform float mode,time;void main(){vec2 w=U;if(mode<.5)w.x+=sin(U.y*14.+time*7.+C.z*40.)*.006;float m=texture2D(tex,w).r;if(mode>2.5){vec2 q=(U-vec2(.5,0.))*vec2(2.,1.)-.5;float r=length(q)*2.;gl_FragColor=vec4(C.rgb*m*1.5,(1.-smoothstep(.95,1.,r))*C.w);return;}if(mode<.5){m*=C.x;vec3 c=mix(vec3(.98,.34,.05),vec3(1.,.6,.12),smoothstep(.22,.6,m));c=mix(c,vec3(1.,.86,.38),smoothstep(.6,.95,m));gl_FragColor=vec4(c*1.25,smoothstep(.03,.34,m)*C.w);}else gl_FragColor=vec4(C.rgb,m*C.w);}",['p','u','c']);
+ for(const [n,pg] of [['camF',sky],['camR',sky],['camU',sky],['s0',sky],['s1',sky],['s2',sky],['cloudCol',sky],['tanXY',sky],['cloudP',sky],['mid',sky],['time',sky]])SU[n]=gl.getUniformLocation(pg,n);
+ for(const n of ['mvp','mode','time'])FU[n]=gl.getUniformLocation(fx,n);
+ gl.useProgram(sky);gl.uniform1i(gl.getUniformLocation(sky,'tex'),6);gl.useProgram(fx);gl.uniform1i(gl.getUniformLocation(fx,'tex'),7);gl.useProgram(pr);
+ texture(TEXSRC('cloud.jpg'),6,{ph:0});texture(TEXSRC('fx.png'),7,{clamp:true,ph:0,done:()=>{fxReady=true;}});gl.activeTexture(gl.TEXTURE0);
+ skyBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,skyBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+ fxBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,fxBuf);gl.bufferData(gl.ARRAY_BUFFER,1<<20,gl.DYNAMIC_DRAW);
+}catch(error){console.warn("sky/fx shader unavailable; falling back to CSS sky and geometry-free effects:",error);sky=null;fx=null;gl.useProgram(pr);}
 let a=[],blockers=[],activeMaterial=[.82,.04],weaponMotion=0,meta={trees:0,broadleaf:0,grass:0,rocks:0,rockFragments:0,foliageClusters:0,groundDetail:0,softShadowLayers:0,targetShadows:0,lightingModel:'hemisphere-plus-directional',clouds:0,mountains:0,weaponParts:0,materialAttributes:2,muzzleFlash:true,hitExplosionDraws:0,tracerBufferCapacity:30};
 // 2026-12-16: 30本分の固定Float32Arrayを再利用し、トレーサー表示中の毎フレームTypedArray生成を避ける。
 const tracerBuffer=new Float32Array(30*6*11);
@@ -51,28 +68,44 @@ function seeded(seed){let s=seed>>>0;return()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=M
 // 草原火災の炎: 燃え広がる「火線」(FRONTS: 長さ5〜14mに炎の舌を密に並べる)と、点在する小さな燃え残り(TUFTS)。位置は固定シード。
 const FRONTS=(()=>{const r=seeded(20261221),list=[];for(let i=0;i<16;i++){const ang=i*2.399963+r()*.4,dist=i<6?12+r()*9:22+r()*40,len=5+r()*9,dir=r()*Math.PI,cx=Math.cos(ang)*dist,cz=7+Math.sin(ang)*dist,n=Math.round(len*3.4),tongues=[];for(let k=0;k<n;k++){const u=(k/(n-1)-.5)*len,env=1-Math.abs(u)/(len*.62);tongues.push({x:cx+Math.cos(dir)*u+(r()-.5)*.5,z:cz+Math.sin(dir)*u+(r()-.5)*.5,r:.16+r()*.2,h:(.8+r()*2.3)*(.45+.55*env),ph:r()*6.28,lean:(r()-.5)*.5});}list.push({x:cx,z:cz,len,dir,tongues});}return list;})();
 const TUFTS=(()=>{const r=seeded(4242),list=[];for(let i=0;i<90;i++){const ang=r()*Math.PI*2,dist=8+r()*66,x=Math.cos(ang)*dist,z=7+Math.sin(ang)*dist;for(let k=0;k<3;k++)list.push({x:x+(r()-.5)*.7,z:z+(r()-.5)*.7,r:.08+r()*.1,h:.3+r()*.7,ph:r()*6.28,lean:(r()-.5)*.4});}return list;})();
+// 2026-12-21 地面は「陣地まわり(x±36,z-30〜42)だけ3m格子、その外は12m格子」の段階分けに変更。以前は全域3m(約2.9万枚)で、森/焼野原/市街地の頂点の大半を占めていた。
+// 細かい色むらは地面テクスチャ(texGround)が受け持つので、粗い格子でも見た目はほぼ変わらない。fn(中心x,中心z,格子幅)は色を返し、nullなら置かない。
+function groundCells(fn){const emit=(x,z,s)=>{const c=fn(x+s/2,z-s/2,s);if(!c)return;quad(P(x,groundY(x,z),z),P(x+s,groundY(x+s,z),z),P(x+s,groundY(x+s,z-s),z-s),P(x,groundY(x,z-s),z-s),c);};
+ for(let k=0;k<45;k++){const z=222-k*12;for(let i=0;i<40;i++){const x=-240+i*12;if(x>=-36&&x<36&&z<=42&&z>=-18)continue;emit(x,z,12);}}
+ for(let z=42;z>-30;z-=3)for(let x=-36;x<36;x+=3)emit(x,z,3);}
 function buildBurnt(){const r=seeded(777);
- for(let iz=0;iz<180;iz++)for(let ix=0;ix<160;ix++){const x=(ix-80)*3,z=222-iz*3,h=(x,z)=>-.12+.1*Math.sin(x*.12+z*.04)+.05*Math.cos(x*.24-z*.07),v=((ix*13+iz*7)%9)*.006,scorch=(ix*5+iz*11)%7===0,c=scorch?[.10+v,.085+v,.075+v]:[.26+v,.225+v,.20+v];quad(P(x,h(x,z),z),P(x+3,h(x+3,z),z),P(x+3,h(x+3,z-3),z-3),P(x,h(x,z-3),z-3),c);}
- for(let i=0;i<70;i++){const ang=r()*Math.PI*2,dist=9+r()*78;let x=Math.cos(ang)*dist,z=7+Math.sin(ang)*dist;const h=1.2+r()*4.8,g=groundY(x,z);cyl(x,g+h/2,z,.12+r()*.1,h,[.07,.06,.055]);
+ groundCells((xc,zc,s)=>{const ix=Math.floor((xc+240)/3),iz=Math.floor((222-zc)/3),v=((ix*13+iz*7)%9)*.006,sc=(ix*5+iz*11)%7===0,base=[.26+v,.225+v,.20+v];return sc?(s>3?[base[0]*.7,base[1]*.7,base[2]*.7]:[.10+v,.085+v,.075+v]):base;});
+ for(let i=0;i<70;i++){const ang=r()*Math.PI*2,dist=9+r()*78;let x=Math.cos(ang)*dist,z=7+Math.sin(ang)*dist;const h=1.2+r()*4.8,g=groundY(x,z);charTrunk(x,g,z,h,.12+r()*.1,r);
   if(i%2===0){branch(x,g+h*.7,z,x+(r()-.5)*1.4,g+h*.95,z+(r()-.5)*1.4,.035,[.06,.05,.045]);branch(x,g+h*.5,z,x+(r()-.5)*1.2,g+h*.75,z+(r()-.5)*1.2,.03,[.06,.05,.045]);}
   if(i%3===0)blockers.push({x,y:h*.5,z,r:.55});}
- for(let i=0;i<46;i++){const ang=r()*Math.PI*2,dist=8+r()*70,x=Math.cos(ang)*dist,z=7+Math.sin(ang)*dist,s=.25+r()*.7,sh=.8+r()*.3;ellipsoid(x,groundY(x,z)+s*.3,z,s*1.3,s*.6,s,[.2*sh,.19*sh,.18*sh],3,6);}
+ for(let i=0;i<46;i++){const ang=r()*Math.PI*2,dist=8+r()*70,x=Math.cos(ang)*dist,z=7+Math.sin(ang)*dist,s=.25+r()*.7,sh=.8+r()*.3;rock(x,groundY(x,z)+s*.3,z,s*1.3,s*.6,s,[.2*sh,.19*sh,.18*sh],Math.random()*4e9);}
  for(const f of FRONTS){ellipsoid(f.x,groundY(f.x,f.z)+.04,f.z,f.len*.62,.05,2.2,[.045,.035,.03],2,12);}
 }
-function flameTongue(x,y,z,r,h,lx,lz,fade){// 下=黄橙の芯 → 中=橙 → 先端=赤、と縦方向に色が変わる炎の舌（根元から傾きが増す）
- const hs=[0,.38,.78],rs=[1,.86,.4],cs=[[1,.86,.38],[1,.6,.12],[.98,.34,.05]],ring=(k)=>{const lean=(hs[k]*hs[k]+.15*hs[k])*h;return Array.from({length:6},(_,i)=>{const t=i*Math.PI/3;return P(x+Math.cos(t)*r*rs[k]+lx*lean,y+hs[k]*h,z+Math.sin(t)*r*rs[k]+lz*lean);});},r0=ring(0),r1=ring(1),r2=ring(2),ap=P(x+lx*h*.9,y+h,z+lz*h*.9);
- for(let i=0;i<6;i++){const n=(i+1)%6;quad(r0[i],r0[n],r1[n],r1[i],cs[0]);quad(r1[i],r1[n],r2[n],r2[i],cs[1]);tri(r2[i],r2[n],ap,cs[2]);}}
-function drawFires(o){const t=performance.now()/1000*.35,b=basis(o),ex=b.eye[0],ez=b.eye[2];meta.fires=0;targetFrame=null;
+// 2026-12-21 炎・煙・地面の照り返しは、テクスチャ(assets/tex/fx.png)付きの板ポリ(スプライト)へ移行。
+// 旧: 炎の舌=6角形3段の立体(約36三角形/本)＋単色の円盤＋単色の煙の球 → 現行: 2三角形/本。色は旧パレット(黄橙の芯→橙→赤)を踏襲し、描画は加算寄りの半透明。
+const FLAME_UV=[0,0,.25,1],SMOKE_UV=[.25,.5,.5,1],GLOW_UV=[.25,0,.5,.5],MOON_UV=[.5,0,1,1];
+function fxQuad(arr,A,B,C,D,uv,c){const[u0,v0,u1,v1]=uv;for(const[pt,u,v]of[[A,u0,v0],[B,u1,v0],[C,u1,v1],[A,u0,v0],[C,u1,v1],[D,u0,v1]])arr.push(pt[0],pt[1],pt[2],u,v,c[0],c[1],c[2],c[3]);}
+function drawFires(o){if(!fx||!fxReady||!lastMVP)return;const time=performance.now()/1000,t=time*.35,b=basis(o),ex=b.eye[0],ez=b.eye[2],R=b.right,U=b.up;meta.fires=0;
  const ok=(x,z,lim)=>{const dx=x-ex,dz=z-ez,d2=dx*dx+dz*dz;return d2<lim*lim&&(dx*b.forward[0]+dz*b.forward[2]>-8||d2<400);};
- const tongue=(q,k)=>{const g=groundY(q.x,q.z),fl=1+.1*Math.sin(t*5+q.ph),h=q.h*.5*fl,lx=q.lean*.25+.05*Math.sin(t*2+q.ph),lz=.04*Math.sin(t*1.7+q.ph*1.3);
-  flameTongue(q.x,g,q.z,q.r*1.7,h,lx,lz);meta.fires++;};
- let first=a.length;
- for(const f of FRONTS){if(!ok(f.x,f.z,90))continue;const g=groundY(f.x,f.z);ellipsoid(f.x,g+.06,f.z,f.len*.6,.03,1.6,[1,.3,.05],2,12);for(let k=0;k<f.tongues.length;k+=3)tongue(f.tongues[k]);}
- for(let k=0;k<TUFTS.length;k+=2){const q=TUFTS[k];if(ok(q.x,q.z,55))tongue(q);}
- if(a.length>first){const data=new Float32Array(a.slice(first));gl.uniform3f(L.emissive,.9,.34,.05);gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,data);gl.drawArrays(gl.TRIANGLES,env,data.length/11);gl.uniform3f(L.emissive,0,0,0);a.length=first;}
- // 炎の上にたなびく黒煙（発光なし・暗色）
- first=a.length;for(const f of FRONTS){if(!ok(f.x,f.z,90))continue;for(let k=0;k<2;k++){const rise=4.2+k*2.2+.5*Math.sin(t*.7+k+f.x),rr=.8+k*.45,x=f.x+Math.cos(f.dir)*(k-1.5)*1.4+Math.sin(t*.5+k)*.6;ellipsoid(x,groundY(f.x,f.z)+rise,f.z+Math.sin(f.dir)*(k-1.5)*1.4,rr*1.3,rr*.8,rr,[.055,.045,.04],4,7);}}
- if(a.length>first){const data=new Float32Array(a.slice(first));gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,data);gl.drawArrays(gl.TRIANGLES,env,data.length/11);a.length=first;}}
+ const flame=[],smoke=[],glow=[];
+ const tongue=q=>{const g=groundY(q.x,q.z),fl=1+.1*Math.sin(t*5+q.ph),h=q.h*.5*fl*1.3,w=q.r*4.6,lx=q.lean*.25+.05*Math.sin(t*2+q.ph),lz=.04*Math.sin(t*1.7+q.ph*1.3),tx=lx*h*.9,tz=lz*h*.9,rx=R[0]*w/2,rz=R[2]*w/2;
+  fxQuad(flame,[q.x-rx,g,q.z-rz],[q.x+rx,g,q.z+rz],[q.x+rx*.8+tx,g+h,q.z+rz*.8+tz],[q.x-rx*.8+tx,g+h,q.z-rz*.8+tz],FLAME_UV,[.86+.14*Math.sin(q.ph*3),0,q.ph,.9]);meta.fires++;};
+ for(const f of(curMap==="city"?cityFronts:FRONTS)){if(!ok(f.x,f.z,90))continue;const g=groundY(f.x,f.z)+.08,dx=Math.cos(f.dir)*f.len*.7,dz=Math.sin(f.dir)*f.len*.7,nx=-Math.sin(f.dir)*(f.w||2.2),nz=Math.cos(f.dir)*(f.w||2.2);
+  fxQuad(glow,[f.x-dx-nx,g,f.z-dz-nz],[f.x+dx-nx,g,f.z+dz-nz],[f.x+dx+nx,g,f.z+dz+nz],[f.x-dx+nx,g,f.z-dz+nz],GLOW_UV,[1,.3,.05,.55]);
+  for(let k=0;k<f.tongues.length;k+=3)tongue(f.tongues[k]);
+  // 炎の上にたなびく黒煙（暗色の半透明スプライト）
+  for(let k=0;k<(f.len<1?0:2);k++){const rise=4.2+k*2.2+.5*Math.sin(t*.7+k+f.x),s=(.8+k*.45)*2.4,x=f.x+Math.cos(f.dir)*(k-1.5)*1.4+Math.sin(t*.5+k)*.6,z=f.z+Math.sin(f.dir)*(k-1.5)*1.4,y=groundY(f.x,f.z)+rise,cx=[R[0]*s,R[1]*s,R[2]*s],cy=[U[0]*s,U[1]*s,U[2]*s];
+   fxQuad(smoke,[x-cx[0]-cy[0],y-cx[1]-cy[1],z-cx[2]-cy[2]],[x+cx[0]-cy[0],y+cx[1]-cy[1],z+cx[2]-cy[2]],[x+cx[0]+cy[0],y+cx[1]+cy[1],z+cx[2]+cy[2]],[x-cx[0]+cy[0],y-cx[1]+cy[1],z-cx[2]+cy[2]],SMOKE_UV,[.055,.045,.04,.6]);}}
+ if(curMap!=="city")for(let k=0;k<TUFTS.length;k+=2){const q=TUFTS[k];if(ok(q.x,q.z,55))tongue(q);}
+ if(curMap==="city")for(const l of cityLamps){if(!ok(l.x,l.z,75))continue;const g=groundY(l.gx,l.gz)+.08,s=7.5,q=.9;fxQuad(glow,[l.gx-s,g,l.gz-s],[l.gx+s,g,l.gz-s],[l.gx+s,g,l.gz+s],[l.gx-s,g,l.gz+s],GLOW_UV,[1,.72,.38,.3]);fxQuad(glow,[l.x-(R[0]+U[0])*q,l.y-(R[1]+U[1])*q,l.z-(R[2]+U[2])*q],[l.x+(R[0]-U[0])*q,l.y+(R[1]-U[1])*q,l.z+(R[2]-U[2])*q],[l.x+(R[0]+U[0])*q,l.y+(R[1]+U[1])*q,l.z+(R[2]+U[2])*q],[l.x-(R[0]-U[0])*q,l.y-(R[1]-U[1])*q,l.z-(R[2]-U[2])*q],GLOW_UV,[1,.8,.5,.5]);}
+ const ns=smoke.length/9,ng=glow.length/9,nf=flame.length/9,total=ns+ng+nf;if(!total)return;
+ const data=new Float32Array(Math.min(total*9,(1<<20)/4));data.set(smoke.concat(glow,flame).slice(0,data.length));
+ gl.useProgram(fx);gl.bindBuffer(gl.ARRAY_BUFFER,fxBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,data);
+ for(const[loc,n,off]of[[0,3,0],[1,2,12],[2,4,20]]){gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,n,gl.FLOAT,false,36,off);}
+ gl.uniformMatrix4fv(FU.mvp,false,lastMVP);gl.uniform1f(FU.time,time);gl.enable(gl.BLEND);gl.depthMask(false);
+ gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.uniform1f(FU.mode,1);if(ns)gl.drawArrays(gl.TRIANGLES,0,ns);
+ gl.blendFunc(gl.SRC_ALPHA,gl.ONE);if(ng)gl.drawArrays(gl.TRIANGLES,ns,ng);gl.uniform1f(FU.mode,0);if(nf)gl.drawArrays(gl.TRIANGLES,ns+ng,Math.min(nf,data.length/9-ns-ng));
+ gl.depthMask(true);gl.disable(gl.BLEND);useMain();}
 // 2026-12-21 撃破エフェクト「血しぶき」: 命中点から血滴が放物線で飛び散り、着地点に染みが残り、足元の血溜まりが広がる。染みと血溜まりは数秒残って縮んで消える。
 // 位置は経過時間からの解析式(等加速度)で求めるため状態を持たない。設定でオフにできる(o.deathFxが空)。
 function drawDeathFx(o){const list=Array.isArray(o.deathFx)?o.deathFx.slice(-10):[];meta.deathFxDraws=0;targetFrame=null;if(!list.length)return;const first=a.length;
@@ -83,23 +116,143 @@ function drawDeathFx(o){const list=Array.isArray(o.deathFx)?o.deathFx.slice(-10)
   const pool=Math.min(1,Math.max(0,(sec-.25)/1.3))*shrink;if(pool>0)ellipsoid(c[0],gy+.02,c[2],.12+.8*pool,.008,.1+.55*pool,[.22,.01,.015],2,14);
   meta.deathFxDraws++;}
  if(a.length>first){const data=new Float32Array(a.slice(first));gl.uniform3f(L.emissive,.07,0,0);gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,data);gl.drawArrays(gl.TRIANGLES,env,data.length/11);gl.uniform3f(L.emissive,0,0,0);a.length=first;}}
-const seg={};let forestBlockers=[],burntBlockers=[],curMap='forest',nightGain=.30;
+// 2026-12-21 岩: 球をそのまま使わず、頂点を乱数でずらした角ばった多面体にし、面ごとに明るさを変える。上向きの面は苔色寄り。
+function rock(x,y,z,sx,sy,sz,c,seed,lat=5,lon=8){const r=seeded(seed),rows=[];for(let j=0;j<=lat;j++){const v=-Math.PI/2+j*Math.PI/lat,row=[];for(let i=0;i<lon;i++){const t=i*Math.PI*2/lon,k=(j===0||j===lat)?1:.78+r()*.44;row.push(P(x+sx*k*Math.cos(v)*Math.cos(t),y+sy*k*Math.sin(v)*(j===0?.6:1),z+sz*k*Math.cos(v)*Math.sin(t)));}rows.push(row);}
+ for(let j=0;j<lat;j++)for(let i=0;i<lon;i++){const n=(i+1)%lon,sh=.78+r()*.34,moss=j>=lat-2&&r()<.55;quad(rows[j][i],rows[j][n],rows[j+1][n],rows[j+1][i],moss?[c[0]*sh*.82,c[1]*sh*1.1,c[2]*sh*.8]:c.map(v=>v*sh));}}
+// 2026-12-21 焼け残った幹: 根元が太く、先へ細くなり、折れた先端がギザギザの炭化した幹(旧: 単純な円筒=「筒」に見えた)。
+function charTrunk(x,g,z,h,rad,r){const n=9,cols=[[.055,.047,.042],[.082,.066,.054],[.062,.052,.046]],prof=[[-.15,1.8],[.06,1.3],[.4,1],[.78,.8],[1,.6]],rings=prof.map(([t,s],k)=>{const row=[];for(let i=0;i<n;i++){const a=i*Math.PI*2/n,rr=rad*s*(.86+r()*.28);row.push(P(x+Math.cos(a)*rr+(k>2?(r()-.5)*rad*.3:0),g+h*t+(k===4?h*.1*(i%2?r():-r()*.4):0),z+Math.sin(a)*rr));}return row;});
+ for(let k=0;k<4;k++)for(let i=0;i<n;i++)quad(rings[k][i],rings[k][(i+1)%n],rings[k+1][(i+1)%n],rings[k+1][i],cols[(i+k)%3]);
+ const top=rings[4];for(let i=0;i<n;i++)tri(top[i],top[(i+1)%n],i%3===0?P(x,g+h*(1.05+r()*.08),z):P(x+(r()-.5)*rad*.5,g+h*(.96+r()*.05),z+(r()-.5)*rad*.5),[.05,.04,.035]);}
+// 2026-12-21 市街地マップ（ゾンビモード専用の3つ目の舞台）。森・焼野原と同じバッファ内に一度だけ生成し、map切替で描画範囲を変える。
+// 陣地中心(0,7)から半径CLEAR(34m)以内はスポーン範囲(14〜19m)を含めて建物・車を置かない(街灯・低い瓦礫・バリア・ドラム缶のみ)。建物・車はそれより遠い背景。
+// 建物は「箱＋壁面テクスチャ(facade.png: 窓・外壁・夜に点灯する窓)」で表現し、軽さを優先。Material.y=5.0で壁面テクスチャ、7.0で自発光(街灯・テールランプ)を示す。
+let cityFronts=[],cityLamps=[];
+function buildCity(){const r=seeded(31337),CX=0,CZ=7,CLEAR=38,gy=groundY;
+ const gq=(x0,z0,x1,z1,y,c)=>quad(P(x0,gy(x0,z0)+y,z0),P(x1,gy(x1,z0)+y,z0),P(x1,gy(x1,z1)+y,z1),P(x0,gy(x0,z1)+y,z1),c);
+ const mkFront=(x,z,len,n,hmin,hr,rad,dir,w)=>{const tongues=[];for(let k=0;k<n;k++){const u=(k/Math.max(1,n-1)-.5)*len;tongues.push({x:x+Math.cos(dir)*u+(r()-.5)*rad,z:z+Math.sin(dir)*u+(r()-.5)*rad,r:.14+r()*.14,h:hmin+r()*hr,ph:r()*6.28,lean:(r()-.5)*.5});}cityFronts.push({x,z,len,dir,w:w||1.2,tongues});};
+ // 地面(コンクリート/土)
+  const gG=()=>{groundCells((xc,zc,s)=>{const d=Math.hypot(xc-CX,zc-CZ);if(d>155)return null;const ix=Math.floor((xc+240)/3),iz=Math.floor((222-zc)/3),v=((ix*13+iz*7)%9)*.006,dirt=s<4&&(ix*5+iz*11)%7===0,k=Math.min(1,Math.max(0,(d-CLEAR)/14));return dirt?[.16+v,.17+v,.14+v]:[.44+v-(.23*k),.43+v-(.225*k),.40+v-(.21*k)];});};
+ // 道路: 60m間隔の格子。歩道(幅19)の上に車道(幅13)を重ねる
+ const strip=(alongX,c0,hw,y,col,vary)=>{const t0=alongX?-240:-318,t1=alongX?240:222;for(let t=t0,i=0;t<t1;t+=12,i++){const cc=vary?col.map(q=>q+((i*7+Math.round(c0))%5)*.004):col;if(alongX)gq(t,c0-hw,t+12,c0+hw,y,cc);else gq(c0-hw,t,c0+hw,t+12,y,cc);}};
+  const gS=()=>{for(let k=-4;k<=4;k++){strip(false,60*k,9.5,.09,[.46,.45,.42],true);}for(let k=-5;k<=3;k++){strip(true,CZ+60*k,9.5,.09,[.46,.45,.42],true);}};
+  const gR=()=>{for(let k=-4;k<=4;k++){strip(false,60*k,6.5,.13,[.36,.365,.38],true);}for(let k=-5;k<=3;k++){strip(true,CZ+60*k,6.5,.13,[.36,.365,.38],true);}};
+ // 路面標示: 中央の黄色破線と横断歩道
+ const dash=(alongX,c0)=>{for(let t=-236;t<236;t+=6){const m=((t+1.5)%60+60)%60,off=Math.min(m,60-m);if(off<9)continue;if(alongX)gq(t,c0-.09,t+3,c0+.09,.22,[.72,.58,.14]);else gq(c0-.09,t,c0+.09,t+3,.22,[.72,.58,.14]);}};
+  const gD=()=>{for(let k=-4;k<=4;k++)dash(false,60*k);for(let k=-5;k<=3;k++)dash(true,CZ+60*k);};
+  const gX=()=>{for(let X=-60;X<=60;X+=60)for(let Z=CZ-60;Z<=CZ+60;Z+=60)for(const[dx,dz]of[[1,0],[-1,0],[0,1],[0,-1]])for(let s=0;s<9;s++){const p=-5.4+s*1.35,a=7.5,b=10.5,w=[.66,.65,.6];if(dx)gq(X+Math.min(dx*a,dx*b),Z+p-.3,X+Math.max(dx*a,dx*b),Z+p+.3,.22,w);else gq(X+p-.3,Z+Math.min(dz*a,dz*b),X+p+.3,Z+Math.max(dz*a,dz*b),.22,w);}};
+ // マンホール
+  const gM=()=>{for(let i=0;i<7;i++){const a=r()*6.28,d=10+r()*40,x=Math.cos(a)*d,z=CZ+Math.sin(a)*d;if(Math.abs(x)<5.5||Math.abs(z-CZ)<5.5)ellipsoid(x,gy(x,z)+.2,z,.5,.015,.5,[.06,.06,.065],2,10);}};
+ // 建物(背景): 壁面テクスチャ付きの箱。屋上にパラペット・室外機・タンク。CLEAR+2以内の区画は作らない
+ const PAL=[[.55,.30,.24],[.62,.60,.56],[.66,.58,.45],[.34,.40,.46],[.46,.47,.50],[.50,.36,.30],[.58,.56,.50]];let nb=0;
+ const tower=(cx,cz,w,d,h,col)=>{/* 窓が建物の端・屋上で切れないよう、幅/奥行を5m(窓1列)、高さを5.1m(1階)の整数倍に揃え、5mの格子に角を合わせる */
+  w=Math.max(10,5*Math.round(w/5));d=Math.max(10,5*Math.round(d/5));h=5.1*Math.max(3,Math.round(h/5.1));cx=5*Math.round((cx-w/2)/5)+w/2;cz=5*Math.round((cz-d/2)/5)+d/2;const near=Math.hypot(cx-CX,cz-CZ)<135;
+  withMaterial(.999,5.0,()=>box(cx,(h-1.5)/2,cz,w,h+1.5,d,col));withMaterial(.999,9.0,()=>box(cx,2.55,cz,w+.08,5.1,d+.08,[.11,.11,.12]));
+  if(!near){box(cx,h+.2,cz,w+.2,.4,d+.2,[.2,.2,.2]);return;}
+  box(cx,h+.06,cz,w+.2,.14,d+.2,[.13,.13,.13]);
+  for(const[sx,sz,bw,bd]of[[0,d/2,w+.2,.35],[0,-d/2,w+.2,.35],[w/2,0,.35,d],[-w/2,0,.35,d]])box(cx+sx,h+.45,cz+sz,bw,.9,bd,[.26,.26,.25]);
+  for(let q=0,n=1+Math.floor(r()*3);q<n;q++)box(cx+(r()-.5)*w*.6,h+1,cz+(r()-.5)*d*.6,1.2+r()*1.4,1.1,1+r()*1.2,[.46,.46,.45]);
+  if(r()<.3){cyl(cx+(r()-.5)*w*.5,h+2.1,cz+(r()-.5)*d*.5,1.0,2.2,[.30,.22,.16]);}};
+ for(let bi=-4;bi<=3;bi++)for(let bj=-5;bj<=3;bj++){const x0=60*bi+10.5,z0=CZ+60*bj+10.5,lots=[];
+  // 各ブロック(60m角)に必ず1棟(25%は対角にもう1棟)だけ置き、街全体に均等に散らす。陣地に近すぎる区画は別の区画に回す
+  for(let a=0;a<2;a++)for(let b=0;b<2;b++){const w=11+r()*6,d=11+r()*6,cx=x0+10+a*20+(r()-.5)*2.5,cz=z0+10+b*20+(r()-.5)*2.5,dist=Math.hypot(cx-CX,cz-CZ),h=10+r()*(dist>110?52:30),col=PAL[Math.floor(r()*PAL.length)],tall=r()<.2,ruin=r()<.25;
+   const nx=Math.max(Math.abs(cx-CX)-w/2,0),nz=Math.max(Math.abs(cz-CZ)-d/2,0);lots.push({cx,cz,w,d,h,col,tall,ruin,ok:Math.hypot(nx,nz)>=CLEAR+5&&dist<135});}
+  const s0=(((bi*3+bj*5)%4)+4)%4,order=[s0,s0^3,s0^1,s0^2];let want=1+(r()<.25?1:0);
+  for(const i of order){if(want<=0)break;const l=lots[i];if(!l.ok)continue;want--;const{cx,cz,w,d,h,col}=l;
+   tower(cx,cz,w,d,h,col);nb++;if(l.tall)tower(cx+(r()-.5)*w*.2,cz+(r()-.5)*d*.2,w*.55,d*.55,h+8+r()*14,col);
+   if(l.ruin)for(let q=0;q<2;q++)rock(cx+(r()-.5)*w*.6,h+.5,cz+(r()-.5)*d*.6,1.8,.8,1.4,[.30,.29,.27],r()*4e9);}}
+ meta.buildings=nb;
+ // 車(背景): 箱の組み合わせ。陣地から42m以内には置かない。焼け焦げた車の一部は燃えている
+ const CARC=[[.55,.10,.10],[.12,.20,.42],[.56,.56,.58],[.07,.07,.08],[.6,.5,.2],[.22,.3,.24],[.35,.36,.38],[.7,.68,.62]];let nc=0;
+ const car=(x,z,yaw,col,type,burnt,light)=>{const g=groundY(x,z),L=type===2?10.5:type===1?5.2:4.4,Wd=type===2?2.5:type===1?2.0:1.8,H=type===2?2.7:1.9,c=burnt?[.07,.06,.055]:col,glass=burnt?[.05,.045,.04]:[.04,.055,.07],dark=[.03,.03,.035];
+  targetFrame={x,y:0,z,yaw};
+  if(type===0){box(x,g+.55,z,L,.7,Wd,c);box(x,g+.28,z,L-.1,.3,Wd-.05,dark);box(x-.25,g+1.12,z,2.3,.58,Wd-.22,c);box(x-.25,g+1.13,z,2.34,.36,Wd-.2,glass);}
+  else{box(x,g+H/2+.35,z,L,H,Wd,c);box(x,g+H*.62+.35,z,L+.02,H*.3,Wd+.02,glass);box(x,g+.3,z,L-.1,.4,Wd-.05,dark);}
+  for(const sx of type===2?[-3.4,3.2]:[-L*.32,L*.32]){cylZ(x+sx,g+.36,z+Wd/2+.02,.36,.26,[.03,.03,.03]);cylZ(x+sx,g+.36,z-Wd/2+.24,.36,.26,[.03,.03,.03]);}
+  if(light&&!burnt)withMaterial(.999,7.0,()=>{for(const s of[-1,1])box(x-L/2,g+.62,z+s*Wd*.3,.05,.12,.3,[.55,.04,.03]);});
+  targetFrame=null;nc++;if(burnt&&light)mkFront(x,z,L*.5,9,1.0,1.6,.8,yaw,1.5);};
+ const lineCars=(alongX,c0)=>{for(let t=-230;t<230;t+=14+r()*16){if(r()<.55)continue;const lane=(r()<.5?-1:1)*(2+r()*1.4),x=alongX?t:c0+lane,z=alongX?c0+lane:t;if(Math.hypot(x-CX,z-CZ)<42||Math.hypot(x-CX,z-CZ)>135)continue;const m=((alongX?t:t-CZ)%60+60)%60,off=Math.min(m,60-m);if(off<9)continue;
+   const ty=r(),type=ty<.1?2:ty<.28?1:0,burnt=r()<.22,yaw=(alongX?0:Math.PI/2)+(lane>0?Math.PI:0)+(r()<.25?(r()-.5)*.7:0);car(x,z,yaw,CARC[Math.floor(r()*CARC.length)],type,burnt,r()<.5);}};
+ for(let k=-4;k<=4;k++)lineCars(false,60*k);for(let k=-5;k<=3;k++)lineCars(true,CZ+60*k);meta.cars=nc;
+ // 街灯: 歩道沿い(遠景まで)と交差点の四隅。点灯するものは地面に光だまりが出る(drawFires)。低いので陣地の近くにも置く
+ const lamp=(x,z,tx,tz,lit)=>{if(Math.hypot(x-CX,z-CZ)>135)return;const g=groundY(x,z),lean=(r()-.5)*.5,ex=x+lean,dl=Math.hypot(tx-x,tz-z)||1,ax=(tx-x)/dl,az=(tz-z)/dl,hx=ex+ax*1.7,hz=z+az*1.7;
+  branch(x,g,z,ex,g+7.2,z,.1,[.10,.10,.11]);branch(ex,g+7.1,z,hx,g+7.0,hz,.05,[.10,.10,.11]);withMaterial(.999,lit?7.0:.6,()=>box(hx,g+6.93,hz,.7,.12,.35,lit?[.95,.78,.5]:[.2,.2,.21]));
+  if(lit)cityLamps.push({x:hx,y:g+6.9,z:hz,gx:hx,gz:hz});if(Math.hypot(x-CX,z-CZ)<45)blockers.push({x,y:3,z,r:.3});};
+ for(const sx of[-8.5,8.5])for(const sz of[-8.5,8.5])lamp(sx,CZ+sz,0,CZ,r()<.7);
+ for(let k=-4;k<=4;k++)for(let t=-200;t<200;t+=45){for(const s of[-8,8]){const x=60*k+s,z=t+r()*6;if(Math.hypot(x-CX,z-CZ)>14)lamp(x,z,60*k,z,r()<.5);}}
+ for(let k=-5;k<=3;k++)for(let t=-200;t<200;t+=45){for(const s of[-8,8]){const z=CZ+60*k+s,x=t+r()*6;if(Math.hypot(x-CX,z-CZ)>14)lamp(x,z,x,CZ+60*k,r()<.5);}}
+ // 低い小物(陣地周辺にも置いてよい): 瓦礫・鉄筋・バリア・ドラム缶・コーン・ごみ箱
+ for(let i=0;i<35;i++){const a=r()*6.28,d=9+r()*58,x=Math.cos(a)*d,z=CZ+Math.sin(a)*d,gyv=gy(x,z);
+  for(let k=0,n=2+Math.floor(r()*3);k<n;k++){const s=.3+r()*.7,px=x+(r()-.5)*1.8,pz=z+(r()-.5)*1.8,sh=.8+r()*.4,brick=r()<.3;rock(px,gy(px,pz)+s*.3,pz,s*1.2,s*(r()<.4?.25:.55),s,brick?[.40*sh,.20*sh,.15*sh]:[.36*sh,.35*sh,.33*sh],r()*4e9,3,6);}
+  if(r()<.3)for(let q=0;q<2;q++)branch(x,gyv+.25,z,x+(r()-.5)*1.1,gyv+.8+r()*.5,z+(r()-.5)*1.1,.012,[.25,.13,.07]);}
+ for(let i=0;i<6;i++){const a=r()*6.28,d=10+r()*38,x=Math.cos(a)*d,z=CZ+Math.sin(a)*d,g=gy(x,z);targetFrame={x,y:0,z,yaw:r()*6.28};box(x,g+.2,z,2.4,.4,.6,[.5,.5,.48]);box(x,g+.62,z,2.4,.42,.36,[.48,.48,.46]);targetFrame=null;blockers.push({x,y:.4,z,r:.9});}
+ const DR=[[.45,.10,.08],[.10,.20,.40],[.20,.30,.15]];for(let i=0;i<6;i++){const a=r()*6.28,d=11+r()*30,x=Math.cos(a)*d,z=CZ+Math.sin(a)*d,g=gy(x,z);cyl(x,g+.45,z,.3,.9,DR[i%3]);if(i<2)mkFront(x,z,.5,4,.9,.7,.2,0,.9);}
+ for(let i=0;i<8;i++){const a=r()*6.28,d=9+r()*40,x=Math.cos(a)*d,z=CZ+Math.sin(a)*d;cone(x,gy(x,z)+.25,z,.16,.5,[.9,.35,.05]);}
+ for(let i=0;i<3;i++){const a=r()*6.28,d=22+r()*20,x=Math.cos(a)*d,z=CZ+Math.sin(a)*d,g=gy(x,z);box(x,g+.6,z,2,1.2,1.1,[.10,.20,.12]);box(x,g+1.25,z,2.05,.1,1.15,[.07,.13,.08]);}
+ // 描画順: 上に重なる層(白線→車道→歩道)を先、地面を最後にして、手前の層で隠れる部分は深度テストで早く捨てる(重いシェーダの重ね塗りを避ける)
+ withMaterial(.999,9.0,()=>{gM();gD();gX();gR();gS();gG();});
+}
+// 市街地を60m角のチャンクに並べ替え、描画時にカメラの視錐台外・遠方のチャンクを丸ごと省く(GPU負荷の大半を占める頂点処理の削減)。
+let cityChunks=[];
+function chunkCity(start){const T=a.slice(start*11),n=Math.floor(T.length/33),map=new Map(),S=60;
+ for(let i=0;i<n;i++){const o=i*33,cx=(T[o]+T[o+11]+T[o+22])/3,cz=(T[o+2]+T[o+13]+T[o+24])/3,k=Math.floor(cx/S)+','+Math.floor(cz/S);let g=map.get(k);if(!g){g={t:[]};map.set(k,g);}g.t.push(i);}
+ a.length=start*11;cityChunks=[];
+ for(const g of map.values()){const s=a.length/11;let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9,z0=1e9,z1=-1e9;
+  for(const i of g.t){for(let j=0;j<33;j++)a.push(T[i*33+j]);for(let v=0;v<3;v++){const x=T[i*33+v*11],y=T[i*33+v*11+1],z=T[i*33+v*11+2];x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);z0=Math.min(z0,z);z1=Math.max(z1,z);}}
+  cityChunks.push({s,e:a.length/11,x:(x0+x1)/2,y:(y0+y1)/2,z:(z0+z1)/2,r:Math.hypot(x1-x0,y1-y0,z1-z0)/2});}}
+function drawCityChunks(m,eye){cityChunks.sort((p,q)=>Math.hypot(p.x-eye[0],p.z-eye[2])-Math.hypot(q.x-eye[0],q.z-eye[2]));const pl=[[m[3]+m[0],m[7]+m[4],m[11]+m[8],m[15]+m[12]],[m[3]-m[0],m[7]-m[4],m[11]-m[8],m[15]-m[12]],[m[3]+m[1],m[7]+m[5],m[11]+m[9],m[15]+m[13]],[m[3]-m[1],m[7]-m[5],m[11]-m[9],m[15]-m[13]],[m[3]+m[2],m[7]+m[6],m[11]+m[10],m[15]+m[14]],[m[3]-m[2],m[7]-m[6],m[11]-m[10],m[15]-m[14]]];
+ for(const c of cityChunks){if(Math.hypot(c.x-eye[0],c.z-eye[2])-c.r>125)continue;let ok=true;for(const p of pl){const l=Math.hypot(p[0],p[1],p[2])||1;if((p[0]*c.x+p[1]*c.y+p[2]*c.z+p[3])/l<-c.r){ok=false;break;}}if(ok)gl.drawArrays(gl.TRIANGLES,c.s,c.e-c.s);}}
+// 遠景(125mより先)の街並みは3Dをやめ、プレイヤーを囲む円筒に貼った1枚絵(canvasで生成した夜のビル群シルエット)で表現する。
+// 3Dのビルは陣地近く(約135m以内)の約20棟だけ。絵は常にプレイヤーに追従するので無限遠の背景として見える。
+let skyline=null,skyBuf2=null,skyN=0,SKL={};
+function initSkyline(){try{if(gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS)<=9)return;
+ const cv=document.createElement('canvas');cv.width=1024;cv.height=256;const c=cv.getContext('2d'),r=seeded(777);
+ const layer=(n,wmin,wmax,hmin,hmax,col,litP,dim)=>{let x=-10;while(x<cv.width){const w=wmin+r()*(wmax-wmin),h=hmin+r()*(hmax-hmin);c.fillStyle=col;c.fillRect(x,cv.height-h,w,h);
+   const cw=7,ch=9;for(let yy=cv.height-h+8;yy<cv.height-14;yy+=ch)for(let xx=x+4;xx<x+w-6;xx+=cw){const q=r();if(q<litP){c.fillStyle='rgba(255,205,120,'+(.55+r()*.4)+')';c.fillRect(xx,yy,3,4);}else if(q<litP+dim){c.fillStyle='rgba(70,76,100,.55)';c.fillRect(xx,yy,3,4);}}
+   if(r()<.25){c.fillStyle=col;c.fillRect(x+w*.4,cv.height-h-10,3,10);}x+=w+(r()<.3?4+r()*10:0);}};
+ layer(0,26,60,70,190,'rgb(38,36,50)',.04,.12);layer(0,22,52,50,150,'rgb(27,27,38)',.05,.14);layer(0,18,44,22,90,'rgb(18,18,26)',.06,.10);
+ c.fillStyle='rgb(12,12,18)';c.fillRect(0,cv.height-6,cv.width,6);
+ skyline=program2("attribute vec3 p;attribute vec2 u;uniform mat4 mvp;uniform vec3 off;varying vec2 U;void main(){U=u;gl_Position=mvp*vec4(p+off,1.0);}","precision mediump float;varying vec2 U;uniform sampler2D tex;uniform float lum;void main(){vec4 t=texture2D(tex,U);if(t.a<.5)discard;gl_FragColor=vec4(t.rgb*lum,1.0);}",['p','u']);
+ for(const n of['mvp','off','lum'])SKL[n]=gl.getUniformLocation(skyline,n);gl.useProgram(skyline);gl.uniform1i(gl.getUniformLocation(skyline,'tex'),9);
+ gl.activeTexture(gl.TEXTURE9);const tx=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tx);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,cv);gl.generateMipmap(gl.TEXTURE_2D);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.activeTexture(gl.TEXTURE0);
+ const R=165,seg=48,H0=-12,H1=100,v=[];for(let i=0;i<seg;i++){const a0=i/seg*Math.PI*2,a1=(i+1)/seg*Math.PI*2,u0=i/seg*2,u1=(i+1)/seg*2,P0=[Math.sin(a0)*R,Math.cos(a0)*R],P1=[Math.sin(a1)*R,Math.cos(a1)*R];
+  const A=[P0[0],H0,P0[1],u0,1],B=[P1[0],H0,P1[1],u1,1],C=[P1[0],H1,P1[1],u1,0],D=[P0[0],H1,P0[1],u0,0];v.push(...A,...B,...C,...A,...C,...D);}
+ skyN=seg*6;skyBuf2=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,skyBuf2);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);gl.useProgram(pr);
+ }catch(e){console.warn('skyline unavailable',e);skyline=null;gl.useProgram(pr);}}
+function drawSkyline(m,eye){if(!skyline)return;gl.useProgram(skyline);gl.bindBuffer(gl.ARRAY_BUFFER,skyBuf2);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,20,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,2,gl.FLOAT,false,20,12);
+ gl.uniformMatrix4fv(SKL.mvp,false,m);gl.uniform3f(SKL.off,eye[0],0,eye[2]);gl.uniform1f(SKL.lum,1.0);gl.drawArrays(gl.TRIANGLES,0,skyN);useMain();}
+const seg={};let forestBlockers=[],burntBlockers=[],cityBlockers=[],curMap='forest',nightGain=.30;
 function build(){
  // Extend the continuous ground plane around and behind the firing position.
- for(let iz=0;iz<180;iz++)for(let ix=0;ix<160;ix++){let x=(ix-80)*3,z=222-iz*3,h=(x,z)=>-.12+.1*Math.sin(x*.12+z*.04)+.05*Math.cos(x*.24-z*.07),path=Math.abs(x+1.2*Math.sin(iz*.07)),c=path<Math.max(.6,5*(1-Math.abs(iz-75)/125))?[.34,.29,.20]:[.18+((ix*13+iz*7)%9)*.004,.23+((ix*7+iz*11)%8)*.004,.12+((ix*5+iz*3)%6)*.003];quad(P(x,h(x,z),z),P(x+3,h(x+3,z),z),P(x+3,h(x+3,z-3),z-3),P(x,h(x,z-3),z-3),c);}
+ groundCells((xc,zc,s)=>{const ix=Math.floor((xc+240)/3),iz=Math.floor((222-zc)/3),path=Math.abs(xc-s/2+1.2*Math.sin(iz*.07));return path<Math.max(.6,5*(1-Math.abs(iz-75)/125))?[.34,.29,.20]:[.18+((ix*13+iz*7)%9)*.004,.23+((ix*7+iz*11)%8)*.004,.12+((ix*5+iz*3)%6)*.003];});
  seg.g1=a.length/11;for(let k=0;k<3;k++){let z=-75-k*34,old=P(-170,k*.35,z);for(let i=1;i<=75;i++){let x=-170+i*4.5,y=k*.35+Math.sin(i*.2+k)*3+Math.sin(i*.08+k)*5,n=P(x,y,z);tri(P(old[0],-1,z),old,n,[.29+k*.04,.36+k*.04,.30+k*.04]);old=n;}meta.mountains++;}
- seg.g2=a.length/11;for(let i=0;i<74;i++){let ang=Math.random()*Math.PI*2,dist=18+Math.random()*72,x=Math.cos(ang)*dist,z=Math.sin(ang)*dist,h=4+Math.random()*9,r=.9+Math.random()*1.3;treeShadow(x+r*.4,z-r*.25,r*1.75,r*1.35);blockers.push({x,y:h*.8,z,r:r*1.6+h*.16});cyl(x,h*.32,z,.17,h*.64,[.25,.18,.11]);for(let j=0;j<3;j++){const by=h*.28+j*h*.19,reach=r*(1.24-j*.24);for(let k=0;k<7;k++){const t=k*Math.PI*2/7+j*.29,twist=(Math.random()-.5)*.2;branch(x,by,z,x+Math.cos(t+twist)*reach,by+h*.21,z+Math.sin(t+twist)*reach,.045-j*.006,[.25,.18,.12]);}cone(x+(Math.random()-.5)*.3,h*.4+j*h*.17,z,r*(1-j*.23),h*.58,[.16+Math.random()*.07,.29+Math.random()*.10,.16+Math.random()*.06]);}meta.trees++;}
- for(let i=0;i<30;i++){let ang=Math.random()*Math.PI*2,dist=24+Math.random()*58,x=Math.cos(ang)*dist,z=Math.sin(ang)*dist,h=3.8+Math.random()*4.8;treeShadow(x+1,z-.7,3.4,2.8);blockers.push({x,y:h*.78,z,r:2.8});cyl(x,h*.34,z,.22,h*.68,[.28,.20,.12]);let y=h*.78;for(let k=0;k<5;k++){const t=k*Math.PI*2/5,ex=x+Math.cos(t)*1.7,ez=z+Math.sin(t)*1.7;branch(x,h*.36,z,ex,y-.3,ez,.075,[.28,.20,.13]);}const foliageBase=[.24+Math.random()*.05,.34+Math.random()*.07,.17+Math.random()*.04];for(let leaf=0;leaf<7;leaf++){const angle=leaf*Math.PI*2/7+(Math.random()-.5)*.22,spread=.72+Math.random()*.18,lx=x+Math.cos(angle)*spread,lz=z+Math.sin(angle)*spread,ly=y+(Math.random()-.5)*.48,scale=.72+Math.random()*.18,leafColor=[foliageBase[0]*(.88+Math.random()*.22),foliageBase[1]*(.88+Math.random()*.20),foliageBase[2]*(.86+Math.random()*.24)];ellipsoid(lx,ly,lz,1.02*scale,.78*scale,.91*scale,leafColor,3,6);meta.foliageClusters++;}meta.broadleaf++;meta.trees++;}
- for(let i=0;i<76;i++){let ang=Math.random()*Math.PI*2,dist=10+Math.random()*74,x=Math.cos(ang)*dist,z=Math.sin(ang)*dist;if(Math.abs(x)<7) x+=(x<0?-1:1)*7;let s=.28+Math.random()*.8,y=groundY(x,z)+s*.34,c=[.28+Math.random()*.09,.27+Math.random()*.08,.22+Math.random()*.06];treeShadow(x+s*.25,z-s*.15,s*1.6,s*1.25);ellipsoid(x,y,z,s,s*.55,s*.72,c,3,6);for(let fragment=0;fragment<2;fragment++){const angle=fragment*Math.PI+Math.random()*.7,offset=s*(.48+Math.random()*.18),fx=x+Math.cos(angle)*offset,fz=z+Math.sin(angle)*offset,fs=s*(.24+Math.random()*.12);ellipsoid(fx,groundY(fx,fz)+fs*.34,fz,fs,fs*.48,fs*.72,c.map(v=>v*(.82+Math.random()*.18)),2,5);meta.rockFragments++;}meta.rocks+=36;}
+ seg.g2=a.length/11;for(let i=0;i<74;i++){let ang=Math.random()*Math.PI*2,dist=18+Math.random()*72,x=Math.cos(ang)*dist,z=Math.sin(ang)*dist,h=4+Math.random()*9,r=.9+Math.random()*1.3;treeShadow(x+r*.4,z-r*.25,r*1.75,r*1.35);blockers.push({x,y:h*.8,z,r:r*1.6+h*.16});cyl(x,h*.32,z,.17,h*.64,[.25,.18,.11]);for(let j=0;j<3;j++){const by=h*.28+j*h*.19,reach=r*(1.24-j*.24);cone(x+(Math.random()-.5)*.3,h*.4+j*h*.17,z,r*(1-j*.23),h*.58,[.16+Math.random()*.07,.29+Math.random()*.10,.16+Math.random()*.06]);
+  }meta.trees++;}
+ for(let i=0;i<30;i++){let ang=Math.random()*Math.PI*2,dist=24+Math.random()*58,x=Math.cos(ang)*dist,z=Math.sin(ang)*dist,h=3.8+Math.random()*4.8;treeShadow(x+1,z-.7,3.4,2.8);blockers.push({x,y:h*.78,z,r:2.8});cyl(x,h*.34,z,.22,h*.68,[.28,.20,.12]);let y=h*.78;for(let k=0;k<5;k++){const t=k*Math.PI*2/5,ex=x+Math.cos(t)*1.7,ez=z+Math.sin(t)*1.7;branch(x,h*.36,z,ex,y-.3,ez,.075,[.28,.20,.13]);// 2026-12-21 主枝から細い小枝を2本ずつ出す
+   }const foliageBase=[.24+Math.random()*.05,.34+Math.random()*.07,.17+Math.random()*.04];for(let leaf=0;leaf<12;leaf++){const angle=leaf*Math.PI*2/12+(Math.random()-.5)*.3,spread=.55+Math.random()*.55,lx=x+Math.cos(angle)*spread,lz=z+Math.sin(angle)*spread,ly=y+(Math.random()-.4)*.62,scale=.5+Math.random()*.2,leafColor=[foliageBase[0]*(.88+Math.random()*.22),foliageBase[1]*(.88+Math.random()*.20),foliageBase[2]*(.86+Math.random()*.24)];ellipsoid(lx,ly,lz,1.02*scale,.78*scale,.91*scale,leafColor,3,6);meta.foliageClusters++;}meta.broadleaf++;meta.trees++;}
+ for(let i=0;i<76;i++){let ang=Math.random()*Math.PI*2,dist=10+Math.random()*74,x=Math.cos(ang)*dist,z=Math.sin(ang)*dist;if(Math.abs(x)<7) x+=(x<0?-1:1)*7;let s=.28+Math.random()*.8,y=groundY(x,z)+s*.34,c=[.28+Math.random()*.09,.27+Math.random()*.08,.22+Math.random()*.06];treeShadow(x+s*.25,z-s*.15,s*1.6,s*1.25);rock(x,y,z,s,s*.55,s*.72,c,Math.random()*4e9);for(let fragment=0;fragment<2;fragment++){const angle=fragment*Math.PI+Math.random()*.7,offset=s*(.48+Math.random()*.18),fx=x+Math.cos(angle)*offset,fz=z+Math.sin(angle)*offset,fs=s*(.24+Math.random()*.12);rock(fx,groundY(fx,fz)+fs*.34,fz,fs,fs*.48,fs*.72,c.map(v=>v*(.82+Math.random()*.18)),Math.random()*4e9,4,6);meta.rockFragments++;}meta.rocks+=36;}
  for(let i=0;i<250;i++){let ang=Math.random()*Math.PI*2,dist=9+Math.random()*48,x=Math.cos(ang)*dist,z=Math.sin(ang)*dist;if(Math.abs(x)<7)x+=(x<0?-1:1)*7;for(let j=0;j<7;j++)blade(x+(Math.random()-.5)*.55,z+(Math.random()-.5)*.55,.28+Math.random()*.72,.035+Math.random()*.06,Math.random()*Math.PI*2,[.12+Math.random()*.07,.22+Math.random()*.10,.10+Math.random()*.05]);meta.grass+=21;}
  for(let i=0;i<160;i++){const x=(Math.random()-.5)*110,z=20-Math.random()*205,size=.035+Math.random()*.075,shade=.72+Math.random()*.28;ellipsoid(x,groundY(x,z)+size*.55,z,size*1.5,size*.55,size,[.29*shade,.28*shade,.22*shade],2,5);meta.groundDetail++;}
- seg.c0=a.length/11;for(let i=0;i<13;i++){let x=(Math.random()-.5)*130,y=18+Math.random()*13,z=-55-Math.random()*100;for(let j=0;j<4;j++)ball(x+(j-1.5)*2.4,y,z,2.6,[.80,.86,.9],9,14);meta.clouds++;}
+ seg.c0=a.length/11;// 2026-12-21 雲は空シェーダ(assets/tex/cloud.jpg)へ移行。旧: 球4個×13群の立体雲(約3.9万頂点)は廃止し、描画負荷と頂点数を削減。
+ // 旧: for(let i=0;i<13;i++){let x=(Math.random()-.5)*130,y=18+Math.random()*13,z=-55-Math.random()*100;for(let j=0;j<4;j++)ball(x+(j-1.5)*2.4,y,z,2.6,[.80,.86,.9],9,14);meta.clouds++;}
+ meta.clouds=sky?1:0;
  seg.c1=a.length/11;for(let i=0;i<9;i++){let x=(i-4)*5;box(x,.7,-24,.14,1.4,.14,[.42,.44,.38]);box(x,.16,-24,.9,.2,.5,[.32,.35,.30]);}
- seg.b0=a.length/11;forestBlockers=blockers.slice();buildBurnt();burntBlockers=blockers.slice(forestBlockers.length);blockers.length=forestBlockers.length;
+ seg.b0=a.length/11;forestBlockers=blockers.slice();buildBurnt();burntBlockers=blockers.slice(forestBlockers.length);blockers.length=forestBlockers.length;seg.y0=a.length/11;buildCity();chunkCity(seg.y0);cityBlockers=blockers.slice(forestBlockers.length);blockers.length=forestBlockers.length;
 }
-build();const env=a.length/11,buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+build();initSkyline();const env=a.length/11,buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
 const stride=44,envData=new Float32Array(a);// 2026-12-16: 大型爆発の複数同時描画で一時頂点が増えるため、動的描画領域を1MBから8MBへ拡張。
 gl.bufferData(gl.ARRAY_BUFFER,envData.byteLength+8388608,gl.DYNAMIC_DRAW);gl.bufferSubData(gl.ARRAY_BUFFER,0,envData);gl.enableVertexAttribArray(L.p);gl.vertexAttribPointer(L.p,3,gl.FLOAT,false,stride,0);gl.enableVertexAttribArray(L.n);gl.vertexAttribPointer(L.n,3,gl.FLOAT,false,stride,12);gl.enableVertexAttribArray(L.c);gl.vertexAttribPointer(L.c,3,gl.FLOAT,false,stride,24);gl.enableVertexAttribArray(L.material);gl.vertexAttribPointer(L.material,2,gl.FLOAT,false,stride,36);
+function useMain(){gl.useProgram(pr);gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.enableVertexAttribArray(L.p);gl.vertexAttribPointer(L.p,3,gl.FLOAT,false,stride,0);gl.enableVertexAttribArray(L.n);gl.vertexAttribPointer(L.n,3,gl.FLOAT,false,stride,12);gl.enableVertexAttribArray(L.c);gl.vertexAttribPointer(L.c,3,gl.FLOAT,false,stride,24);gl.enableVertexAttribArray(L.material);gl.vertexAttribPointer(L.material,2,gl.FLOAT,false,stride,36);}
+// 2026-12-21 空: 画面全体に1枚の板を描き、視線方向から色(旧CSSグラデーションと同じ色)と雲テクスチャを求める。立体の雲(約3.9万頂点)の代わり。
+// 色の並びは旧CSS(#world3d の linear-gradient)と同一。視線の仰角0°=旧の画面中央、約21°上=旧の画面上端に対応させ、見た目の色を維持する。
+const SKY={day:{s:[[.471,.725,.910],[.773,.886,.933],[.898,.906,.847]],mid:.62,cloud:[.98,.985,1],p:[.9,.004,.45,.92]},
+ night:{s:[[.008,.016,.043],[.027,.063,.122],[.090,.137,.239]],mid:.45,cloud:[.16,.20,.34],p:[.9,.003,.51,.34]},
+  city:{s:[[.012,.018,.045],[.06,.07,.12],[.26,.17,.15]],mid:.5,cloud:[.30,.22,.24],p:[.9,.004,.50,.42]},
+ burnt:{s:[[.043,.020,.027],[.169,.055,.035],[.478,.208,.071]],mid:.5,cloud:[.50,.17,.08],p:[.9,.006,.47,.50]}};
+function drawSky(o,b,tanY,asp){if(!sky)return;const k=SKY[o.night?(o.map==='burnt'?'burnt':o.map==='city'?'city':'night'):'day'];
+ gl.useProgram(sky);gl.bindBuffer(gl.ARRAY_BUFFER,skyBuf);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+ gl.uniform3fv(SU.camF,b.forward);gl.uniform3fv(SU.camR,b.right);gl.uniform3fv(SU.camU,b.up);gl.uniform3fv(SU.s0,k.s[0]);gl.uniform3fv(SU.s1,k.s[1]);gl.uniform3fv(SU.s2,k.s[2]);gl.uniform3fv(SU.cloudCol,k.cloud);gl.uniform4fv(SU.cloudP,k.p);gl.uniform2f(SU.tanXY,tanY*asp,tanY);gl.uniform1f(SU.mid,k.mid);gl.uniform1f(SU.time,performance.now()/1000);
+ gl.disable(gl.DEPTH_TEST);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);gl.enable(gl.DEPTH_TEST);useMain();}
 function persp(f,asp,n,far){let q=1/Math.tan(f/2),nf=1/(n-far);return[q/asp,0,0,0,0,q,0,0,0,0,(far+n)*nf,-1,0,0,2*far*n*nf,0];}
 function view(eye,center,right){let z=norm(sub(eye,center)),x=right||norm(cross([0,1,0],z)),y=cross(z,x);return[x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-x.reduce((s,v,i)=>s+v*eye[i],0),-y.reduce((s,v,i)=>s+v*eye[i],0),-z.reduce((s,v,i)=>s+v*eye[i],0),1];}
 function mult(a,b){let o=Array(16);for(let r=0;r<4;r++)for(let c=0;c<4;c++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o;}
@@ -150,15 +303,24 @@ function buildStars(){const out=[];let seed=20261221;const rnd=()=>{seed=(seed*1
   const size=.35+rnd()*rnd()*1.0,b=.55+rnd()*.45,tint=rnd()<.25?[.8,.88,1]:rnd()<.3?[1,.93,.8]:[1,1,1];
   skyDisc(out,d.map(x=>x*300),right,up,size,tint.map(x=>x*b),4);n++;}
  meta.stars=n;return new Float32Array(out);}
+// 2026-12-21 月: クレーターと海(暗い模様)を描いた画像(fx.png右半分)を板に貼る。光輪は柔らかい光だまり画像を加算。
+function drawMoon(mc,hc,right,up){if(!fx||!fxReady||!lastMVP)return;const v=[],q=(c,r,uv,col)=>fxQuad(v,c.map((x,j)=>x-(right[j]+up[j])*r+0),c.map((x,j)=>x+(right[j]-up[j])*r),c.map((x,j)=>x+(right[j]+up[j])*r),c.map((x,j)=>x-(right[j]-up[j])*r),uv,col);
+ q(hc,44,GLOW_UV,[.20,.26,.42,.85]);q(mc,14,MOON_UV,[1.0,1.0,.92,1]);
+ gl.useProgram(fx);gl.bindBuffer(gl.ARRAY_BUFFER,fxBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,new Float32Array(v));
+ for(const[loc,n,off]of[[0,3,0],[1,2,12],[2,4,20]]){gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,n,gl.FLOAT,false,36,off);}
+ gl.uniformMatrix4fv(FU.mvp,false,lastMVP);gl.uniform1f(FU.time,0);gl.enable(gl.BLEND);gl.depthMask(false);
+ gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.uniform1f(FU.mode,1);gl.drawArrays(gl.TRIANGLES,0,6);
+ gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.uniform1f(FU.mode,3);gl.drawArrays(gl.TRIANGLES,6,6);
+ gl.depthMask(true);gl.disable(gl.BLEND);useMain();}
 function drawNightSky(eye){if(!starVerts)starVerts=buildStars();
  const mc=MOON_DIR.map((x,j)=>eye[j]+x*298),hc=MOON_DIR.map((x,j)=>eye[j]+x*306),{right,up}=skyBasis(MOON_DIR);// ハローは月より奥(306)に置き、同一平面のZファイティングを避ける
  const stars=Float32Array.from(starVerts);for(let i=0;i<stars.length;i+=11){stars[i]+=eye[0];stars[i+1]+=eye[1];stars[i+2]+=eye[2];}
- const halo=[],moon=[];skyDisc(halo,hc,right,up,31,[.20,.26,.42],40);skyDisc(moon,mc,right,up,13,[.93,.94,.86],40);
+ const halo=[],moon=[];// 2026-12-21 月と光輪はテクスチャ付きの一枚絵(drawMoon)へ。旧: skyDisc 40角形の単色円盤。
  gl.enable(gl.DEPTH_TEST);let at=envData.byteLength;
  const draw=(arr,em)=>{const f=arr instanceof Float32Array?arr:new Float32Array(arr);gl.bufferSubData(gl.ARRAY_BUFFER,at,f);gl.uniform3f(L.emissive,em[0],em[1],em[2]);gl.drawArrays(gl.TRIANGLES,at/stride,f.length/11);at+=f.byteLength;};
  gl.uniform1f(L.lightGain,0);// 空オブジェクトは月光の陰影を受けず、発光のみで描く
- draw(halo,[.05,.07,.13]);draw(stars,[.55,.58,.72]);draw(moon,[1.25,1.25,1.1]);
- gl.uniform3f(L.emissive,0,0,0);gl.uniform1f(L.lightGain,nightGain);meta.moon=true;meta.nightSky=true;}
+ draw(stars,[.55,.58,.72]);
+ gl.uniform3f(L.emissive,0,0,0);gl.uniform1f(L.lightGain,nightGain);drawMoon(mc,hc,right,up);meta.moon=true;meta.nightSky=true;}
 // 2026-12-21 ゾンビの関節リグ。描画(drawZombie)と当たり判定(index.htmlのhumanRegions)が同じ姿勢計算を共有する。
 // 座標は足元を原点とするローカル座標（+zが前方、+yが上）。yaw回転とワールド位置は呼び出し側で適用する。
 function zombieRig(t){const z=t.zombie,v=z.variant,fade=Math.max(.015,Math.min(1,t.alpha)),s=v.build*fade,ph=z.walkPhase,run=z.runner?1:0,state=z.state;
@@ -222,7 +384,8 @@ function yardProps(o){const q=o.boundary,zo=7,x0=q.x0-.6,x1=q.x1+.6,z0=zo+q.z0-.
  rail(x0,z0,x1,z0);rail(x0,z1,x1,z1);rail(x0,z0,x0,z1);rail(x1,z0,x1,z1);
  const cx=(q.x0+q.x1)/2,cz=zo+(q.z0+q.z1)/2;
  for(let i=0;i<16;i++){const ang=i*2.399963,rad=9.5+(i%5)*1.1,x=cx+Math.sin(ang)*rad,z=cz+Math.cos(ang)*rad,g=groundY(x,z),h=.55+.18*(i%3),w=.38+.06*(i%2);
-  box(x,g+h/2,z,w,h,.1,i%4===0?moss:stone);ellipsoid(x,g+h,z,w/2,.11,.05,i%4===0?moss:stone,3,8);box(x,g+.04,z,w+.2,.08,.32,[.11,.12,.1]);n+=3;}
+  if(o.map==='city'){box(x,g+.3,z,1.1,.6,.4,[.46,.46,.44]);n++;}// 市街地は墓石の代わりにコンクリートブロック
+  else{box(x,g+h/2,z,w,h,.1,i%4===0?moss:stone);ellipsoid(x,g+h,z,w/2,.11,.05,i%4===0?moss:stone,3,8);box(x,g+.04,z,w+.2,.08,.32,[.11,.12,.1]);n+=3;}}
  meta.yardProps=n;}
 // 2026-12-21 木の柵: 陣地境界(青枠)の上に支柱と2段の横木を並べる。ゾンビが取り付いて攻撃している付近は横木が外れて垂れ下がる。
 function drawFence(o){const q=o.boundary;if(!q)return;const zoff=7,x0=q.x0,x1=q.x1,z0=zoff+q.z0,z1=zoff+q.z1,brk=(o.fence&&o.fence.breaks)||[],col=[.33,.22,.12],dark=[.22,.14,.08],first=a.length,N=8,segs=[];
@@ -323,13 +486,13 @@ function drawHitExplosions(o){
 }
 
 function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,d=Math.min(devicePixelRatio||1,cap),w=Math.floor(innerWidth*d),h=Math.floor(innerHeight*d);if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
- let b=basis(o),eye=b.eye,center=eye.map((v,i)=>v+b.forward[i]*20),fov=2*Math.atan(Math.tan((o.fov||68)*Math.PI/360)/(w/h)),m=mult(persp(fov,w/h,.1,420),view(eye,center,b.right));gl.uniformMatrix4fv(L.m,false,m);gl.uniform3f(L.cameraPos,eye[0],eye[1],eye[2]);meta.nightSky=!!o.night;const map=o.map==='burnt'?'burnt':'forest';meta.map=map;if(map!==curMap){blockers.length=0;blockers.push(...(map==='burnt'?burntBlockers:forestBlockers));curMap=map;}if(o.night){// 2026-12-21 ゾンビモード専用の夜間ライティング。月明かりは弱い方向光、環境光は青暗く、フォグは暗い夜色。
+ let b=basis(o),eye=b.eye,center=eye.map((v,i)=>v+b.forward[i]*20),fov=2*Math.atan(Math.tan((o.fov||68)*Math.PI/360)/(w/h)),m=mult(persp(fov,w/h,.1,420),view(eye,center,b.right));gl.uniformMatrix4fv(L.m,false,m);gl.uniform3f(L.cameraPos,eye[0],eye[1],eye[2]);meta.nightSky=!!o.night;const map=o.map==='burnt'?'burnt':o.map==='city'?'city':'forest';meta.map=map;if(map!==curMap){blockers.length=0;blockers.push(...(map==='burnt'?burntBlockers:map==='city'?cityBlockers:forestBlockers));curMap=map;}gl.uniform1f(L.winGlow,map==="city"&&o.night?1:0);if(facadeOK)gl.uniform1f(L.facadeOn,1);if(o.night){// 2026-12-21 ゾンビモード専用の夜間ライティング。月明かりは弱い方向光、環境光は青暗く、フォグは暗い夜色。
  gl.uniform3f(L.sunDirection,...MOON_DIR);gl.uniform3f(L.skyAmbient,.17,.21,.34);gl.uniform3f(L.groundAmbient,.075,.085,.12);gl.uniform3f(L.sunColor,.42,.52,.78);gl.uniform3f(L.fog,.06,.085,.15);nightGain=.30;
-  if(map==='burnt'){gl.uniform3f(L.skyAmbient,.36,.28,.30);gl.uniform3f(L.groundAmbient,.22,.145,.11);gl.uniform3f(L.sunColor,.66,.52,.62);gl.uniform3f(L.fog,.17,.085,.055);nightGain=.52;}// 焼野原: 炎の照り返しで明るく暖色
+  if(map==='burnt'){gl.uniform3f(L.skyAmbient,.36,.28,.30);gl.uniform3f(L.groundAmbient,.22,.145,.11);gl.uniform3f(L.sunColor,.66,.52,.62);gl.uniform3f(L.fog,.17,.085,.055);nightGain=.52;}if(map==='city'){gl.uniform3f(L.skyAmbient,.50,.51,.64);gl.uniform3f(L.groundAmbient,.32,.31,.35);gl.uniform3f(L.sunColor,.58,.64,.88);gl.uniform3f(L.fog,.14,.12,.15);nightGain=.85;}// 焼野原: 炎の照り返しで明るく暖色
   gl.uniform1f(L.lightGain,nightGain);}
  else{gl.uniform3f(L.sunDirection,-.42,.88,.24);gl.uniform3f(L.skyAmbient,.48,.58,.72);gl.uniform3f(L.groundAmbient,.22,.20,.15);gl.uniform3f(L.sunColor,1.0,.91,.76);gl.uniform3f(L.fog,.62,.72,.78);gl.uniform1f(L.lightGain,1.0);}
  gl.uniform1f(L.weaponPass,0);gl.uniform3f(L.emissive,0,0,0);
- gl.bindBuffer(gl.ARRAY_BUFFER,buf);if(map==='burnt'){for(const[s,e]of[[seg.g1,seg.g2],[seg.c0,seg.c1],[seg.b0,env]])gl.drawArrays(gl.TRIANGLES,s,e-s);drawFires(o);}else gl.drawArrays(gl.TRIANGLES,0,seg.b0);drawBoundary(o);if(o.fence)drawFence(o);if(o.night)drawNightSky(eye);
+ lastMVP=m;drawSky(o,b,Math.tan(fov/2),w/h);if(map==="city")drawSkyline(m,eye);gl.bindBuffer(gl.ARRAY_BUFFER,buf);if(map==='burnt'){for(const[s,e]of[[seg.g1,seg.g2],[seg.c0,seg.c1],[seg.b0,seg.y0]])gl.drawArrays(gl.TRIANGLES,s,e-s);}else if(map==="city")drawCityChunks(m,eye);else gl.drawArrays(gl.TRIANGLES,0,seg.b0);drawBoundary(o);if(o.fence)drawFence(o);if(o.night)drawNightSky(eye);
  // 2026-12-15: 旧的平板標的・支柱・同心円描画は、人型3D標的への置換で不要。
  /*
  a.length=0;for(const t of o.targets||[]){if(t.targetType==='drone')continue;const p=t.position,r=t.radius,k=projectPoint(p,o);if(!k.visible)continue;targetFrame={x:p[0],y:p[1],z:p[2],yaw:Math.atan2(basis(o).eye[0]-p[0],basis(o).eye[2]-p[2])};const ground=-.12+.1*Math.sin(p[0]*.12+p[2]*.04)+.05*Math.cos(p[0]*.24-p[2]*.07),fade=Math.max(.015,Math.min(1,t.alpha??1)),hh=r*2.5*fade,ww=r*2.65*fade,by=p[1]-hh/2,shade=[.12,.13,.11],board=t.kind==='steel'?[.43,.46,.48]:[.48,.47,.39];quad(P(p[0]-r*1.3*fade,ground+.018,p[2]),P(p[0],ground+.02,p[2]-r*.62*fade),P(p[0]+r*1.3*fade,ground+.018,p[2]),P(p[0],ground+.02,p[2]+r*.62*fade),shade);box(p[0],ground+(by-ground)/2,p[2],.075*fade,Math.max(.01,by-ground),.075*fade,[.24,.25,.23]);box(p[0],by+hh/2,p[2],ww,hh,.10*fade,board);box(p[0],ground+.09*fade,p[2],r*1.5*fade,.16*fade,r*.75*fade,[.27,.28,.25]);box(p[0]-ww*.38,by+hh*.52,p[2],.045*fade,hh*1.04,.07*fade,[.30,.31,.29]);box(p[0]+ww*.38,by+hh*.52,p[2],.045*fade,hh*1.04,.07*fade,[.30,.31,.29]);
@@ -357,7 +520,7 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
    box(p[0],p[1]+.11*s,p[2],.22*s,.10*s,.24*s,[.36,.40,.39]);
    for(const side of [-1,1])for(const fore of [-1,1]){const x=p[0]+side*.29*s,z=p[2]+fore*.22*s;box((p[0]+x)/2,p[1]-.015*s,(p[2]+z)/2,.42*s,.055*s,.055*s,[.28,.32,.32]);cyl(x,p[1]+.085*s,z,.125*s,.05*s,[.15,.18,.18]);ellipsoid(x,p[1]+.15*s,z,.13*s,.014*s,.03*s,[.48,.54,.51],3,8);ball(x,p[1]-.02*s,z,.045*s,side===fore?[.94,.36,.12]:[.12,.72,.88],5,8);}
    box(p[0],p[1]-.16*s,p[2],.22*s,.045*s,.16*s,[.12,.15,.16]);billboardHpBar(p[0],p[1]+(t.radius||.43)*1.35*s,p[2],t.radius||.43,t.trackHp,t.trackHpMax,s,b);targetFrame=null;}
- if(a.length){const td=new Float32Array(a);gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,td);gl.drawArrays(gl.TRIANGLES,env,td.length/11);a.length=0;}drawHitExplosions(o);drawDeathFx(o);drawTracers(o,b);gl.clear(gl.DEPTH_BUFFER_BIT);
+ if(a.length){const td=new Float32Array(a);gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,td);gl.drawArrays(gl.TRIANGLES,env,td.length/11);a.length=0;}if(map==="burnt"||map==="city")drawFires(o);drawHitExplosions(o);drawDeathFx(o);drawTracers(o,b);gl.clear(gl.DEPTH_BUFFER_BIT);
  // FPSのビューモデルはワールドカメラと分離し、旋回・上下視点移動でも画面右下に固定する
  const vmFov=2*Math.atan(Math.tan((o.baseFov||90)*Math.PI/360)/(w/h)),vm=mult(persp(vmFov,w/h,.1,420),view([0,0,0],[0,0,-1]));gl.uniformMatrix4fv(L.m,false,vm);gl.uniform3f(L.cameraPos,0,0,0);gl.uniform1f(L.weaponPass,1);
  weaponMotion=Math.max(0,Math.min(1,o.inspect||0));
@@ -371,6 +534,9 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
  const B=(px,py,pz,w,h,d,k)=>matBox(px,py,pz,w,h,d,mat[k].c,mat[k].r,mat[k].m);
  const CZ=(px,py,pz,r,len,k)=>matCylZ(px,py,pz,r,len,mat[k].c,mat[k].r,mat[k].m);
  const CY=(px,py,pz,r,h,k)=>matCyl(px,py,pz,r,h,mat[k].c,12,mat[k].r,mat[k].m);
+ const TB=(px,py,pz,w,h,d,k,tilt)=>{const c=Math.cos(tilt),s=Math.sin(tilt),pt=[];for(const sx of[-1,1])for(const sy of[-1,1])for(const sz of[-1,1]){const yy=sy*h/2,zz=sz*d/2;pt.push(P(px+sx*w/2,py+yy*c-zz*s,pz+yy*s+zz*c));}
+  withMaterial(mat[k].r,mat[k].m,()=>{for(const f of[[1,5,7,3],[4,0,2,6],[0,1,3,2],[5,4,6,7],[3,7,6,2],[0,4,5,1]])quad(pt[f[0]],pt[f[1]],pt[f[2]],pt[f[3]],mat[k].c);});};// 傾き付き箱(X軸まわり)
+ const CT=(px,py,pz,r0,r1,len,k,sg=12)=>withMaterial(mat[k].r,mat[k].m,()=>{for(let i=0;i<sg;i++){const t=i*Math.PI*2/sg,u=(i+1)*Math.PI*2/sg;quad(P(px+Math.cos(t)*r0,py+Math.sin(t)*r0,pz),P(px+Math.cos(u)*r0,py+Math.sin(u)*r0,pz),P(px+Math.cos(u)*r1,py+Math.sin(u)*r1,pz-len),P(px+Math.cos(t)*r1,py+Math.sin(t)*r1,pz-len),mat[k].c);}});// 先細り円柱(+Zから-Zへ)
  // 2026-12-16 13:10 JST: 旧簡易武器モデル群は、部位別roughness/metalness属性と武器固有ディテールを追加する対応で実行対象外。
  // 代替処理: 下記のmatBox/CZ/CYと武器カテゴリ別モデル定義。旧描画を復元する場合は新材質属性と頂点stride=11を維持すること。
  /*
@@ -385,48 +551,102 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
  meta.weaponParts=(a.length-start)/9;const gunData=new Float32Array(a.slice(start));gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,gunData);gl.drawArrays(gl.TRIANGLES,env,gunData.length/9);a.length=start;
  */
  // 2026-12-16: 既存の5カテゴリと配置・ADS位置を維持し、部位ごとにroughness/metalnessを明示。
+ // 2026-12-21 武器の作り込み: 傾き箱(TB)・先細り円柱(CT)を追加し、レール歯・排莢口・トリガーガード・湾曲マガジン・ハンドガード等を再現。
+ // 照準・銃口位置は従来どおり(銃身終端 handgun z-.72 / shotgun z-1.80 / sniper z-2.53 / assault z-1.78 / smg z-.70、照準器の高さも維持)。
  if(type==='handgun'){
-   B(x,y,z-.18,.34,.18,.48,'coated');B(x,y+.11,z-.2,.30,.045,.42,'steel');B(x,y+.015,z-.55,.095,.09,.34,'steel');
-   B(x,y-.20,z+.02,.19,.32,.20,'polymer');B(x,y-.30,z+.03,.17,.07,.14,'rubber');
-   B(x+.19,y-.08,z-.29,.045,.035,.15,'rubber');B(x-.12,y+.15,z-.12,.035,.04,.08,'steel');B(x+.12,y+.16,z-.08,.045,.045,.16,'steel');
-   for(let i=0;i<5;i++)B(x-.105+i*.052,y+.135,z-.30,.012,.012,.11,'rubber');
-   B(x+.035,y+.142,z-.30,.075,.018,.11,'rubber');B(x,y-.105,z-.27,.12,.018,.16,'steel');
-   B(x-.085,y+.19,z-.10,.045,.055,.035,'coated');B(x+.085,y+.19,z-.10,.045,.055,.035,'coated');
+   B(x,y+.075,z-.22,.17,.11,.54,'coated');B(x,y+.075,z-.50,.172,.112,.04,'steel');CT(x,y+.03,z-.49,.04,.036,.23,'steel',10);
+   for(let i=0;i<5;i++){B(x-.087,y+.075,z+.02+i*.03,.008,.09,.012,'rubber');B(x+.087,y+.075,z+.02+i*.03,.008,.09,.012,'rubber');}
+   B(x+.089,y+.085,z-.20,.01,.05,.13,'rubber');B(x-.03,y+.17,z+.0,.025,.045,.035,'steel');B(x+.03,y+.17,z+.0,.025,.045,.035,'steel');B(x,y+.17,z-.46,.02,.05,.03,'steel');
+   B(x,y-.035,z-.14,.15,.075,.40,'polymer');B(x,y-.045,z-.33,.13,.02,.12,'steel');
+   B(x,y-.095,z-.07,.035,.012,.20,'polymer');B(x,y-.125,z-.17,.035,.055,.012,'polymer');B(x,y-.10,z-.10,.014,.06,.016,'steel');
+   TB(x,y-.22,z+.04,.13,.30,.18,'polymer',-.22);TB(x,y-.22,z+.135,.06,.30,.022,'rubber',-.22);TB(x,y-.375,z+.085,.145,.035,.19,'steel',-.22);
+   B(x-.09,y+.0,z-.10,.012,.03,.05,'steel');B(x,y+.145,z+.12,.05,.02,.03,'coated');
  }else if(type==='shotgun'){
-   B(x,y,z+.03,.38,.23,.55,'wood');B(x,y+.02,z-.43,.31,.18,.35,'coated');B(x,y+.04,z-.95,.18,.15,.78,'steel');
-   CZ(x-.065,y+.015,z-.88,.052,.92,'steel');CZ(x+.065,y+.015,z-.88,.052,.92,'coated');
-   B(x,y-.12,z-.44,.30,.13,.35,'wood');B(x,y-.22,z+.20,.22,.28,.22,'rubber');B(x,y+.16,z-.20,.055,.045,.18,'steel');
-   for(let i=0;i<6;i++)B(x-.13+i*.052,y-.045,z-.48,.014,.105,.25,'rubber');
-   B(x,y+.04,z-.80,.22,.035,.07,'coated');CY(x,y+.135,z-1.30,.025,.055,'brass');
-   B(x,y+.18,z-.35,.11,.035,.10,'coated');
+   B(x,y+.02,z-.42,.30,.19,.50,'coated');B(x+.155,y+.04,z-.40,.01,.06,.16,'rubber');B(x+.155,y-.03,z-.28,.01,.04,.10,'steel');
+   CT(x,y+.04,z-.70,.045,.042,1.10,'steel',12);CT(x,y-.045,z-.70,.04,.04,1.0,'coated',10);CT(x,y-.045,z-1.70,.047,.047,.05,'steel',10);
+   B(x,y+.088,z-1.25,.022,.012,1.1,'steel');CY(x,y+.105,z-1.74,.012,.035,'brass');B(x,y+.12,z-.30,.03,.04,.03,'steel');
+   B(x,y-.04,z-.98,.15,.11,.42,'wood');for(let i=0;i<6;i++)B(x,y-.04,z-.82-i*.055,.158,.116,.014,'rubber');
+   TB(x,y-.03,z+.22,.11,.22,.62,'wood',-.06);B(x,y-.04,z+.53,.09,.17,.03,'rubber');TB(x,y-.17,z-.14,.09,.24,.13,'wood',-.3);
+   B(x,y-.10,z-.30,.035,.012,.18,'polymer');B(x,y-.115,z-.22,.014,.055,.016,'steel');B(x+.16,y+.03,z-.30,.05,.022,.07,'steel');
+   for(let i=0;i<3;i++)CY(x-.16,y+.0,z-.2-i*.06,.016,.05,'brass');
  }else if(type==='sniper'){
-   B(x,y,z+.20,.36,.22,.78,'wood');B(x,y+.02,z-.38,.28,.17,.50,'coated');CZ(x,y+.025,z-1.15,.052,1.38,'steel');
+   CT(x,y+.02,z-.05,.095,.095,.62,'coated',12);B(x,y-.15,z-.34,.12,.16,.22,'coated');B(x,y-.14,z-.34,.125,.03,.23,'steel');
+   CT(x,y+.025,z-.62,.062,.036,1.91,'steel',12);CT(x,y+.025,z-2.30,.05,.05,.23,'steel',10);for(let i=0;i<3;i++){B(x,y+.07,z-2.12-i*.05,.07,.012,.02,'rubber');B(x,y-.02,z-2.12-i*.05,.07,.012,.02,'rubber');}
+   TB(x,y-.03,z+.34,.14,.22,.78,'wood',-.07);B(x,y-.03,z-.88,.14,.10,.80,'wood');B(x,y-.04,z+.72,.12,.17,.03,'rubber');TB(x,y-.17,z+.0,.09,.22,.12,'wood',-.25);
+   B(x,y-.10,z-.10,.035,.012,.18,'polymer');B(x,y-.115,z-.02,.014,.055,.016,'steel');
+   B(x+.17,y+.03,z-.12,.20,.022,.024,'steel');B(x+.285,y+.03,z-.12,.06,.06,.06,'steel');
    B(x,y+.23,z-.46,.09,.12,.55,'rubber');CY(x,y+.24,z-.38,.125,.32,'rubber');CY(x,y+.24,z-.70,.105,.12,'steel');
-   B(x,y-.26,z-.55,.045,.32,.06,'steel');B(x+.14,y-.26,z-.55,.045,.32,.06,'steel');B(x,y-.12,z-.24,.17,.28,.16,'polymer');
+   B(x,y-.26,z-.55,.045,.32,.06,'steel');B(x+.14,y-.26,z-.55,.045,.32,.06,'steel');
    CY(x,y+.24,z-.52,.115,.38,'coated');CY(x,y+.24,z-.86,.10,.055,'steel');CY(x,y+.24,z-.19,.11,.055,'steel');
-   CY(x,y+.39,z-.55,.052,.12,'coated');CY(x,y+.24,z-.55,.074,.018,'glass');
-   B(x,y+.12,z-.55,.24,.045,.36,'coated');B(x+.20,y+.02,z-.31,.06,.06,.15,'steel');
-   B(x+.12,y-.10,z-.45,.045,.05,.16,'steel');
+   CY(x,y+.39,z-.55,.052,.12,'coated');CY(x,y+.24,z-.55,.074,.018,'glass');B(x,y+.12,z-.55,.24,.045,.36,'coated');
+   B(x+.14,y+.27,z-.55,.06,.06,.06,'steel');B(x-.14,y+.27,z-.55,.06,.06,.06,'steel');
  }else if(type==='smg'){
-   B(x,y,z-.08,.34,.19,.42,'coated');B(x,y+.10,z-.11,.29,.045,.34,'steel');B(x,y+.015,z-.53,.105,.10,.34,'steel');
-   B(x,y-.20,z+.12,.20,.34,.18,'polymer');B(x,y-.24,z-.38,.15,.34,.15,'rubber');B(x,y+.19,z-.08,.13,.075,.17,'rubber');
-   B(x,y-.10,z-.27,.19,.12,.21,'coated');B(x-.19,y,z-.12,.045,.09,.30,'steel');B(x+.19,y,z-.12,.045,.09,.30,'steel');
-   for(let i=0;i<4;i++)B(x-.105+i*.07,y+.12,z-.16,.025,.018,.16,'rubber');
-   B(x,y-.31,z-.30,.10,.13,.10,'polymer');B(x,y+.22,z-.12,.14,.035,.24,'coated');
-   B(x,y+.30,z-.18,.18,.10,.16,'rubber');B(x,y+.30,z-.18,.12,.055,.12,'glass');
-   B(x+.18,y+.015,z-.05,.035,.05,.10,'brass'); // 独立セレクター部品
+   B(x,y,z-.08,.34,.19,.42,'coated');B(x,y+.10,z-.11,.29,.045,.34,'steel');B(x,y+.125,z-.15,.09,.015,.30,'steel');
+   for(let i=0;i<8;i++)B(x,y+.136,z-.02-i*.04,.09,.01,.016,'rubber');
+   CT(x,y+.0,z-.28,.095,.095,.36,'polymer',10);for(let i=0;i<4;i++){B(x-.098,y+.0,z-.33-i*.07,.008,.05,.04,'rubber');B(x+.098,y+.0,z-.33-i*.07,.008,.05,.04,'rubber');}
+   CT(x,y+.02,z-.60,.03,.03,.10,'steel',10);B(x,y+.075,z-.62,.03,.06,.03,'steel');
+   TB(x,y-.27,z-.34,.085,.34,.15,'coated',.18);B(x,y-.45,z-.28,.09,.02,.16,'polymer');
+   TB(x,y-.2,z+.12,.10,.30,.15,'polymer',-.3);B(x,y-.115,z-.06,.03,.012,.2,'polymer');B(x,y-.12,z-.05,.014,.06,.016,'steel');
+   B(x+.175,y+.04,z-.05,.01,.06,.14,'rubber');B(x-.1,y+.0,z+.4,.015,.015,.5,'steel');B(x+.1,y+.0,z+.4,.015,.015,.5,'steel');B(x,y-.04,z+.66,.2,.13,.016,'rubber');
+   B(x,y+.19,z-.08,.13,.075,.17,'rubber');B(x,y+.30,z-.18,.18,.10,.16,'rubber');B(x,y+.30,z-.18,.12,.055,.12,'glass');B(x,y+.22,z-.12,.14,.035,.24,'coated');
+   B(x+.18,y+.015,z-.05,.035,.05,.10,'brass');B(x,y+.06,z-.30,.04,.03,.06,'steel');
  }else{
-   B(x,y,z+.18,.36,.20,.68,'wood');B(x,y,z-.25,.34,.20,.45,'coated');B(x,y+.02,z-.68,.22,.15,.48,'steel');
-   CZ(x,y+.02,z-1.02,.052,.76,'steel');B(x,y-.28,z-.11,.19,.38,.19,'polymer');
-   B(x,y+.18,z-.27,.18,.09,.23,'rubber');B(x,y+.23,z-.29,.11,.06,.19,'steel');
-   B(x,y-.13,z-.48,.18,.25,.13,'rubber');B(x,y-.02,z-.68,.30,.12,.22,'wood');
-   B(x-.19,y+.10,z-.24,.045,.07,.38,'steel');B(x+.19,y+.10,z-.24,.045,.07,.38,'steel');
-   B(x,y+.24,z-.25,.08,.08,.34,'rubber');B(x,y+.29,z-.25,.045,.045,.26,'steel');
-   for(let i=0;i<7;i++)B(x-.15+i*.05,y+.18,z-.34,.018,.025,.16,'rubber');
-   B(x+.20,y+.01,z-.22,.035,.05,.12,'brass');B(x-.19,y+.04,z-.36,.045,.07,.12,'coated');
-   B(x,y+.34,z-.30,.22,.12,.20,'coated');B(x,y+.35,z-.30,.15,.075,.12,'glass');
-   B(x,y+.25,z-.30,.30,.035,.20,'rubber');
+   B(x,y-.01,z-.12,.30,.17,.46,'coated');B(x,y+.095,z-.16,.28,.10,.56,'coated');B(x+.145,y+.10,z-.14,.012,.05,.14,'rubber');
+   B(x,y+.155,z-.22,.10,.018,.70,'steel');for(let i=0;i<14;i++)B(x,y+.168,z+.1-i*.05,.10,.012,.022,'rubber');
+   B(x-.07,y+.20,z-.30,.04,.06,.16,'steel');B(x+.07,y+.20,z-.30,.04,.06,.16,'steel');B(x,y+.25,z-.30,.30,.035,.20,'rubber');
+   B(x,y+.34,z-.30,.22,.12,.20,'coated');B(x,y+.35,z-.30,.15,.075,.12,'glass');B(x,y+.34,z-.18,.20,.10,.02,'rubber');
+   CT(x,y+.02,z-.45,.09,.09,.62,'coated',8);for(let i=0;i<5;i++){B(x-.095,y+.02,z-.52-i*.1,.008,.05,.05,'rubber');B(x+.095,y+.02,z-.52-i*.1,.008,.05,.05,'rubber');}
+   B(x,y-.055,z-.75,.05,.012,.35,'steel');
+   CT(x,y+.02,z-1.07,.026,.026,.53,'steel',10);B(x,y+.075,z-1.42,.03,.09,.04,'steel');B(x,y+.04,z-1.12,.05,.05,.05,'coated');
+   CT(x,y+.02,z-1.60,.036,.036,.18,'steel',10);for(let i=0;i<3;i++){B(x,y+.02,z-1.64-i*.045,.09,.012,.016,'rubber');B(x,y+.02,z-1.64-i*.045,.012,.09,.016,'rubber');}
+   TB(x,y-.17,z+.06,.085,.26,.11,'polymer',-.35);B(x,y-.095,z-.08,.02,.012,.14,'polymer');B(x,y-.12,z-.14,.02,.05,.012,'polymer');B(x,y-.11,z-.03,.012,.06,.015,'steel');
+   TB(x,y-.17,z-.32,.075,.2,.12,'coated',.12);TB(x,y-.35,z-.30,.075,.2,.125,'coated',.26);
+   CT(x,y+.0,z+.55,.034,.034,.45,'coated',10);TB(x,y-.02,z+.36,.06,.13,.36,'polymer',-.1);B(x,y-.03,z+.55,.075,.15,.025,'polymer');
+   B(x,y+.14,z+.1,.04,.03,.06,'steel');B(x+.16,y-.04,z-.2,.015,.04,.03,'steel');B(x-.16,y+.04,z-.05,.014,.05,.04,'steel');
+   B(x+.20,y+.01,z-.22,.035,.05,.12,'brass');
  }
+// if(type==='handgun'){
+//   B(x,y,z-.18,.34,.18,.48,'coated');B(x,y+.11,z-.2,.30,.045,.42,'steel');B(x,y+.015,z-.55,.095,.09,.34,'steel');
+//   B(x,y-.20,z+.02,.19,.32,.20,'polymer');B(x,y-.30,z+.03,.17,.07,.14,'rubber');
+//   B(x+.19,y-.08,z-.29,.045,.035,.15,'rubber');B(x-.12,y+.15,z-.12,.035,.04,.08,'steel');B(x+.12,y+.16,z-.08,.045,.045,.16,'steel');
+//   for(let i=0;i<5;i++)B(x-.105+i*.052,y+.135,z-.30,.012,.012,.11,'rubber');
+//   B(x+.035,y+.142,z-.30,.075,.018,.11,'rubber');B(x,y-.105,z-.27,.12,.018,.16,'steel');
+//   B(x-.085,y+.19,z-.10,.045,.055,.035,'coated');B(x+.085,y+.19,z-.10,.045,.055,.035,'coated');
+// }else if(type==='shotgun'){
+//   B(x,y,z+.03,.38,.23,.55,'wood');B(x,y+.02,z-.43,.31,.18,.35,'coated');B(x,y+.04,z-.95,.18,.15,.78,'steel');
+//   CZ(x-.065,y+.015,z-.88,.052,.92,'steel');CZ(x+.065,y+.015,z-.88,.052,.92,'coated');
+//   B(x,y-.12,z-.44,.30,.13,.35,'wood');B(x,y-.22,z+.20,.22,.28,.22,'rubber');B(x,y+.16,z-.20,.055,.045,.18,'steel');
+//   for(let i=0;i<6;i++)B(x-.13+i*.052,y-.045,z-.48,.014,.105,.25,'rubber');
+//   B(x,y+.04,z-.80,.22,.035,.07,'coated');CY(x,y+.135,z-1.30,.025,.055,'brass');
+//   B(x,y+.18,z-.35,.11,.035,.10,'coated');
+// }else if(type==='sniper'){
+//   B(x,y,z+.20,.36,.22,.78,'wood');B(x,y+.02,z-.38,.28,.17,.50,'coated');CZ(x,y+.025,z-1.15,.052,1.38,'steel');
+//   B(x,y+.23,z-.46,.09,.12,.55,'rubber');CY(x,y+.24,z-.38,.125,.32,'rubber');CY(x,y+.24,z-.70,.105,.12,'steel');
+//   B(x,y-.26,z-.55,.045,.32,.06,'steel');B(x+.14,y-.26,z-.55,.045,.32,.06,'steel');B(x,y-.12,z-.24,.17,.28,.16,'polymer');
+//   CY(x,y+.24,z-.52,.115,.38,'coated');CY(x,y+.24,z-.86,.10,.055,'steel');CY(x,y+.24,z-.19,.11,.055,'steel');
+//   CY(x,y+.39,z-.55,.052,.12,'coated');CY(x,y+.24,z-.55,.074,.018,'glass');
+//   B(x,y+.12,z-.55,.24,.045,.36,'coated');B(x+.20,y+.02,z-.31,.06,.06,.15,'steel');
+//   B(x+.12,y-.10,z-.45,.045,.05,.16,'steel');
+// }else if(type==='smg'){
+//   B(x,y,z-.08,.34,.19,.42,'coated');B(x,y+.10,z-.11,.29,.045,.34,'steel');B(x,y+.015,z-.53,.105,.10,.34,'steel');
+//   B(x,y-.20,z+.12,.20,.34,.18,'polymer');B(x,y-.24,z-.38,.15,.34,.15,'rubber');B(x,y+.19,z-.08,.13,.075,.17,'rubber');
+//   B(x,y-.10,z-.27,.19,.12,.21,'coated');B(x-.19,y,z-.12,.045,.09,.30,'steel');B(x+.19,y,z-.12,.045,.09,.30,'steel');
+//   for(let i=0;i<4;i++)B(x-.105+i*.07,y+.12,z-.16,.025,.018,.16,'rubber');
+//   B(x,y-.31,z-.30,.10,.13,.10,'polymer');B(x,y+.22,z-.12,.14,.035,.24,'coated');
+//   B(x,y+.30,z-.18,.18,.10,.16,'rubber');B(x,y+.30,z-.18,.12,.055,.12,'glass');
+//   B(x+.18,y+.015,z-.05,.035,.05,.10,'brass'); // 独立セレクター部品
+// }else{
+//   B(x,y,z+.18,.36,.20,.68,'wood');B(x,y,z-.25,.34,.20,.45,'coated');B(x,y+.02,z-.68,.22,.15,.48,'steel');
+//   CZ(x,y+.02,z-1.02,.052,.76,'steel');B(x,y-.28,z-.11,.19,.38,.19,'polymer');
+//   B(x,y+.18,z-.27,.18,.09,.23,'rubber');B(x,y+.23,z-.29,.11,.06,.19,'steel');
+//   B(x,y-.13,z-.48,.18,.25,.13,'rubber');B(x,y-.02,z-.68,.30,.12,.22,'wood');
+//   B(x-.19,y+.10,z-.24,.045,.07,.38,'steel');B(x+.19,y+.10,z-.24,.045,.07,.38,'steel');
+//   B(x,y+.24,z-.25,.08,.08,.34,'rubber');B(x,y+.29,z-.25,.045,.045,.26,'steel');
+//   for(let i=0;i<7;i++)B(x-.15+i*.05,y+.18,z-.34,.018,.025,.16,'rubber');
+//   B(x+.20,y+.01,z-.22,.035,.05,.12,'brass');B(x-.19,y+.04,z-.36,.045,.07,.12,'coated');
+//   B(x,y+.34,z-.30,.22,.12,.20,'coated');B(x,y+.35,z-.30,.15,.075,.12,'glass');
+//   B(x,y+.25,z-.30,.30,.035,.20,'rubber');
+// }
  // 2026-12-16 13:52 JST: 旧固定銃口Zは実際の銃身終端と一致せず、武器ごとにトレーサー始点が浮いて見えたため無効化。
  // 代替処理: weaponViewmodelPose()の武器別銃身終端オフセットを使用。
  /* const muzzleZ=({handgun:z-.76,shotgun:z-1.83,sniper:z-2.53,smg:z-.90,assault:z-1.78})[type]??(z-1.78); */

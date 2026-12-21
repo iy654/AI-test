@@ -48,18 +48,22 @@
     staggerDuration: 0.18,      // 被弾時の怯み
     zombieRadius: 0.35,
     separationRadius: 0.8,
-    maxSpeed: 3.4,              // 異常な速度上昇を防ぐ上限
+    maxSpeed: 5.2,              // 異常な速度上昇を防ぐ上限
     weaponDamage: Object.freeze({ handgun: 40, smg: 22, assault: 30, shotgun: 16, sniper: 150 }) // ゾンビモード専用の補正値（ペレット/発あたり）
   });
 
   const DIFFICULTY = Object.freeze({
+    // 2026-12-21 敵の速度に幅を持たせる難易度を追加(slow=のんびり / extreme=猛スピード / insane=地獄)。speedは歩行速度倍率、intervalは出現間隔倍率。
+    slow: Object.freeze({ speed: 0.6, interval: 1.5 }),
     easy: Object.freeze({ speed: 0.85, interval: 1.25 }),
     normal: Object.freeze({ speed: 1, interval: 1 }),
-    hard: Object.freeze({ speed: 1.2, interval: 0.8 })
+    hard: Object.freeze({ speed: 1.2, interval: 0.8 }),
+    extreme: Object.freeze({ speed: 1.5, interval: 0.65 }),
+    insane: Object.freeze({ speed: 1.9, interval: 0.5 })
   });
   const WEAPON_IDS = Object.freeze(['handgun', 'smg', 'assault', 'shotgun', 'sniper']);
   const ALIVE_CHOICES = Object.freeze([3, 5, 8]);
-  const MAPS = Object.freeze({ forest: '暗闇の森', burnt: '焼野原' });
+  const MAPS = Object.freeze({ forest: '暗闇の森', burnt: '焼野原', city: '市街地' });
   const WAVE_CHOICES = Object.freeze([3, 5, 7, 0]); // 最大ウェーブ。0=エンドレス（5ウェーブごとにボス）
   const DEFAULT_CONFIG = Object.freeze({ weapon: 'assault', difficulty: 'normal', maxAlive: 3, map: 'forest', maxWave: 5 });
   // ボスウェーブ判定: 固定ウェーブ制は最終ウェーブのみ、エンドレスは5の倍数ごと。
@@ -112,7 +116,7 @@
     return {
       maxAlive: Math.min(state.userMaxAlive, CFG.hardMaxAlive, CFG.startMaxAlive + (wave - 1)),
       spawnInterval: Math.max(0.9, (3.2 - 0.25 * (wave - 1)) * d.interval),
-      speedScale: Math.min(1.8, (1 + 0.06 * (wave - 1)) * d.speed)
+      speedScale: Math.min(2.6, (1 + 0.06 * (wave - 1)) * d.speed)
     };
   }
 
