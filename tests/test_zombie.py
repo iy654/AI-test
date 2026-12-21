@@ -367,6 +367,12 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('ゾンビが目標へ向き直る間、旋回速度が記録され、待機時計が進む', abs(tv[0]) > 0.1, tv)
     run = p.evaluate("(() => [false, true].map(r => Aim3D.zombieRig({ alpha: 1, zombie: Z({ runner: r }) }).head.c[2]))()")
     check('走る個体は歩行個体より前傾が強い（頭が前に出る）', run[1] > run[0], run)
+    # ---- 性能（フェーズ6）: 遠距離・低品質のLODで描画を簡略化 ----
+    def lod_render(quality, zpos):
+        return p.evaluate("""([quality, zpos]) => { const mk = z => ({ position: [0, 0, z], radius: .5, kind: 'human', targetType: 'zombie', yaw: 0, humanMotion: null, humanShape: HUMAN_TARGET, alpha: 1, marks: [], zombie: Z({}) });
+          Aim3D.render({ ...cameraOpts(), night: true, quality, boundary: null, targets: zpos.map(mk) }); return Aim3D.info().zombieLod; }""", [quality, zpos])
+    check('近距離・標準品質では詳細モデル、遠距離(22m超)は簡易モデル', lod_render('standard', [2, 0]) == 0 and lod_render('standard', [-23]) == 1, None)
+    check('低品質ではすべてのゾンビが簡易モデルになる', lod_render('low', [2, 0]) == 2, None)
     # 部位ダメージ: 頭 > 胴体 > 四肢（拳銃）
     zero_spread(p)
     p.evaluate("G.targets = G.targets.filter(v => v.targetType !== 'zombie')")
@@ -391,6 +397,24 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     zstart(p)
     p.evaluate("(() => { for (const st of ['approach','attack','retreat']) { const q = __aim.ZombieMode.makeZombie(__aim.zombie(), { x: 0, z: 2 }, () => .5, targetGroundY); q.st = 'on'; q.a = 1; q.state = st; q.stateT = .3; q.variant = { skin: st === 'attack' ? .9 : .1, cloth: st === 'retreat' ? .9 : .1, build: 1 }; G.targets.push(q); } const d = __aim.ZombieMode.makeZombie(__aim.zombie(), { x: 1, z: 2 }, () => .5, targetGroundY); d.st = 'on'; d.state = 'dying'; d.dead = true; d.dyingT = .25; d.a = .6; d.variant = { skin: .9, cloth: .9, build: 1 }; G.targets.push(d); __aim.test.render(); })()")
     check('全状態（接近・攻撃・後退・死亡）の人型を描画してもエラーなし', not errs, errs)
+    close_ctx(ctx)
+    # ---- 長時間プレイ回帰（フェーズ6）: 15分相当を進め、上限・メモリ・ウェーブ進行を検証 ----
+    ctx, p, errs, reqs = new_page(b)
+    zstart(p, diff='hard', alive=8, freeze=False)
+    soak = p.evaluate("""(() => {
+      const Zs = __aim.zombie(), ZM = __aim.ZombieMode, out = { maxAlive: 0, maxTargets: 0, maxWave: 1, frames: 0, over: false };
+      for (let i = 0; i < 60 * 900; i++) {
+        Zs.hp = Zs.maxHp;                       // 試験用に不死身化（長時間経過を観察するため）
+        if (i % 360 === 0) { const t = G.targets.find(v => v.targetType === 'zombie' && !v.dead && v.st === 'on'); if (t) ZM.damageZombie(Zs, t, 1000); }
+        __aim.test.update(1 / 60);
+        out.maxAlive = Math.max(out.maxAlive, ZM.aliveCount(G.targets)); out.maxTargets = Math.max(out.maxTargets, G.targets.length);
+        out.maxWave = Math.max(out.maxWave, Zs.wave); out.frames++;
+      }
+      out.over = Zs.phase === 'gameOver'; out.kills = Zs.kills; out.targets = G.targets.length; return out; })()""")
+    check('15分相当の連続プレイ: 同時出現数が設定上限(8)を超えない', soak['maxAlive'] == 8, soak)
+    check('15分相当: 撃破済みゾンビは配列から除去され、ターゲット数が膨らまない', soak['maxTargets'] <= 8 + 8 and soak['targets'] <= 16, soak)
+    check('15分相当: 撃破に応じてウェーブが進み、ゲームオーバーにならない（HP固定時）', soak['maxWave'] >= 10 and soak['over'] is False and soak['kills'] >= 100, soak)
+    check('長時間プレイでもエラーなし', not errs, errs)
     close_ctx(ctx)
     ctx, p, errs, reqs = new_page(b)
     check('AIM練習モードの背景は昼の空のまま（nightクラスなし）', not p.evaluate("document.querySelector('#world3d').classList.contains('night')") and start(p) and not p.evaluate("document.querySelector('#world3d').classList.contains('night')"))

@@ -134,22 +134,23 @@ function zombieRig(t){const z=t.zombie,v=z.variant,fade=Math.max(.015,Math.min(1
 function zSeg(A,B,r0,r1,col){const d=[B[0]-A[0],B[1]-A[1],B[2]-A[2]],len=Math.hypot(...d),u=d.map(x=>x/len),ref=Math.abs(u[1])<.9?[0,1,0]:[1,0,0],e0=cross(u,ref),l0=Math.hypot(...e0),e1=e0.map(x=>x/l0),e2=cross(u,e1);
  const ring=(C,r)=>Array.from({length:8},(_,i)=>{const a=i*Math.PI/4,cs=Math.cos(a)*r,sn=Math.sin(a)*r;return P(C[0]+e1[0]*cs+e2[0]*sn,C[1]+e1[1]*cs+e2[1]*sn,C[2]+e1[2]*cs+e2[2]*sn);}),R0=ring(A,r0),R1=ring(B,r1);
  for(let i=0;i<8;i++){const j=(i+1)%8;quad(R0[i],R0[j],R1[j],R1[i],col);}}
+const ZLOD_DIST=22;// 2026-12-21 遠距離(22m超)・低品質ではゾンビの小ディテール(目・口・髪・血痕・顎)を省き、頂点数を削減する
 const ZSKIN=[[.52,.60,.45],[.60,.60,.49],[.46,.55,.48],[.58,.52,.44]],ZSHIRT=[[.34,.14,.12],[.16,.23,.34],[.36,.34,.29],[.12,.27,.16],[.40,.28,.14],[.23,.23,.26]],ZPANTS=[[.12,.14,.21],[.21,.19,.14],[.09,.10,.11],[.25,.27,.33]];
-function drawZombie(t,p){const rig=zombieRig(t),v=t.zombie.variant,at=q=>[p[0]+q[0],p[1]+q[1],p[2]+q[2]],s=rig.s,
+function drawZombie(t,p,lod){const rig=zombieRig(t),v=t.zombie.variant,at=q=>[p[0]+q[0],p[1]+q[1],p[2]+q[2]],s=rig.s,
  skin=ZSKIN[Math.floor(v.skin*4)%4],shirt=ZSHIRT[Math.floor(v.cloth*6)%6],pants=ZPANTS[Math.floor((v.cloth*37%1)*4)%4],skinDark=skin.map(x=>x*.72),shoe=[.07,.065,.06],blood=[.30,.03,.03];
  ellipsoid(p[0],groundY(p[0],p[2])+.024,p[2],.5*s,.012,.28*s,[.105,.12,.095],2,12);meta.targetShadows++;
  targetFrame={x:p[0],y:p[1],z:p[2],yaw:t.yaw||0};
  const E=(c,rx,ry,rz,col,la=6,lo=9)=>{const q=at(c);ellipsoid(q[0],q[1],q[2],rx*s,ry*s,rz*s,col,la,lo);};
  // 胴体・骨盤・首・頭
  E([rig.pelvis[0]/s,rig.pelvis[1]/s,rig.pelvis[2]/s],.17,.11,.11,pants);
- {const q=at(rig.torso.c);ellipsoid(q[0],q[1],q[2],rig.torso.rx,rig.torso.ry,rig.torso.rz,shirt,7,10);
-  ellipsoid(q[0]+(v.skin>.5?.07:-.08)*s,q[1]+.02*s,q[2]+.115*s,.07*s,.10*s,.025*s,blood,4,6);// 控えめな血痕
-  ellipsoid(q[0],q[1]-.27*s,q[2]+.005*s,.19*s,.07*s,.115*s,pants.map(x=>x*1.15),4,8);}// 裾の破れ/ベルト付近
+ {const q=at(rig.torso.c);ellipsoid(q[0],q[1],q[2],rig.torso.rx,rig.torso.ry,rig.torso.rz,shirt,lod?5:7,lod?7:10);
+  if(!lod){ellipsoid(q[0]+(v.skin>.5?.07:-.08)*s,q[1]+.02*s,q[2]+.115*s,.07*s,.10*s,.025*s,blood,4,6);// 控えめな血痕
+  ellipsoid(q[0],q[1]-.27*s,q[2]+.005*s,.19*s,.07*s,.115*s,pants.map(x=>x*1.15),4,8);}}// 裾の破れ/ベルト付近
  zSeg(at(rig.neck[0]),at(rig.neck[1]),.05*s,.045*s,skinDark);
- {const q=at(rig.head.c),r=rig.head.r;ball(q[0],q[1],q[2],r,skin,8,12);ellipsoid(q[0],q[1]-.035*s,q[2]+.03*s,.085*s,.07*s,.085*s,skinDark,4,8);// 顎
+ {const q=at(rig.head.c),r=rig.head.r;ball(q[0],q[1],q[2],r,skin,lod?5:8,lod?8:12);if(!lod){ellipsoid(q[0],q[1]-.035*s,q[2]+.03*s,.085*s,.07*s,.085*s,skinDark,4,8);// 顎
   ellipsoid(q[0],q[1]+.05*s,q[2]-.025*s,.115*s,.07*s,.105*s,[.07,.06,.05].map(x=>x*(.7+v.skin*.9)),4,8);// 髪(個体差)
   for(const sd of [-1,1])ball(q[0]+sd*.045*s,q[1]+.015*s,q[2]+.1*s,.017*s,[.95,.88,.42],4,6);// 濁った目
-  ellipsoid(q[0],q[1]-.05*s,q[2]+.105*s,.04*s,.012*s,.012*s,[.06,.02,.02],3,6);}// 口
+  ellipsoid(q[0],q[1]-.05*s,q[2]+.105*s,.04*s,.012*s,.012*s,[.06,.02,.02],3,6);}}// 口
  // 腕: 袖(上腕)→素肌の前腕→手
  for(const a of rig.arms){const sh=at(a.sh),el=at(a.el),ha=at(a.ha);ball(sh[0],sh[1],sh[2],.062*s,shirt,5,8);zSeg(sh,el,.052*s,.045*s,shirt);ball(el[0],el[1],el[2],.045*s,skin,4,6);zSeg(el,ha,.042*s,.034*s,skin);ellipsoid(ha[0],ha[1]-.01*s,ha[2]+.02*s,.04*s,.03*s,.06*s,skinDark,4,7);}
  // 脚: ズボン→（個体により）裸の下腿→靴
@@ -268,8 +269,8 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
  targetFrame=null;}
  */
  // Heads and torsos are separate world-space meshes; local vertical dimensions are shared with humanRegions().
- meta.targetShadows=0;meta.yardProps=0;
- a.length=0;if(o.night&&o.boundary)yardProps(o);for(const t of o.targets||[]){if(t.targetType==='drone')continue;const p=t.position,r=t.radius,projection=projectPoint(p,o);if(!projection.visible)continue;if(t.targetType==='zombie'){drawZombie(t,p);continue;}const targetGround=groundY(p[0],p[2]);ellipsoid(p[0],targetGround+.024,p[2],r*.62,.012,r*.25,[.105,.12,.095],2,12);meta.targetShadows++;
+ meta.targetShadows=0;meta.yardProps=0;meta.zombieLod=0;
+ a.length=0;if(o.night&&o.boundary)yardProps(o);for(const t of o.targets||[]){if(t.targetType==='drone')continue;const p=t.position,r=t.radius,projection=projectPoint(p,o);if(!projection.visible)continue;if(t.targetType==='zombie'){drawZombie(t,p,projection.depth>ZLOD_DIST||o.quality==='low');meta.zombieLod+=projection.depth>ZLOD_DIST||o.quality==='low'?1:0;continue;}const targetGround=groundY(p[0],p[2]);ellipsoid(p[0],targetGround+.024,p[2],r*.62,.012,r*.25,[.105,.12,.095],2,12);meta.targetShadows++;
    const shape=t.humanShape||{height:1.7,headCenter:.90,bodyCenter:.38,headRadius:.10,torsoWidth:.32,torsoHeight:.78,torsoDepth:.18,crouchHeadDrop:.22,crouchBodyDrop:.08,crouchTorsoShorten:.34},fade=Math.max(.015,Math.min(1,t.alpha??1)),motion=t.humanMotion||{},crouch=Math.max(0,Math.min(1,motion.crouchBlend||0)),offset=motion.offset||0,size=shape.height*fade,ground=-.12+.1*Math.sin(p[0]*.12+p[2]*.04)+.05*Math.cos(p[0]*.24-p[2]*.07),headR=shape.headRadius*size,torsoW=shape.torsoWidth*size,torsoH=shape.torsoHeight*size*(1-shape.crouchTorsoShorten*crouch),torsoD=shape.torsoDepth*size,bodyY=p[1]+offset+size*(shape.bodyCenter-shape.crouchBodyDrop*crouch),headY=p[1]+offset+size*(shape.headCenter-shape.crouchHeadDrop*crouch);
     const selectedColor=targetColorFromHex(o.targetColor),bodyColor=selectedColor.map(v=>Math.min(1,v*.82)),headColor=selectedColor.map(v=>Math.min(1,v*1.45));
    targetFrame={x:p[0],y:p[1],z:p[2],yaw:t.yaw||0};
