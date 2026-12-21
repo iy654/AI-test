@@ -73,13 +73,16 @@ function drawFires(o){const t=performance.now()/1000,b=basis(o),ex=b.eye[0],ez=b
  // 炎の上にたなびく黒煙（発光なし・暗色）
  first=a.length;for(const f of FRONTS){if(!ok(f.x,f.z,150))continue;for(let k=0;k<3;k++){const rise=4.2+k*2.2+.5*Math.sin(t*.7+k+f.x),rr=.8+k*.45,x=f.x+Math.cos(f.dir)*(k-1.5)*1.4+Math.sin(t*.5+k)*.6;ellipsoid(x,groundY(f.x,f.z)+rise,f.z+Math.sin(f.dir)*(k-1.5)*1.4,rr*1.3,rr*.8,rr,[.055,.045,.04],4,7);}}
  if(a.length>first){const data=new Float32Array(a.slice(first));gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,data);gl.drawArrays(gl.TRIANGLES,env,data.length/11);a.length=first;}}
-// 2026-12-21 撃破エフェクト「灰燼の飛散」: 火の粉と灰が放物線を描いて飛び散り、足元に衝撃リングが広がる。設定でオフにできる(o.deathFxが空)。
-function drawDeathFx(o){const list=Array.isArray(o.deathFx)?o.deathFx.slice(-10):[];meta.deathFxDraws=0;targetFrame=null;if(!list.length)return;const first=a.length;let strength=0;
- for(const e of list){const life=Math.max(0,Math.min(1,e.life/e.maxLife));if(life<=0)continue;const p=1-life,c=e.position,sec=p*e.maxLife;strength=Math.max(strength,life);
-  for(let i=0;i<22;i++){const y=.25+.75*((i*.618)%1),ang=i*2.39996,h=Math.sqrt(1-y*y),sp=1.6+(i%5)*.45,x=c[0]+Math.cos(ang)*h*sp*sec,z=c[2]+Math.sin(ang)*h*sp*sec,yy=c[1]+y*sp*sec*1.6-4.2*sec*sec,s=Math.max(.012,.05*(1-.65*p)*(.7+(i%3)*.25)),k=Math.min(1,p*1.6);ball(x,Math.max(groundY(x,z)+s,yy),z,s,[1-.55*k,.55-.2*k,.12+.3*k],3,5);}
-  const gy=groundY(c[0],c[2])+.03,rr=.25+p*2.6;for(let i=0;i<20;i++){const a0=i*Math.PI/10,a1=(i+1)*Math.PI/10;branch(c[0]+Math.cos(a0)*rr,gy,c[2]+Math.sin(a0)*rr,c[0]+Math.cos(a1)*rr,gy,c[2]+Math.sin(a1)*rr,Math.max(.01,.04*life),[1,.62,.2]);}
+// 2026-12-21 撃破エフェクト「血しぶき」: 命中点から血滴が放物線で飛び散り、着地点に染みが残り、足元の血溜まりが広がる。染みと血溜まりは数秒残って縮んで消える。
+// 位置は経過時間からの解析式(等加速度)で求めるため状態を持たない。設定でオフにできる(o.deathFxが空)。
+function drawDeathFx(o){const list=Array.isArray(o.deathFx)?o.deathFx.slice(-10):[];meta.deathFxDraws=0;targetFrame=null;if(!list.length)return;const first=a.length;
+ for(const e of list){const life=Math.max(0,Math.min(1,e.life/e.maxLife));if(life<=0)continue;const sec=(1-life)*e.maxLife,c=e.position,gy=groundY(c[0],c[2]),shrink=Math.min(1,life/.22);
+  for(let i=0;i<30;i++){const ang=i*2.39996,cs=Math.cos(ang),sn=Math.sin(ang),up=1.4+(i%4)*.9,hv=.9+(i%6)*.55,tl=(up+Math.sqrt(up*up+19.6*Math.max(.05,c[1]-gy)))/9.8;
+   if(sec<tl){const x=c[0]+cs*hv*sec,z=c[2]+sn*hv*sec,y=c[1]+up*sec-4.9*sec*sec,r=.022+(i%3)*.012;ball(x,y,z,r,[.5,.03,.04],3,5);branch(x,y,z,x-cs*hv*.035,y-(up-9.8*sec)*.035,z-sn*hv*.035,r*.7,[.4,.02,.03]);}
+   else{const x=c[0]+cs*hv*tl,z=c[2]+sn*hv*tl,r=(.05+(i%4)*.025)*Math.min(1,(sec-tl)*8+.3)*shrink;ellipsoid(x,groundY(x,z)+.026+(i%5)*.002,z,r*1.5,.008,r,[.30,.015,.02],2,7);}}
+  const pool=Math.min(1,Math.max(0,(sec-.25)/1.3))*shrink;if(pool>0)ellipsoid(c[0],gy+.02,c[2],.12+.8*pool,.008,.1+.55*pool,[.22,.01,.015],2,14);
   meta.deathFxDraws++;}
- if(a.length>first){const data=new Float32Array(a.slice(first));gl.uniform3f(L.emissive,2.6*strength,1.2*strength,.3*strength);gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,data);gl.drawArrays(gl.TRIANGLES,env,data.length/11);gl.uniform3f(L.emissive,0,0,0);a.length=first;}}
+ if(a.length>first){const data=new Float32Array(a.slice(first));gl.uniform3f(L.emissive,.07,0,0);gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,data);gl.drawArrays(gl.TRIANGLES,env,data.length/11);gl.uniform3f(L.emissive,0,0,0);a.length=first;}}
 const seg={};let forestBlockers=[],burntBlockers=[],curMap='forest',nightGain=.30;
 function build(){
  // Extend the continuous ground plane around and behind the firing position.

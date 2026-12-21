@@ -170,7 +170,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
   <div class="chk"><input type="checkbox" id="sShake"><label for="sShake">画面揺れ</label></div>
   <div class="chk"><input type="checkbox" id="sFlash"><label for="sFlash">マズルフラッシュ</label></div>
   <div class="chk"><input type="checkbox" id="sHitExplosion"><label for="sHitExplosion">標的命中時の爆発エフェクト</label></div>
-  <div class="chk"><input type="checkbox" id="sDeathEffect"><label for="sDeathEffect">ゾンビ撃破エフェクト（火の粉と衝撃リング）</label></div>
+  <div class="chk"><input type="checkbox" id="sDeathEffect"><label for="sDeathEffect">ゾンビ撃破エフェクト（血しぶきと地面の染み）</label></div>
   <h2>音</h2>
   <div class="slider"><span>音量</span><input type="range" id="sVol" min="0" max="1" step="0.05"><output id="oVol"></output></div>
   <div class="chk"><input type="checkbox" id="sMute"><label for="sMute">ミュート</label></div>
@@ -835,7 +835,7 @@ function applyZombieDamage(contacts) {
   }
   for (const [t, part] of best) {
     const res = ZombieMode.damageZombie(G.Z, t, ZombieMode.damageFor(wid, part));
-    if (res.killed) { SFX.count(); G.deathFx.push({ position: [t.world3d.position[0], t.world3d.position[1] + 1, t.world3d.position[2]], life: 1.1, maxLife: 1.1 }); }
+    if (res.killed) { SFX.count(); G.deathFx.push({ position: [t.world3d.position[0], t.world3d.position[1] + 1, t.world3d.position[2]], life: 4.5, maxLife: 4.5 }); }
   }
 }
 function loadZombieHist() { try { return ZombieMode.sanitizeHistory(JSON.parse(localStorage.getItem(ZombieMode.KEY_HISTORY))); } catch (e) { return []; } }
