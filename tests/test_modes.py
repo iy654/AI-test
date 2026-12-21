@@ -149,7 +149,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('トラッキング標的は追従中もワールド座標で下方向へ移動できる', below_center, {'startWorldY':start_world_y})
     tracking_done = wait_phase(p, 'result', 5)
     tp = p.evaluate('G.last ? G.last.trackPct : null')
-    check('トラッキング終了→結果に追従率が出る', tracking_done and tp is not None, tp)
+    tracking_result_state = p.evaluate("() => ({phase:G.phase,mode:C.mode,t:G.t,limit:G.limit,trackT:G.stats&&G.stats.trackT,trackTotal:G.stats&&G.stats.trackTotal,last:G.last&&{mode:G.last.mode,trackPct:G.last.trackPct,trackT:G.last.trackT}})")
+    check('トラッキング終了→結果に追従率が出る', tracking_done and tp is not None, {'trackPct':tp,'done':tracking_done,'state':tracking_result_state})
     if tp is None: tp = 0
     # 2026-12-16 09:24 JST: 3D可視部位＋レイ交差へ判定を厳密化したため、旧円形判定を前提とした70%基準を見直す。実測66.9%を確認し、非追従(<20%)と十分に分離できる60%以上を合格基準とする。\n    check('標的を追い続けると追従率が高い(>=60%)', tp >= 60, round(tp, 1))
     check('トラッキングの結果画面に追従率行がある', '追従率' in p.inner_text('#rTable'))
