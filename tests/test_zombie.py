@@ -301,6 +301,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('AIM練習側の削除確認はAIM用の文言', '保存されているすべての訓練記録' in p.inner_text('#confirmText') and p.inner_text('#confirmTitle') == '記録の削除')
     p.click('#btnConfirmYes')
     check('AIM練習の記録削除はゾンビ記録に影響しない', p.evaluate('__aim.loadHist().length') == 0 and p.evaluate('__aim.test.loadZombieHist().length') == 1)
+    p.click('#gameModes button[data-gamemode=zombie]'); p.click('#btnZSettings')
+    check('ゾンビモードのメニューから設定画面を開ける', p.is_visible('#settings'))
     check('エラーなし(HUD・記録)', not errs, errs)
     close_ctx(ctx)
 
