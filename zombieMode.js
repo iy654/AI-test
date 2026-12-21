@@ -133,7 +133,7 @@
       state: 'approach', stateT: 0,
       speed, runner, turnRate: 2.4 + rng() * 1.6, attackLength: CFG.attackDuration * (0.85 + rng() * 0.3),
       inside: false, pendingIntrusion: false, lastIntrusionT: -Infinity,
-      stagger: 0, dead: false, dyingT: 0, walkPhase: rng() * 2 * Math.PI,
+      stagger: 0, turnVel: 0, idleT: rng() * 10, dead: false, dyingT: 0, walkPhase: rng() * 2 * Math.PI,
       variant: { skin: rng(), cloth: rng(), build: 0.92 + rng() * 0.16 } // 見た目の個体差（描画側で利用）
     };
     return z;
@@ -208,7 +208,10 @@
       let dx = tx - pos[0], dz = tz - pos[2];
       if (away) { dx = -dx; dz = -dz; }
       const dist = Math.hypot(dx, dz);
+      const prevHeading = z.heading;
       if (dist > 1e-6) z.heading = turnToward(z.heading, Math.atan2(dx, dz), z.turnRate * dt);
+      z.turnVel = (z.heading - prevHeading) / Math.max(dt, 1e-6); // 旋回速度(rad/s): 方向転換モーションに使う
+      z.idleT += dt;
       let step = speed * dt * (z.stagger > 0 ? 0.15 : 1);
       if (z.state === 'attack' && dist < 0.9) step = 0;        // プレイヤー手前で停止（重なりによる振動を避ける）
       if (!away && z.state === 'approach' && dist < 1e-3) step = 0;

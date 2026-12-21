@@ -333,7 +333,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('低・高品質でも夜間描画が成立しエラーなし', not errs and p.evaluate('Aim3D.info().nightSky') is True, errs)
     p.evaluate("Aim3D.render({ quality: 'standard', targets: [], boundary: null })")
     check('夜フラグなしの描画では夜空を描かない（AIM練習の昼間環境は不変）', p.evaluate('Aim3D.info().nightSky') is False)
-    p.evaluate("window.Z = o => Object.assign({ state: 'approach', stateT: 0, attackLength: .7, dyingT: 0, dyingDuration: .5, stagger: 0, runner: false, walkPhase: 0, variant: { skin: .1, cloth: .1, build: 1 } }, o)")
+    p.evaluate("window.Z = o => Object.assign({ state: 'approach', stateT: 0, attackLength: .7, dyingT: 0, dyingDuration: .5, stagger: 0, turnVel: 0, idleT: 0, runner: false, walkPhase: 0, variant: { skin: .1, cloth: .1, build: 1 } }, o)")
     # ---- 人型ゾンビ（フェーズ4）: 関節リグ・部位判定・歩行/攻撃/倒れ込み ----
     parts = p.evaluate("humanRegions(G.targets.find(v => v.id === %d)).map(r => r.part).sort()" % zid)
     check('ゾンビの部位は頭1・胴体1・四肢4（腕2＋脚2）に分かれる', parts == ['body', 'head', 'limb', 'limb', 'limb', 'limb'], parts)
@@ -352,6 +352,12 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('攻撃モーションで腕が前に突き出る', pw[1] > pw[0], pw)
     build = p.evaluate("(() => { const a = Aim3D.zombieRig({ alpha: 1, zombie: Z({ variant: { skin: .1, cloth: .1, build: .9 } }) }), b = Aim3D.zombieRig({ alpha: 1, zombie: Z({ variant: { skin: .1, cloth: .1, build: 1.1 } }) }); return [a.head.c[1], b.head.c[1]]; })()")
     check('個体差(build)で体格が変わり、判定も同じ縮尺に従う', build[1] > build[0])
+    sway = p.evaluate("(() => [0, 1.5].map(t => Aim3D.zombieRig({ alpha: 1, zombie: Z({ idleT: t }) }).head.c[2]))()")
+    check('待機中は時間でうめくように体が揺れる（idleTで頭の位置が変化）', abs(sway[0] - sway[1]) > 0.005, sway)
+    turn = p.evaluate("(() => [0, 3, -3].map(v => Aim3D.zombieRig({ alpha: 1, zombie: Z({ turnVel: v }) }).head.c[0]))()")
+    check('方向転換で上体が旋回方向へ傾く（左右で逆向き）', turn[1] > turn[0] + 0.02 and turn[2] < turn[0] - 0.02, turn)
+    tv = p.evaluate("(() => { const q = __aim.ZombieMode.makeZombie(__aim.zombie(), { x: 3, z: 3 }, () => .5, targetGroundY); q.st = 'on'; q.a = 1; q.heading = 3; G.targets.push(q); for (let i = 0; i < 5; i++) __aim.test.update(1/60); return [q.turnVel, q.idleT]; })()")
+    check('ゾンビが目標へ向き直る間、旋回速度が記録され、待機時計が進む', abs(tv[0]) > 0.1, tv)
     run = p.evaluate("(() => [false, true].map(r => Aim3D.zombieRig({ alpha: 1, zombie: Z({ runner: r }) }).head.c[2]))()")
     check('走る個体は歩行個体より前傾が強い（頭が前に出る）', run[1] > run[0], run)
     # 部位ダメージ: 頭 > 胴体 > 四肢（拳銃）

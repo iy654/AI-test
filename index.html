@@ -374,7 +374,7 @@ function trackingContact(t,camera=cameraOpts(),ray=screenRay(W/2,H/2,camera)){
 }
 function targetYaw(t){return Number(t?.yaw??t?.worldMove?.yaw??0)||0;}
 // ゾンビの姿勢情報。描画(renderer3d.js)と当たり判定(humanRegions)が同じ zombieRig() に渡す。
-function zombiePayload(t){return t.targetType==='zombie'?{state:t.state,stateT:t.stateT,attackLength:t.attackLength,dyingT:t.dyingT,dyingDuration:ZombieMode.CFG.dyingDuration,stagger:t.stagger,runner:t.runner,walkPhase:t.walkPhase,variant:t.variant}:undefined;}
+function zombiePayload(t){return t.targetType==='zombie'?{state:t.state,stateT:t.stateT,attackLength:t.attackLength,dyingT:t.dyingT,dyingDuration:ZombieMode.CFG.dyingDuration,stagger:t.stagger,turnVel:t.turnVel,idleT:t.idleT,runner:t.runner,walkPhase:t.walkPhase,variant:t.variant}:undefined;}
 // ゾンビの部位: 頭・胴体・四肢(腕2・脚2)。zombieRig() が返す姿勢から楕円体を作り、見た目と一致させる。
 function zombieParts(t){
   const rig=Aim3D.zombieRig({position:t.world3d.position,alpha:t.a,zombie:zombiePayload(t)}),p=t.world3d.position,yaw=targetYaw(t),c=Math.cos(yaw),s=Math.sin(yaw);

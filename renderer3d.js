@@ -122,8 +122,8 @@ function drawNightSky(eye){if(!starVerts)starVerts=buildStars();
 // 座標は足元を原点とするローカル座標（+zが前方、+yが上）。yaw回転とワールド位置は呼び出し側で適用する。
 function zombieRig(t){const z=t.zombie,v=z.variant,fade=Math.max(.015,Math.min(1,t.alpha)),s=v.build*fade,ph=z.walkPhase,run=z.runner?1:0,state=z.state;
  const fall=state==='dying'?Math.min(1,z.dyingT/z.dyingDuration):0,stag=z.stagger>0?Math.min(1,z.stagger/.18):0,att=state==='attack'?Math.sin(Math.PI*Math.min(1,z.stateT/z.attackLength)):0;
- const lean=.14+.16*run+.30*att-.30*stag,amp=(.5+.3*run)*(1-fall),hipY=.95,cl=Math.cos(lean),sl=Math.sin(lean),th=-fall*Math.PI/2*.98,cf=Math.cos(th),sf=Math.sin(th);
- const fl=q=>[q[0],q[1]*cf-q[2]*sf+.13*fall,q[1]*sf+q[2]*cf],lt=(x,y,zz)=>{const dy=y-hipY;return[x,hipY+dy*cl-zz*sl,dy*sl+zz*cl];};
+ const turn=Math.max(-1,Math.min(1,z.turnVel/3)),idle=(1-fall)*(1-Math.min(1,Math.abs(turn)*2)),sw=Math.sin(z.idleT*1.6),lean=.14+.16*run+.30*att-.30*stag+.035*sw*idle,amp=(.5+.3*run)*(1-fall),hipY=.95,cl=Math.cos(lean),sl=Math.sin(lean),th=-fall*Math.PI/2*.98,cf=Math.cos(th),sf=Math.sin(th);
+ const fl=q=>[q[0],q[1]*cf-q[2]*sf+.13*fall,q[1]*sf+q[2]*cf],lt=(x,y,zz)=>{const dy=y-hipY;return[x+turn*.12*dy+.03*Math.sin(z.idleT*1.1)*idle*dy,hipY+dy*cl-zz*sl,dy*sl+zz*cl];};
  const U=(x,y,zz)=>fl(lt(x,y,zz)).map(c=>c*s),Lw=(x,y,zz)=>fl([x,y,zz]).map(c=>c*s);
  const dir=(a)=>[0,-Math.cos(a),Math.sin(a)],add=(A,B,k)=>[A[0]+B[0]*k,A[1]+B[1]*k,A[2]+B[2]*k];
  const arms=[-1,1].map(side=>{const sh=[side*.26,1.43,0],a1=1.15+.22*att+.12*Math.sin(ph+(side>0?.8:2.4))*(1-fall)+.5*stag*-1,a2=a1+.35,el=add(sh,dir(a1),.30),ha=add(el,dir(a2),.28);el[0]+=side*.03;ha[0]+=side*.04;
