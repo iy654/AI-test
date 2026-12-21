@@ -374,6 +374,29 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('ゾンビが目標へ向き直る間、旋回速度が記録され、待機時計が進む', abs(tv[0]) > 0.1, tv)
     run = p.evaluate("(() => [false, true].map(r => Aim3D.zombieRig({ alpha: 1, zombie: Z({ runner: r }) }).head.c[2]))()")
     check('走る個体は歩行個体より前傾が強い（頭が前に出る）', run[1] > run[0], run)
+    # ---- 方向矢印: 画面外の敵・被弾方向 ----
+    p.evaluate("G.targets = G.targets.filter(v => v.targetType !== 'zombie'); G.Z.hitDirs = []; __aim.zombie().spawnTimer = 1e9")
+    def arrows():
+        p.evaluate('updateZombieHUD()')
+        return p.evaluate("[...document.querySelectorAll('#zarrows i')].filter(e => e.style.display === 'block').map(e => ({ cls: e.className, t: e.style.transform }))")
+    check('敵がいなければ矢印は出ない', arrows() == [], arrows())
+    front = put_zombie(p, 0, 7 - 6, speed=0.0)
+    check('画面内(正面)の敵には矢印を出さない', arrows() == [], arrows())
+    back = put_zombie(p, 0, 7 + 6, speed=0.0)
+    ar = arrows()
+    check('背後の敵（画面外）には矢印が1つ出て、下向き(180°)を指す', len(ar) == 1 and 'rotate(3.14' in ar[0]['t'], ar)
+    p.evaluate("(id) => { G.targets.find(v => v.id === id).state = 'attack'; }", back)
+    check('攻撃中の敵の矢印は赤(atk)で表示される', arrows()[0]['cls'] == 'atk', arrows())
+    p.evaluate("(id) => { G.targets.find(v => v.id === id).dead = true; }", back)
+    check('倒した敵の矢印は消える', arrows() == [], arrows())
+    p.evaluate("G.Z.hitDirs.push({ x: 6, z: 7, life: 1.0 })")
+    ar = arrows()
+    check('被弾方向の矢印(dmg)が表示され、時間経過で消える', len(ar) == 1 and ar[0]['cls'] == 'dmg', ar)
+    p.evaluate("G.Z.hitDirs.push({ x: 6, z: 7, life: 1.0 }); for (let i = 0; i < 120; i++) __aim.test.update(1 / 60)")
+    check('被弾方向は約1.3秒で消える', p.evaluate('G.Z.hitDirs.length') == 0, p.evaluate('G.Z.hitDirs.length'))
+    p.evaluate("G.targets = G.targets.filter(v => v.targetType !== 'zombie'); for (let i = 0; i < 25; i++) { const q = __aim.ZombieMode.makeZombie(__aim.zombie(), { x: 0, z: 14 }, () => .5, targetGroundY); q.st = 'on'; q.a = 1; G.targets.push(q); }")
+    check('矢印の数は上限(20)を超えない', len(arrows()) <= 20, len(arrows()))
+    p.evaluate("G.targets = G.targets.filter(v => v.targetType !== 'zombie'); G.Z.hitDirs = []")
     # ---- 性能（フェーズ6）: 遠距離・低品質のLODで描画を簡略化 ----
     def lod_render(quality, zpos):
         return p.evaluate("""([quality, zpos]) => { const mk = z => ({ position: [0, 0, z], radius: .5, kind: 'human', targetType: 'zombie', yaw: 0, humanMotion: null, humanShape: HUMAN_TARGET, alpha: 1, marks: [], zombie: Z({}) });

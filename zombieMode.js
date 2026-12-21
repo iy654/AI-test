@@ -80,7 +80,8 @@
       spawnTimer: CFG.firstSpawnDelay,
       spawnBag: [],
       spawned: 0, nextId: 1,
-      damageFlash: 0                 // HUD/被弾表現用（秒）
+      damageFlash: 0,                // HUD/被弾表現用（秒）
+      hitDirs: []                    // 直近の被弾方向 [{x,z,life}]（矢印表示用）
     };
   }
   const waveForKills = kills => 1 + Math.floor(Math.max(0, kills) / CFG.killsPerWave);
