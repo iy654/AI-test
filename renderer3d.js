@@ -44,17 +44,55 @@ function cylZ(x,y,z,r,len,c){for(let i=0;i<12;i++){let t=i*Math.PI/6,u=(i+1)*Mat
 function groundY(x,z){return-.12+.1*Math.sin(x*.12+z*.04)+.05*Math.cos(x*.24-z*.07);}
 // 2026-12-16 15:16 JST: 旧2段の硬い接地影を4段の濃淡リングへ置換。影マップを使わず柔らかさを近似し、ブラウザ負荷を抑える。
 function treeShadow(x,z,rx,rz){const radii=[1,.76,.48,.22,0],tones=[[.20,.22,.17],[.16,.18,.14],[.125,.145,.115],[.10,.12,.095]];for(let band=0;band<4;band++){const inner=radii[band+1],outer=radii[band],col=tones[band];for(let i=0;i<12;i++){const t=i*Math.PI/6,u=(i+1)*Math.PI/6,pt=(r,q)=>P(x+Math.cos(q)*rx*r,groundY(x+Math.cos(q)*rx*r,z+Math.sin(q)*rz*r)+.022,z+Math.sin(q)*rz*r);const a0=pt(inner,t),b=pt(outer,t),c=pt(outer,u),d=pt(inner,u);if(band===3){const center=P(x,groundY(x,z)+.022,z);tri(center,c,b,col);}else quad(a0,d,c,b,col);}}meta.softShadowLayers+=4;}
+
+// 2026-12-21 焼野原マップ（ゾンビモード専用の2つ目の舞台）。森と同じバッファ内に別領域として一度だけ生成し、map切替で描画範囲を変える。
+// 地面は灰色寄りの焦土で明るめ、遠景に焼けた幹・岩、周囲に燃え上がる炎（drawFires）を置いて敵の輪郭を見やすくする。乱数は固定シードで毎回同じ配置。
+function seeded(seed){let s=seed>>>0;return()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};}
+// 草原火災の炎: 燃え広がる「火線」(FRONTS: 長さ5〜14mに炎の舌を密に並べる)と、点在する小さな燃え残り(TUFTS)。位置は固定シード。
+const FRONTS=(()=>{const r=seeded(20261221),list=[];for(let i=0;i<16;i++){const ang=i*2.399963+r()*.4,dist=i<6?12+r()*9:22+r()*40,len=5+r()*9,dir=r()*Math.PI,cx=Math.cos(ang)*dist,cz=7+Math.sin(ang)*dist,n=Math.round(len*3.4),tongues=[];for(let k=0;k<n;k++){const u=(k/(n-1)-.5)*len,env=1-Math.abs(u)/(len*.62);tongues.push({x:cx+Math.cos(dir)*u+(r()-.5)*.5,z:cz+Math.sin(dir)*u+(r()-.5)*.5,r:.16+r()*.2,h:(.8+r()*2.3)*(.45+.55*env),ph:r()*6.28,lean:(r()-.5)*.5});}list.push({x:cx,z:cz,len,dir,tongues});}return list;})();
+const TUFTS=(()=>{const r=seeded(4242),list=[];for(let i=0;i<90;i++){const ang=r()*Math.PI*2,dist=8+r()*66,x=Math.cos(ang)*dist,z=7+Math.sin(ang)*dist;for(let k=0;k<3;k++)list.push({x:x+(r()-.5)*.7,z:z+(r()-.5)*.7,r:.08+r()*.1,h:.3+r()*.7,ph:r()*6.28,lean:(r()-.5)*.4});}return list;})();
+function buildBurnt(){const r=seeded(777);
+ for(let iz=0;iz<180;iz++)for(let ix=0;ix<160;ix++){const x=(ix-80)*3,z=222-iz*3,h=(x,z)=>-.12+.1*Math.sin(x*.12+z*.04)+.05*Math.cos(x*.24-z*.07),v=((ix*13+iz*7)%9)*.006,scorch=(ix*5+iz*11)%7===0,c=scorch?[.10+v,.085+v,.075+v]:[.26+v,.225+v,.20+v];quad(P(x,h(x,z),z),P(x+3,h(x+3,z),z),P(x+3,h(x+3,z-3),z-3),P(x,h(x,z-3),z-3),c);}
+ for(let i=0;i<70;i++){const ang=r()*Math.PI*2,dist=9+r()*78;let x=Math.cos(ang)*dist,z=7+Math.sin(ang)*dist;const h=1.2+r()*4.8,g=groundY(x,z);cyl(x,g+h/2,z,.12+r()*.1,h,[.07,.06,.055]);
+  if(i%2===0){branch(x,g+h*.7,z,x+(r()-.5)*1.4,g+h*.95,z+(r()-.5)*1.4,.035,[.06,.05,.045]);branch(x,g+h*.5,z,x+(r()-.5)*1.2,g+h*.75,z+(r()-.5)*1.2,.03,[.06,.05,.045]);}
+  if(i%3===0)blockers.push({x,y:h*.5,z,r:.55});}
+ for(let i=0;i<46;i++){const ang=r()*Math.PI*2,dist=8+r()*70,x=Math.cos(ang)*dist,z=7+Math.sin(ang)*dist,s=.25+r()*.7,sh=.8+r()*.3;ellipsoid(x,groundY(x,z)+s*.3,z,s*1.3,s*.6,s,[.2*sh,.19*sh,.18*sh],3,6);}
+ for(const f of FRONTS){ellipsoid(f.x,groundY(f.x,f.z)+.04,f.z,f.len*.62,.05,2.2,[.045,.035,.03],2,12);}
+}
+function flameTongue(x,y,z,r,h,lx,lz,fade){// 下=黄橙の芯 → 中=橙 → 先端=赤、と縦方向に色が変わる炎の舌（根元から傾きが増す）
+ const hs=[0,.34,.7],rs=[1,.78,.46],cs=[[1,.8,.28],[1,.46,.06],[.95,.16,.03]],ring=(k)=>{const lean=(hs[k]*hs[k]+.15*hs[k])*h;return Array.from({length:6},(_,i)=>{const t=i*Math.PI/3;return P(x+Math.cos(t)*r*rs[k]+lx*lean,y+hs[k]*h,z+Math.sin(t)*r*rs[k]+lz*lean);});},r0=ring(0),r1=ring(1),r2=ring(2),ap=P(x+lx*h*.9,y+h,z+lz*h*.9);
+ for(let i=0;i<6;i++){const n=(i+1)%6;quad(r0[i],r0[n],r1[n],r1[i],cs[0]);quad(r1[i],r1[n],r2[n],r2[i],cs[1]);tri(r2[i],r2[n],ap,cs[2]);}}
+function drawFires(o){const t=performance.now()/1000,b=basis(o),ex=b.eye[0],ez=b.eye[2];meta.fires=0;targetFrame=null;
+ const ok=(x,z,lim)=>{const dx=x-ex,dz=z-ez,d2=dx*dx+dz*dz;return d2<lim*lim&&(dx*b.forward[0]+dz*b.forward[2]>-8||d2<400);};
+ const tongue=(q,k)=>{const g=groundY(q.x,q.z),fl=1+.32*Math.sin(t*8+q.ph)+.18*Math.sin(t*15+q.ph*1.7),h=q.h*fl,lx=q.lean+.25*Math.sin(t*2.6+q.ph),lz=.2*Math.sin(t*2.1+q.ph*1.3);
+  flameTongue(q.x,g,q.z,q.r,h,lx,lz);meta.fires++;};
+ let first=a.length;
+ for(const f of FRONTS){if(!ok(f.x,f.z,150))continue;const g=groundY(f.x,f.z);ellipsoid(f.x,g+.06,f.z,f.len*.6,.03,1.6,[1,.3,.05],2,12);for(const q of f.tongues)tongue(q);}
+ for(const q of TUFTS)if(ok(q.x,q.z,85))tongue(q);
+ if(a.length>first){const data=new Float32Array(a.slice(first));gl.uniform3f(L.emissive,.9,.34,.05);gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,data);gl.drawArrays(gl.TRIANGLES,env,data.length/11);gl.uniform3f(L.emissive,0,0,0);a.length=first;}
+ // 炎の上にたなびく黒煙（発光なし・暗色）
+ first=a.length;for(const f of FRONTS){if(!ok(f.x,f.z,150))continue;for(let k=0;k<3;k++){const rise=4.2+k*2.2+.5*Math.sin(t*.7+k+f.x),rr=.8+k*.45,x=f.x+Math.cos(f.dir)*(k-1.5)*1.4+Math.sin(t*.5+k)*.6;ellipsoid(x,groundY(f.x,f.z)+rise,f.z+Math.sin(f.dir)*(k-1.5)*1.4,rr*1.3,rr*.8,rr,[.055,.045,.04],4,7);}}
+ if(a.length>first){const data=new Float32Array(a.slice(first));gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,data);gl.drawArrays(gl.TRIANGLES,env,data.length/11);a.length=first;}}
+// 2026-12-21 撃破エフェクト「灰燼の飛散」: 火の粉と灰が放物線を描いて飛び散り、足元に衝撃リングが広がる。設定でオフにできる(o.deathFxが空)。
+function drawDeathFx(o){const list=Array.isArray(o.deathFx)?o.deathFx.slice(-10):[];meta.deathFxDraws=0;targetFrame=null;if(!list.length)return;const first=a.length;let strength=0;
+ for(const e of list){const life=Math.max(0,Math.min(1,e.life/e.maxLife));if(life<=0)continue;const p=1-life,c=e.position,sec=p*e.maxLife;strength=Math.max(strength,life);
+  for(let i=0;i<22;i++){const y=.25+.75*((i*.618)%1),ang=i*2.39996,h=Math.sqrt(1-y*y),sp=1.6+(i%5)*.45,x=c[0]+Math.cos(ang)*h*sp*sec,z=c[2]+Math.sin(ang)*h*sp*sec,yy=c[1]+y*sp*sec*1.6-4.2*sec*sec,s=Math.max(.012,.05*(1-.65*p)*(.7+(i%3)*.25)),k=Math.min(1,p*1.6);ball(x,Math.max(groundY(x,z)+s,yy),z,s,[1-.55*k,.55-.2*k,.12+.3*k],3,5);}
+  const gy=groundY(c[0],c[2])+.03,rr=.25+p*2.6;for(let i=0;i<20;i++){const a0=i*Math.PI/10,a1=(i+1)*Math.PI/10;branch(c[0]+Math.cos(a0)*rr,gy,c[2]+Math.sin(a0)*rr,c[0]+Math.cos(a1)*rr,gy,c[2]+Math.sin(a1)*rr,Math.max(.01,.04*life),[1,.62,.2]);}
+  meta.deathFxDraws++;}
+ if(a.length>first){const data=new Float32Array(a.slice(first));gl.uniform3f(L.emissive,2.6*strength,1.2*strength,.3*strength);gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,data);gl.drawArrays(gl.TRIANGLES,env,data.length/11);gl.uniform3f(L.emissive,0,0,0);a.length=first;}}
+const seg={};let forestBlockers=[],burntBlockers=[],curMap='forest',nightGain=.30;
 function build(){
  // Extend the continuous ground plane around and behind the firing position.
  for(let iz=0;iz<180;iz++)for(let ix=0;ix<160;ix++){let x=(ix-80)*3,z=222-iz*3,h=(x,z)=>-.12+.1*Math.sin(x*.12+z*.04)+.05*Math.cos(x*.24-z*.07),path=Math.abs(x+1.2*Math.sin(iz*.07)),c=path<Math.max(.6,5*(1-Math.abs(iz-75)/125))?[.34,.29,.20]:[.18+((ix*13+iz*7)%9)*.004,.23+((ix*7+iz*11)%8)*.004,.12+((ix*5+iz*3)%6)*.003];quad(P(x,h(x,z),z),P(x+3,h(x+3,z),z),P(x+3,h(x+3,z-3),z-3),P(x,h(x,z-3),z-3),c);}
- for(let k=0;k<3;k++){let z=-75-k*34,old=P(-170,k*.35,z);for(let i=1;i<=75;i++){let x=-170+i*4.5,y=k*.35+Math.sin(i*.2+k)*3+Math.sin(i*.08+k)*5,n=P(x,y,z);tri(P(old[0],-1,z),old,n,[.29+k*.04,.36+k*.04,.30+k*.04]);old=n;}meta.mountains++;}
- for(let i=0;i<74;i++){let ang=Math.random()*Math.PI*2,dist=18+Math.random()*72,x=Math.cos(ang)*dist,z=Math.sin(ang)*dist,h=4+Math.random()*9,r=.9+Math.random()*1.3;treeShadow(x+r*.4,z-r*.25,r*1.75,r*1.35);blockers.push({x,y:h*.8,z,r:r*1.6+h*.16});cyl(x,h*.32,z,.17,h*.64,[.25,.18,.11]);for(let j=0;j<3;j++){const by=h*.28+j*h*.19,reach=r*(1.24-j*.24);for(let k=0;k<7;k++){const t=k*Math.PI*2/7+j*.29,twist=(Math.random()-.5)*.2;branch(x,by,z,x+Math.cos(t+twist)*reach,by+h*.21,z+Math.sin(t+twist)*reach,.045-j*.006,[.25,.18,.12]);}cone(x+(Math.random()-.5)*.3,h*.4+j*h*.17,z,r*(1-j*.23),h*.58,[.16+Math.random()*.07,.29+Math.random()*.10,.16+Math.random()*.06]);}meta.trees++;}
+ seg.g1=a.length/11;for(let k=0;k<3;k++){let z=-75-k*34,old=P(-170,k*.35,z);for(let i=1;i<=75;i++){let x=-170+i*4.5,y=k*.35+Math.sin(i*.2+k)*3+Math.sin(i*.08+k)*5,n=P(x,y,z);tri(P(old[0],-1,z),old,n,[.29+k*.04,.36+k*.04,.30+k*.04]);old=n;}meta.mountains++;}
+ seg.g2=a.length/11;for(let i=0;i<74;i++){let ang=Math.random()*Math.PI*2,dist=18+Math.random()*72,x=Math.cos(ang)*dist,z=Math.sin(ang)*dist,h=4+Math.random()*9,r=.9+Math.random()*1.3;treeShadow(x+r*.4,z-r*.25,r*1.75,r*1.35);blockers.push({x,y:h*.8,z,r:r*1.6+h*.16});cyl(x,h*.32,z,.17,h*.64,[.25,.18,.11]);for(let j=0;j<3;j++){const by=h*.28+j*h*.19,reach=r*(1.24-j*.24);for(let k=0;k<7;k++){const t=k*Math.PI*2/7+j*.29,twist=(Math.random()-.5)*.2;branch(x,by,z,x+Math.cos(t+twist)*reach,by+h*.21,z+Math.sin(t+twist)*reach,.045-j*.006,[.25,.18,.12]);}cone(x+(Math.random()-.5)*.3,h*.4+j*h*.17,z,r*(1-j*.23),h*.58,[.16+Math.random()*.07,.29+Math.random()*.10,.16+Math.random()*.06]);}meta.trees++;}
  for(let i=0;i<30;i++){let ang=Math.random()*Math.PI*2,dist=24+Math.random()*58,x=Math.cos(ang)*dist,z=Math.sin(ang)*dist,h=3.8+Math.random()*4.8;treeShadow(x+1,z-.7,3.4,2.8);blockers.push({x,y:h*.78,z,r:2.8});cyl(x,h*.34,z,.22,h*.68,[.28,.20,.12]);let y=h*.78;for(let k=0;k<5;k++){const t=k*Math.PI*2/5,ex=x+Math.cos(t)*1.7,ez=z+Math.sin(t)*1.7;branch(x,h*.36,z,ex,y-.3,ez,.075,[.28,.20,.13]);}const foliageBase=[.24+Math.random()*.05,.34+Math.random()*.07,.17+Math.random()*.04];for(let leaf=0;leaf<7;leaf++){const angle=leaf*Math.PI*2/7+(Math.random()-.5)*.22,spread=.72+Math.random()*.18,lx=x+Math.cos(angle)*spread,lz=z+Math.sin(angle)*spread,ly=y+(Math.random()-.5)*.48,scale=.72+Math.random()*.18,leafColor=[foliageBase[0]*(.88+Math.random()*.22),foliageBase[1]*(.88+Math.random()*.20),foliageBase[2]*(.86+Math.random()*.24)];ellipsoid(lx,ly,lz,1.02*scale,.78*scale,.91*scale,leafColor,3,6);meta.foliageClusters++;}meta.broadleaf++;meta.trees++;}
  for(let i=0;i<76;i++){let ang=Math.random()*Math.PI*2,dist=10+Math.random()*74,x=Math.cos(ang)*dist,z=Math.sin(ang)*dist;if(Math.abs(x)<7) x+=(x<0?-1:1)*7;let s=.28+Math.random()*.8,y=groundY(x,z)+s*.34,c=[.28+Math.random()*.09,.27+Math.random()*.08,.22+Math.random()*.06];treeShadow(x+s*.25,z-s*.15,s*1.6,s*1.25);ellipsoid(x,y,z,s,s*.55,s*.72,c,3,6);for(let fragment=0;fragment<2;fragment++){const angle=fragment*Math.PI+Math.random()*.7,offset=s*(.48+Math.random()*.18),fx=x+Math.cos(angle)*offset,fz=z+Math.sin(angle)*offset,fs=s*(.24+Math.random()*.12);ellipsoid(fx,groundY(fx,fz)+fs*.34,fz,fs,fs*.48,fs*.72,c.map(v=>v*(.82+Math.random()*.18)),2,5);meta.rockFragments++;}meta.rocks+=36;}
  for(let i=0;i<250;i++){let ang=Math.random()*Math.PI*2,dist=9+Math.random()*48,x=Math.cos(ang)*dist,z=Math.sin(ang)*dist;if(Math.abs(x)<7)x+=(x<0?-1:1)*7;for(let j=0;j<7;j++)blade(x+(Math.random()-.5)*.55,z+(Math.random()-.5)*.55,.28+Math.random()*.72,.035+Math.random()*.06,Math.random()*Math.PI*2,[.12+Math.random()*.07,.22+Math.random()*.10,.10+Math.random()*.05]);meta.grass+=21;}
  for(let i=0;i<160;i++){const x=(Math.random()-.5)*110,z=20-Math.random()*205,size=.035+Math.random()*.075,shade=.72+Math.random()*.28;ellipsoid(x,groundY(x,z)+size*.55,z,size*1.5,size*.55,size,[.29*shade,.28*shade,.22*shade],2,5);meta.groundDetail++;}
- for(let i=0;i<13;i++){let x=(Math.random()-.5)*130,y=18+Math.random()*13,z=-55-Math.random()*100;for(let j=0;j<4;j++)ball(x+(j-1.5)*2.4,y,z,2.6,[.80,.86,.9],9,14);meta.clouds++;}
- for(let i=0;i<9;i++){let x=(i-4)*5;box(x,.7,-24,.14,1.4,.14,[.42,.44,.38]);box(x,.16,-24,.9,.2,.5,[.32,.35,.30]);}
+ seg.c0=a.length/11;for(let i=0;i<13;i++){let x=(Math.random()-.5)*130,y=18+Math.random()*13,z=-55-Math.random()*100;for(let j=0;j<4;j++)ball(x+(j-1.5)*2.4,y,z,2.6,[.80,.86,.9],9,14);meta.clouds++;}
+ seg.c1=a.length/11;for(let i=0;i<9;i++){let x=(i-4)*5;box(x,.7,-24,.14,1.4,.14,[.42,.44,.38]);box(x,.16,-24,.9,.2,.5,[.32,.35,.30]);}
+ seg.b0=a.length/11;forestBlockers=blockers.slice();buildBurnt();burntBlockers=blockers.slice(forestBlockers.length);blockers.length=forestBlockers.length;
 }
 build();const env=a.length/11,buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
 const stride=44,envData=new Float32Array(a);// 2026-12-16: 大型爆発の複数同時描画で一時頂点が増えるため、動的描画領域を1MBから8MBへ拡張。
@@ -117,7 +155,7 @@ function drawNightSky(eye){if(!starVerts)starVerts=buildStars();
  const draw=(arr,em)=>{const f=arr instanceof Float32Array?arr:new Float32Array(arr);gl.bufferSubData(gl.ARRAY_BUFFER,at,f);gl.uniform3f(L.emissive,em[0],em[1],em[2]);gl.drawArrays(gl.TRIANGLES,at/stride,f.length/11);at+=f.byteLength;};
  gl.uniform1f(L.lightGain,0);// 空オブジェクトは月光の陰影を受けず、発光のみで描く
  draw(halo,[.05,.07,.13]);draw(stars,[.55,.58,.72]);draw(moon,[1.25,1.25,1.1]);
- gl.uniform3f(L.emissive,0,0,0);gl.uniform1f(L.lightGain,.30);meta.moon=true;meta.nightSky=true;}
+ gl.uniform3f(L.emissive,0,0,0);gl.uniform1f(L.lightGain,nightGain);meta.moon=true;meta.nightSky=true;}
 // 2026-12-21 ゾンビの関節リグ。描画(drawZombie)と当たり判定(index.htmlのhumanRegions)が同じ姿勢計算を共有する。
 // 座標は足元を原点とするローカル座標（+zが前方、+yが上）。yaw回転とワールド位置は呼び出し側で適用する。
 function zombieRig(t){const z=t.zombie,v=z.variant,fade=Math.max(.015,Math.min(1,t.alpha)),s=v.build*fade,ph=z.walkPhase,run=z.runner?1:0,state=z.state;
@@ -256,11 +294,13 @@ function drawHitExplosions(o){
 }
 
 function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,d=Math.min(devicePixelRatio||1,cap),w=Math.floor(innerWidth*d),h=Math.floor(innerHeight*d);if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
- let b=basis(o),eye=b.eye,center=eye.map((v,i)=>v+b.forward[i]*20),fov=2*Math.atan(Math.tan((o.fov||68)*Math.PI/360)/(w/h)),m=mult(persp(fov,w/h,.1,420),view(eye,center,b.right));gl.uniformMatrix4fv(L.m,false,m);gl.uniform3f(L.cameraPos,eye[0],eye[1],eye[2]);meta.nightSky=!!o.night;if(o.night){// 2026-12-21 ゾンビモード専用の夜間ライティング。月明かりは弱い方向光、環境光は青暗く、フォグは暗い夜色。
- gl.uniform3f(L.sunDirection,...MOON_DIR);gl.uniform3f(L.skyAmbient,.17,.21,.34);gl.uniform3f(L.groundAmbient,.075,.085,.12);gl.uniform3f(L.sunColor,.42,.52,.78);gl.uniform3f(L.fog,.06,.085,.15);gl.uniform1f(L.lightGain,.30);}
+ let b=basis(o),eye=b.eye,center=eye.map((v,i)=>v+b.forward[i]*20),fov=2*Math.atan(Math.tan((o.fov||68)*Math.PI/360)/(w/h)),m=mult(persp(fov,w/h,.1,420),view(eye,center,b.right));gl.uniformMatrix4fv(L.m,false,m);gl.uniform3f(L.cameraPos,eye[0],eye[1],eye[2]);meta.nightSky=!!o.night;const map=o.map==='burnt'?'burnt':'forest';meta.map=map;if(map!==curMap){blockers.length=0;blockers.push(...(map==='burnt'?burntBlockers:forestBlockers));curMap=map;}if(o.night){// 2026-12-21 ゾンビモード専用の夜間ライティング。月明かりは弱い方向光、環境光は青暗く、フォグは暗い夜色。
+ gl.uniform3f(L.sunDirection,...MOON_DIR);gl.uniform3f(L.skyAmbient,.17,.21,.34);gl.uniform3f(L.groundAmbient,.075,.085,.12);gl.uniform3f(L.sunColor,.42,.52,.78);gl.uniform3f(L.fog,.06,.085,.15);nightGain=.30;
+  if(map==='burnt'){gl.uniform3f(L.skyAmbient,.36,.28,.30);gl.uniform3f(L.groundAmbient,.22,.145,.11);gl.uniform3f(L.sunColor,.66,.52,.62);gl.uniform3f(L.fog,.17,.085,.055);nightGain=.52;}// 焼野原: 炎の照り返しで明るく暖色
+  gl.uniform1f(L.lightGain,nightGain);}
  else{gl.uniform3f(L.sunDirection,-.42,.88,.24);gl.uniform3f(L.skyAmbient,.48,.58,.72);gl.uniform3f(L.groundAmbient,.22,.20,.15);gl.uniform3f(L.sunColor,1.0,.91,.76);gl.uniform3f(L.fog,.62,.72,.78);gl.uniform1f(L.lightGain,1.0);}
  gl.uniform1f(L.weaponPass,0);gl.uniform3f(L.emissive,0,0,0);
- gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.drawArrays(gl.TRIANGLES,0,env);drawBoundary(o);if(o.night)drawNightSky(eye);
+ gl.bindBuffer(gl.ARRAY_BUFFER,buf);if(map==='burnt'){for(const[s,e]of[[seg.g1,seg.g2],[seg.c0,seg.c1],[seg.b0,env]])gl.drawArrays(gl.TRIANGLES,s,e-s);drawFires(o);}else gl.drawArrays(gl.TRIANGLES,0,seg.b0);drawBoundary(o);if(o.night)drawNightSky(eye);
  // 2026-12-15: 旧的平板標的・支柱・同心円描画は、人型3D標的への置換で不要。
  /*
  a.length=0;for(const t of o.targets||[]){if(t.targetType==='drone')continue;const p=t.position,r=t.radius,k=projectPoint(p,o);if(!k.visible)continue;targetFrame={x:p[0],y:p[1],z:p[2],yaw:Math.atan2(basis(o).eye[0]-p[0],basis(o).eye[2]-p[2])};const ground=-.12+.1*Math.sin(p[0]*.12+p[2]*.04)+.05*Math.cos(p[0]*.24-p[2]*.07),fade=Math.max(.015,Math.min(1,t.alpha??1)),hh=r*2.5*fade,ww=r*2.65*fade,by=p[1]-hh/2,shade=[.12,.13,.11],board=t.kind==='steel'?[.43,.46,.48]:[.48,.47,.39];quad(P(p[0]-r*1.3*fade,ground+.018,p[2]),P(p[0],ground+.02,p[2]-r*.62*fade),P(p[0]+r*1.3*fade,ground+.018,p[2]),P(p[0],ground+.02,p[2]+r*.62*fade),shade);box(p[0],ground+(by-ground)/2,p[2],.075*fade,Math.max(.01,by-ground),.075*fade,[.24,.25,.23]);box(p[0],by+hh/2,p[2],ww,hh,.10*fade,board);box(p[0],ground+.09*fade,p[2],r*1.5*fade,.16*fade,r*.75*fade,[.27,.28,.25]);box(p[0]-ww*.38,by+hh*.52,p[2],.045*fade,hh*1.04,.07*fade,[.30,.31,.29]);box(p[0]+ww*.38,by+hh*.52,p[2],.045*fade,hh*1.04,.07*fade,[.30,.31,.29]);
@@ -288,7 +328,7 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
    box(p[0],p[1]+.11*s,p[2],.22*s,.10*s,.24*s,[.36,.40,.39]);
    for(const side of [-1,1])for(const fore of [-1,1]){const x=p[0]+side*.29*s,z=p[2]+fore*.22*s;box((p[0]+x)/2,p[1]-.015*s,(p[2]+z)/2,.42*s,.055*s,.055*s,[.28,.32,.32]);cyl(x,p[1]+.085*s,z,.125*s,.05*s,[.15,.18,.18]);ellipsoid(x,p[1]+.15*s,z,.13*s,.014*s,.03*s,[.48,.54,.51],3,8);ball(x,p[1]-.02*s,z,.045*s,side===fore?[.94,.36,.12]:[.12,.72,.88],5,8);}
    box(p[0],p[1]-.16*s,p[2],.22*s,.045*s,.16*s,[.12,.15,.16]);billboardHpBar(p[0],p[1]+(t.radius||.43)*1.35*s,p[2],t.radius||.43,t.trackHp,t.trackHpMax,s,b);targetFrame=null;}
- if(a.length){const td=new Float32Array(a);gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,td);gl.drawArrays(gl.TRIANGLES,env,td.length/11);a.length=0;}drawHitExplosions(o);drawTracers(o,b);gl.clear(gl.DEPTH_BUFFER_BIT);
+ if(a.length){const td=new Float32Array(a);gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,td);gl.drawArrays(gl.TRIANGLES,env,td.length/11);a.length=0;}drawHitExplosions(o);drawDeathFx(o);drawTracers(o,b);gl.clear(gl.DEPTH_BUFFER_BIT);
  // FPSのビューモデルはワールドカメラと分離し、旋回・上下視点移動でも画面右下に固定する
  const vmFov=2*Math.atan(Math.tan((o.baseFov||90)*Math.PI/360)/(w/h)),vm=mult(persp(vmFov,w/h,.1,420),view([0,0,0],[0,0,-1]));gl.uniformMatrix4fv(L.m,false,vm);gl.uniform3f(L.cameraPos,0,0,0);gl.uniform1f(L.weaponPass,1);
  weaponMotion=Math.max(0,Math.min(1,o.inspect||0));

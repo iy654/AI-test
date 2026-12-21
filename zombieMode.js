@@ -25,8 +25,9 @@
     hardMaxAlive: 12,           // 同時出現の絶対上限
     killsPerWave: 6,
     zombieHp: 100,
-    headMultiplier: 2.5,        // 部位ごとのダメージ倍率（調整可能）
-    bodyMultiplier: 1,
+    // 2026-12-21 変更: 武器に依らず 頭=1発で撃破 / 胴体=2発で撃破（体力の1/2）。四肢のみ武器ダメージ×倍率。
+    headShotsToKill: 1,
+    bodyShotsToKill: 2,
     limbMultiplier: 0.6,        // 四肢（腕・脚）
     attackDuration: 0.7,        // 侵入後の攻撃動作時間
     // 2026-12-21 変更: 侵入後は離脱せずその場に停止して攻撃を繰り返す（攻撃周期は reentryCooldown）。旧 retreatDuration(離脱→再侵入方式)は廃止。
@@ -45,7 +46,8 @@
   });
   const WEAPON_IDS = Object.freeze(['handgun', 'smg', 'assault', 'shotgun', 'sniper']);
   const ALIVE_CHOICES = Object.freeze([3, 5, 8]);
-  const DEFAULT_CONFIG = Object.freeze({ weapon: 'assault', difficulty: 'normal', maxAlive: 3 });
+  const MAPS = Object.freeze({ forest: '暗闇の森', burnt: '焼野原' });
+  const DEFAULT_CONFIG = Object.freeze({ weapon: 'assault', difficulty: 'normal', maxAlive: 3, map: 'forest' });
   const KEY_CONFIG = 'aimtrainer.zombie.config.v1';
   const KEY_HISTORY = 'aimtrainer.zombie.history.v1';
   const HISTORY_LIMIT = 200;
@@ -142,9 +144,10 @@
 
   /* ---- 被弾 ---- */
   function damageFor(weaponId, part) {
+    if (part === 'head') return CFG.zombieHp / CFG.headShotsToKill;
+    if (part !== 'limb') return CFG.zombieHp / CFG.bodyShotsToKill;
     const base = CFG.weaponDamage[weaponId] != null ? CFG.weaponDamage[weaponId] : CFG.weaponDamage.assault;
-    const mult = part === 'head' ? CFG.headMultiplier : part === 'limb' ? CFG.limbMultiplier : CFG.bodyMultiplier;
-    return base * mult;
+    return base * CFG.limbMultiplier;
   }
   function damageZombie(state, z, amount) {
     if (!z || z.dead || z.state === 'dying' || state.phase === 'gameOver') return { applied: 0, killed: false };
@@ -280,7 +283,8 @@
     return {
       weapon: WEAPON_IDS.includes(o.weapon) ? o.weapon : DEFAULT_CONFIG.weapon,
       difficulty: DIFFICULTY[o.difficulty] ? o.difficulty : DEFAULT_CONFIG.difficulty,
-      maxAlive: ALIVE_CHOICES.includes(alive) ? alive : DEFAULT_CONFIG.maxAlive
+      maxAlive: ALIVE_CHOICES.includes(alive) ? alive : DEFAULT_CONFIG.maxAlive,
+      map: MAPS[o.map] ? o.map : DEFAULT_CONFIG.map
     };
   }
   function sanitizeRecord(r) {
@@ -311,7 +315,7 @@
 
   const api = {
     CFG, DIFFICULTY, WEAPON_IDS, ALIVE_CHOICES, DEFAULT_CONFIG, KEY_CONFIG, KEY_HISTORY, HISTORY_LIMIT,
-    yardRect, insideYard, createState, waveForKills, waveParams, pickSpawnPoint, makeZombie, damageFor, damageZombie,
+    MAPS, yardRect, insideYard, createState, waveForKills, waveParams, pickSpawnPoint, makeZombie, damageFor, damageZombie,
     stepZombies, updateSpawning, aliveCount, sanitizeConfig, sanitizeRecord, sanitizeHistory, makeRecord
   };
   root.ZombieMode = api;
