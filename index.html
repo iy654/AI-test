@@ -117,19 +117,22 @@ body:has(#settings:not(.hidden)) #zSkills{display:none}
 .mg-head{flex-wrap:wrap;display:flex;align-items:center;gap:12px;margin-bottom:10px}
 .mg-head h1{margin:0;flex:1}
 .mg-game{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;padding:16px}
-#mgGrid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
-#mgGrid button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 2px}
-#mgGrid button b{font-size:24px}
-#mgGrid button:disabled{opacity:.45;cursor:default}
+#mgGrid,#igGrid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+#mgGrid button,#igGrid button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 2px}
+#mgGrid button b,#igGrid button b{font-size:24px}
+#mgGrid button:disabled,#igGrid button:disabled{opacity:.45;cursor:default}
 .mg-stars{white-space:nowrap}
-#mgGrid small{font-size:11px}.mg-lv1{color:#8fd46a}.mg-lv2{color:#5ee0ff}.mg-lv3{color:#ffd34d}.mg-lv4{color:#ff9a2e}.mg-lv5{color:#ff5a5a}
+#mgGrid small,#igGrid small{font-size:11px}.mg-lv1{color:#8fd46a}.mg-lv2{color:#5ee0ff}.mg-lv3{color:#ffd34d}.mg-lv4{color:#ff9a2e}.mg-lv5{color:#ff5a5a}
 .mg-stars i{font-style:normal;color:#55584a}
 .mg-stars i.on{color:#ffcc33}
 .mg-stage{position:relative}
 #mgCanvas{display:block;width:100%;max-height:60vh;object-fit:contain;aspect-ratio:8/5;margin:0 auto;border:1px solid var(--line);border-radius:4px;touch-action:none;cursor:crosshair}
-#mgResult{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:rgba(10,12,7,.82)}
-#mgResultStars{font-size:44px}
+#mgResult,#igResult{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:rgba(10,12,7,.82)}
+#mgResultStars,#igResultStars{font-size:44px}
 #miniPlay{cursor:crosshair;user-select:none}
+#icePlay{user-select:none}#igTitle{white-space:nowrap}
+#igCanvas{display:block;width:100%;max-height:60vh;object-fit:contain;aspect-ratio:10/7;margin:0 auto;border:1px solid var(--line);border-radius:4px;touch-action:none}
+.mg-game+.mg-game{margin-top:8px}
 /* 操作方法ガイド */
 .kgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
 .ki{display:flex;flex-wrap:wrap;align-items:center;gap:5px;background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:8px}
@@ -248,6 +251,7 @@ body:has(#settings:not(.hidden)) #zSkills{display:none}
  <div class="card mg-card" style="width:min(440px,100%)">
   <div class="mg-head"><h1>ミニゲーム</h1><button id="mgBackMenu">← メニュー</button></div>
   <button id="mgOpenReflect" class="mg-game"><b>反射ゲーム</b><span class="selnote">鋼板で弾を跳ね返して的を撃つパズル（全20ステージ）</span></button>
+  <button id="mgOpenIce" class="mg-game"><b>氷の床</b><span class="selnote">矢印で箱を滑らせ、ゴールへ運ぶパズル（全20ステージ）</span></button>
  </div>
 </div>
 <div id="miniStages" class="screen hidden">
@@ -266,6 +270,26 @@ body:has(#settings:not(.hidden)) #zSkills{display:none}
   </div>
   <div class="note" id="mgMsg" aria-live="polite"></div>
   <div class="note">マウスで狙って左クリックで発射（盤面の外でもOK。タッチはなぞって離す）。水色＝鋼板（跳ね返る）／灰色＝コンクリート（止まる）／桃色＝返し板（来た方向へ戻る）／橙＝左右反転板／緑＝上下反転板／紫の輪＝ワープ</div>
+ </div>
+</div>
+
+<!-- ミニゲーム「氷の床」の画面。処理は iceGame.js -->
+<div id="iceStages" class="screen hidden">
+ <div class="card mg-card" style="width:min(520px,100%)">
+  <div class="mg-head"><h1>ステージ選択</h1><span id="igTotal"></span><button id="igBackList">← 戻る</button></div>
+  <div id="igGrid"></div>
+  <div class="note">最短+1手以内でクリアすると★3、+3手以内で★2、それ以上は★1です。クリアすると次のステージが開きます。</div>
+ </div>
+</div>
+<div id="icePlay" class="screen hidden">
+ <div class="card mg-card">
+  <div class="mg-head"><h1 id="igTitle"></h1><span id="igMoves"></span><button id="igAnswer">答えを見る</button><button id="igUndo">1手戻す (Z)</button><button id="igRestart">やり直し (R)</button><button id="igBackStages">← ステージ選択</button></div>
+  <div class="mg-stage">
+   <canvas id="igCanvas" width="560" height="392" aria-label="氷の床の盤面"></canvas>
+   <div id="igResult" class="hidden"><h1 id="igResultTitle"></h1><div id="igResultStars" class="mg-stars"></div><div id="igResultText"></div><div class="row"><button id="igNext" class="primary">次のステージ →</button><button id="igBackOne">1手戻す</button><button id="igRetry">もう一度</button><button id="igToStages">ステージ選択</button></div></div>
+  </div>
+  <div class="note" id="igMsg" aria-live="polite"></div>
+  <div class="note">箱のまわりの矢印を押すと、その向きへ滑ります。赤枠＝ゴール／灰色＝岩／白＝雪（止まる）／黒い穴＝落ちると失敗／ペンギン＝当てると失敗／黄色の矢印＝向きが変わる。難易度「激ムズ」以上は滑る先が表示されません。</div>
  </div>
 </div>
 
@@ -1682,5 +1706,6 @@ window.__aim = {
 <script>/* FPS表示(画面左上): 0.5秒ごとに更新 */(function(){const el=document.getElementById("fpsMeter");let f=0,t=performance.now();(function tick(){f++;const n=performance.now();if(n-t>=500){const v=f*1000/(n-t);el.textContent="FPS "+v.toFixed(0);el.style.color=v>=50?"#9f9":v>=30?"#fd6":"#f87";f=0;t=n;}requestAnimationFrame(tick);})();})();</script>
 <!-- ミニゲーム。本体のスクリプトの後に読み込む（SFX と audioInit を使う） -->
 <script src="./reflectGame.js"></script>
+<script src="./iceGame.js"></script>
 </body>
 </html>
