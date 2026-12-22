@@ -111,6 +111,25 @@ body:has(#settings:not(.hidden)) #zSkills{display:none}
 #zdmg{position:fixed;inset:0;pointer-events:none;z-index:9;opacity:0;background:radial-gradient(circle at center,transparent 55%,rgba(200,20,10,.65) 100%)}
 #hud.zm #hL,#hud.zm #hR,#hud.zm #hB{display:none}
 #hud:not(.zm) #zHud{display:none}
+/* ミニゲーム（反射ゲーム） */
+#btnMini{width:100%;padding:12px 6px;font-weight:700;margin:4px 0}
+.mg-card{width:min(720px,100%)}
+.mg-head{flex-wrap:wrap;display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.mg-head h1{margin:0;flex:1}
+.mg-game{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;padding:16px}
+#mgGrid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+#mgGrid button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 2px}
+#mgGrid button b{font-size:24px}
+#mgGrid button:disabled{opacity:.45;cursor:default}
+.mg-stars{white-space:nowrap}
+#mgGrid small{font-size:11px}.mg-lv1{color:#8fd46a}.mg-lv2{color:#5ee0ff}.mg-lv3{color:#ffd34d}.mg-lv4{color:#ff9a2e}.mg-lv5{color:#ff5a5a}
+.mg-stars i{font-style:normal;color:#55584a}
+.mg-stars i.on{color:#ffcc33}
+.mg-stage{position:relative}
+#mgCanvas{display:block;width:100%;max-height:60vh;object-fit:contain;aspect-ratio:8/5;margin:0 auto;border:1px solid var(--line);border-radius:4px;touch-action:none;cursor:crosshair}
+#mgResult{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:rgba(10,12,7,.82)}
+#mgResultStars{font-size:44px}
+#miniPlay{cursor:crosshair;user-select:none}
 /* 操作方法ガイド */
 .kgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
 .ki{display:flex;flex-wrap:wrap;align-items:center;gap:5px;background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:8px}
@@ -162,6 +181,8 @@ body:has(#settings:not(.hidden)) #zSkills{display:none}
   <div class="sub">射撃訓練場でエイムを鍛える練習ツール ／ 記録はこのブラウザ内にのみ保存されます</div>
   <h2>ゲームモード</h2>
   <div class="gmodes" id="gameModes"><button data-gamemode="aim" class="sel">AIM練習モード</button><button data-gamemode="zombie">ゾンビモード</button></div>
+  <!-- ミニゲームの入口。#gameModes(AIM/ゾンビの切替)とは別の画面へ移るため、外に置く -->
+  <button id="btnMini">🎮 ミニゲーム</button>
   <div id="aimPanel">
   <h2>訓練モード</h2>
   <div class="modes" id="modes">
@@ -219,6 +240,32 @@ body:has(#settings:not(.hidden)) #zSkills{display:none}
    <h2>ゾンビモードの記録</h2>
    <div id="zHistInfo" class="note"></div>
   </div>
+ </div>
+</div>
+
+<!-- ミニゲーム（反射ゲーム）の画面。一覧 → ステージ選択 → プレイの順に切り替える。処理は reflectGame.js -->
+<div id="miniList" class="screen hidden">
+ <div class="card mg-card" style="width:min(440px,100%)">
+  <div class="mg-head"><h1>ミニゲーム</h1><button id="mgBackMenu">← メニュー</button></div>
+  <button id="mgOpenReflect" class="mg-game"><b>反射ゲーム</b><span class="selnote">鋼板で弾を跳ね返して的を撃つパズル（全20ステージ）</span></button>
+ </div>
+</div>
+<div id="miniStages" class="screen hidden">
+ <div class="card mg-card" style="width:min(520px,100%)">
+  <div class="mg-head"><h1>ステージ選択</h1><span id="mgTotal"></span><button id="mgBackList">← 戻る</button></div>
+  <div id="mgGrid"></div>
+  <div class="note">1発でクリアすると★3、2発で★2、3発で★1です。クリアすると次のステージが開きます。</div>
+ </div>
+</div>
+<div id="miniPlay" class="screen hidden">
+ <div class="card mg-card">
+  <div class="mg-head"><h1 id="mgTitle"></h1><span id="mgAmmo"></span><button id="mgAnswer">答えを見る</button><button id="mgRestart">やり直し</button><button id="mgBackStages">← ステージ選択</button></div>
+  <div class="mg-stage">
+   <canvas id="mgCanvas" width="640" height="400" aria-label="反射ゲームの盤面"></canvas>
+   <div id="mgResult" class="hidden"><h1 id="mgResultTitle"></h1><div id="mgResultStars" class="mg-stars"></div><div id="mgResultText"></div><div class="row"><button id="mgNext" class="primary">次のステージ →</button><button id="mgRetry">もう一度</button><button id="mgToStages">ステージ選択</button></div></div>
+  </div>
+  <div class="note" id="mgMsg" aria-live="polite"></div>
+  <div class="note">マウスで狙って左クリックで発射（盤面の外でもOK。タッチはなぞって離す）。水色＝鋼板（跳ね返る）／灰色＝コンクリート（止まる）／桃色＝返し板（来た方向へ戻る）／橙＝左右反転板／緑＝上下反転板／紫の輪＝ワープ</div>
  </div>
 </div>
 
@@ -1633,5 +1680,7 @@ window.__aim = {
 </script>
 <div id="fpsMeter" style="position:fixed;right:10px;bottom:46px;z-index:99999;padding:2px 8px;font:700 12px/1.6 monospace;color:#9f9;background:rgba(0,0,0,.55);border-radius:4px;pointer-events:none">FPS --</div>
 <script>/* FPS表示(画面左上): 0.5秒ごとに更新 */(function(){const el=document.getElementById("fpsMeter");let f=0,t=performance.now();(function tick(){f++;const n=performance.now();if(n-t>=500){const v=f*1000/(n-t);el.textContent="FPS "+v.toFixed(0);el.style.color=v>=50?"#9f9":v>=30?"#fd6":"#f87";f=0;t=n;}requestAnimationFrame(tick);})();})();</script>
+<!-- ミニゲーム。本体のスクリプトの後に読み込む（SFX と audioInit を使う） -->
+<script src="./reflectGame.js"></script>
 </body>
 </html>
