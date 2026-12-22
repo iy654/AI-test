@@ -10,12 +10,15 @@ STEP = '1/60'
 
 def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot):
     # ---------- 共通ヘルパー ----------
-    def zstart(p, weapon=None, diff=None, alive=None, freeze=True):
+    # 2026-12-22 09:58 JST: 最大ウェーブの選択(2026-12-21追加)を指定できるようにしたため旧定義は不要。
+    # def zstart(p, weapon=None, diff=None, alive=None, freeze=True):
+    def zstart(p, weapon=None, diff=None, alive=None, freeze=True, waves=None):
         """ゾンビモードを選んで開始し、カウントダウンを抜けてrunningにする。"""
         p.click('#gameModes button[data-gamemode=zombie]')
         if weapon: p.select_option('#zSelWeapon', weapon)
         if diff: p.select_option('#zSelDiff', diff)
         if alive: p.select_option('#zSelAlive', str(alive))
+        if waves is not None: p.select_option('#zSelWave', str(waves))
         p.click('#btnZStart')
         p.evaluate('__aim.test.stopLoop()')
         p.evaluate('(() => { for (let i = 0; i < 200; i++) __aim.test.update(1/60); })()')
@@ -61,9 +64,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('ゾンビモード選択でゾンビ専用の開始設定へ切り替わる', p.is_visible('#zombiePanel') and not p.is_visible('#aimPanel') and p.evaluate('__aim.G.gameMode') == 'zombie')
     check('開始設定に武器・難易度・同時出現数・開始・モード選択へ戻るがある', all(p.is_visible(s) for s in ['#zSelWeapon', '#zSelDiff', '#zSelAlive', '#btnZStart', '#btnZBack']))
     check('初期値のまま開始できる（標準・3体・アサルト）', p.evaluate('[__aim.zombieConfig().weapon, __aim.zombieConfig().difficulty, __aim.zombieConfig().maxAlive]') == ['assault', 'normal', 3])
-    p.select_option('#zSelWeapon', 'sniper'); p.select_option('#zSelDiff', 'hard'); p.select_option('#zSelAlive', '8'); p.select_option('#zSelMap', 'burnt')
+    # 2026-12-22 09:58 JST: 設定項目に最大ウェーブ(maxWave)が追加されたため更新。
+    # p.select_option('#zSelWeapon', 'sniper'); p.select_option('#zSelDiff', 'hard'); p.select_option('#zSelAlive', '8'); p.select_option('#zSelMap', 'burnt')
+    p.select_option('#zSelWeapon', 'sniper'); p.select_option('#zSelDiff', 'hard'); p.select_option('#zSelAlive', '8'); p.select_option('#zSelMap', 'burnt'); p.select_option('#zSelWave', '7')
     check('ゾンビ設定は専用キーへ保存され、AIM練習の設定(C/保存値)を書き換えない',
-          json.loads(p.evaluate("localStorage.getItem('aimtrainer.zombie.config.v1')")) == {'weapon': 'sniper', 'difficulty': 'hard', 'maxAlive': 8, 'map': 'burnt'}
+          # 2026-12-22 09:58 JST: 保存設定にmaxWaveが追加されたため更新。
+          # json.loads(p.evaluate("localStorage.getItem('aimtrainer.zombie.config.v1')")) == {'weapon': 'sniper', 'difficulty': 'hard', 'maxAlive': 8, 'map': 'burnt'}
+          json.loads(p.evaluate("localStorage.getItem('aimtrainer.zombie.config.v1')")) == {'weapon': 'sniper', 'difficulty': 'hard', 'maxAlive': 8, 'map': 'burnt', 'maxWave': 7}
           and p.evaluate("localStorage.getItem('aimtrainer.config.v1')") == aim_cfg_before and p.evaluate('__aim.C.weapon') == 'assault')
     check('ゾンビモード中の使用武器はゾンビ設定、AIM練習では従来の設定', p.evaluate('__aim.test.activeWeaponId()') == 'sniper' and (p.click('#btnZBack') or True) and p.evaluate('__aim.test.activeWeaponId()') == 'assault')
     check('「モード選択へ戻る」でAIM練習パネルへ戻る', p.is_visible('#aimPanel') and not p.is_visible('#zombiePanel') and p.evaluate('__aim.G.gameMode') == 'aim')
@@ -76,7 +83,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       localStorage.setItem('aimtrainer.zombie.history.v1', JSON.stringify([{ts:'2026-12-16T00:00:00Z',weapon:'assault',difficulty:'normal',survival:12.5,wave:2,kills:7,damageCount:5,damageTaken:100,shots:10,hits:5,acc:50}, {ts:'bad'}, 'x', null, {ts:'2026-12-16T00:00:00Z',weapon:'zzz',difficulty:'zzz',survival:-5,wave:'a',kills:1e99,shots:NaN}]));"""
     ctx, p, errs, reqs = new_page(b, init_script=bad_init)
     zc = p.evaluate('__aim.zombieConfig()')
-    check('不正なゾンビ設定は既定値へ補正される', zc == {'weapon': 'assault', 'difficulty': 'normal', 'maxAlive': 3, 'map': 'forest'}, zc)
+    # 2026-12-22 09:58 JST: 既定値にmaxWave=5が追加されたため更新。
+    # check('不正なゾンビ設定は既定値へ補正される', zc == {'weapon': 'assault', 'difficulty': 'normal', 'maxAlive': 3, 'map': 'forest'}, zc)
+    check('不正なゾンビ設定は既定値へ補正される', zc == {'weapon': 'assault', 'difficulty': 'normal', 'maxAlive': 3, 'map': 'forest', 'maxWave': 5}, zc)
     hist = p.evaluate('__aim.test.loadZombieHist()')
     check('不正なゾンビ履歴は除去・補正される（有効2件、値は範囲内）', len(hist) == 2 and hist[1]['weapon'] == 'assault' and hist[1]['survival'] == 0 and hist[1]['wave'] == 1 and hist[1]['kills'] == 99999 and hist[1]['shots'] == 0, hist)
     check('履歴メニュー表示（記録あり）', (p.click('#gameModes button[data-gamemode=zombie]') or True) and '最長生存' in p.inner_text('#zHistInfo'), p.inner_text('#zHistInfo'))
@@ -91,16 +100,25 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     ctx, p, errs, reqs = new_page(b)
     check('ゾンビモード開始でカウントダウン→running', zstart(p))
     bounds = p.evaluate('__aim.test.areaBounds()')
-    check('陣地は一辺8mの正方形でAIM練習の移動範囲(16x12)より狭い', bounds == {'x0': -4, 'x1': 4, 'z0': -4, 'z1': 4}, bounds)
-    for key, axis, expect in [('a', 'x', -4), ('d', 'x', 4), ('w', 'z', -4), ('s', 'z', 4)]:
+    # 2026-12-22 09:58 JST: 移動範囲が陣地境界(±4)から柵の0.9m内側(±3.1)へ縮小されたため更新。
+    # check('陣地は一辺8mの正方形でAIM練習の移動範囲(16x12)より狭い', bounds == {'x0': -4, 'x1': 4, 'z0': -4, 'z1': 4}, bounds)
+    # for key, axis, expect in [('a', 'x', -4), ('d', 'x', 4), ('w', 'z', -4), ('s', 'z', 4)]:
+    yard = p.evaluate('yardBounds()')
+    check('陣地（柵）は一辺8mの正方形で、移動範囲は柵の0.9m内側(±3.1)に制限される', yard == {'x0': -4, 'x1': 4, 'z0': -4, 'z1': 4} and all(abs(bounds[k] - v) < 1e-9 for k, v in {'x0': -3.1, 'x1': 3.1, 'z0': -3.1, 'z1': 3.1}.items()), (yard, bounds))
+    for key, axis, expect in [('a', 'x', -3.1), ('d', 'x', 3.1), ('w', 'z', -3.1), ('s', 'z', 3.1)]:
         p.evaluate("([k]) => { G.player.x = 0; G.player.z = 0; G.keys = { [k]: true }; for (let i = 0; i < 240; i++) __aim.test.updatePlayer(1/60); }", [key])
         pos = p.evaluate('[G.player.x, G.player.z]')
         check('四辺で停止: %sキー押し続けで%s=%s に止まり反転・振動しない' % (key, axis, expect), abs(pos[0 if axis == 'x' else 1] - expect) < 1e-9, pos)
     p.evaluate("G.player.x = 0; G.player.z = 0; G.keys = { w: true, d: true }; for (let i = 0; i < 400; i++) __aim.test.updatePlayer(1/60);")
     pos = p.evaluate('[G.player.x, G.player.z]')
-    check('斜め移動でも角で停止し範囲外へ出ない', abs(pos[0] - 4) < 1e-9 and abs(pos[1] + 4) < 1e-9, pos)
-    seq = p.evaluate("""(() => { G.player.x = 3.9; G.player.z = 0; G.keys = { d: true }; const xs = []; for (let i = 0; i < 30; i++) { __aim.test.updatePlayer(1/60); xs.push(G.player.x); } return xs; })()""")
-    check('境界到達後に押し戻しループ・振動が発生しない', all(abs(x - 4) < 1e-9 for x in seq[-20:]) and max(seq) <= 4 + 1e-9, seq[-5:])
+    # 2026-12-22 09:58 JST: 移動範囲の縮小(±4→±3.1)に合わせて更新。
+    # check('斜め移動でも角で停止し範囲外へ出ない', abs(pos[0] - 4) < 1e-9 and abs(pos[1] + 4) < 1e-9, pos)
+    check('斜め移動でも角で停止し範囲外へ出ない', abs(pos[0] - 3.1) < 1e-9 and abs(pos[1] + 3.1) < 1e-9, pos)
+    # 2026-12-22 09:58 JST: 移動範囲の縮小(±4→±3.1)に合わせて更新。
+    # seq = p.evaluate("""(() => { G.player.x = 3.9; G.player.z = 0; G.keys = { d: true }; const xs = []; for (let i = 0; i < 30; i++) { __aim.test.updatePlayer(1/60); xs.push(G.player.x); } return xs; })()""")
+    # check('境界到達後に押し戻しループ・振動が発生しない', all(abs(x - 4) < 1e-9 for x in seq[-20:]) and max(seq) <= 4 + 1e-9, seq[-5:])
+    seq = p.evaluate("""(() => { G.player.x = 3.0; G.player.z = 0; G.keys = { d: true }; const xs = []; for (let i = 0; i < 30; i++) { __aim.test.updatePlayer(1/60); xs.push(G.player.x); } return xs; })()""")
+    check('境界到達後に押し戻しループ・振動が発生しない', all(abs(x - 3.1) < 1e-9 for x in seq[-20:]) and max(seq) <= 3.1 + 1e-9, seq[-5:])
     p.evaluate('G.keys = {}')
     yaws, pos_before = [], p.evaluate('[G.player.x, G.player.z]')
     for deg in [0, 90, 180, 270, 359]:
@@ -175,18 +193,29 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     p.evaluate("(() => { __aim.zombie().hp = 80; __aim.zombie().damageCount = 1; })()")
     # 再侵入クールダウン
     p.evaluate("""(id) => { const q = G.targets.find(v => v.id === id); q.state = 'approach'; q.stateT = 0; q.world3d.position[0] = 4.05; q.world3d.position[2] = 7; q.inside = false; q.heading = -Math.PI / 2; q.speed = 1; q.lastIntrusionT = __aim.zombie().t - .5; }""", zid)
-    hp_cd = step(p, 0.4)
+    # 2026-12-22 09:58 JST: ダメージが攻撃モーション終了時(0.7秒後)に変わり、0.4秒では常に未発生で検証にならないため延長。
+    # hp_cd = step(p, 0.4)
+    hp_cd = step(p, 1.0)
     check('クールダウン中の再侵入ではダメージを与えない', hp_cd == 80 and p.evaluate('__aim.zombie().damageCount') == 1, hp_cd)
     p.evaluate("""(id) => { const q = G.targets.find(v => v.id === id); q.state = 'approach'; q.stateT = 0; q.world3d.position[0] = 4.05; q.world3d.position[2] = 7; q.inside = false; q.heading = -Math.PI / 2; q.speed = 1; q.lastIntrusionT = __aim.zombie().t - 5; }""", zid)
-    hp_re = step(p, 0.4)
-    check('クールダウン経過後の再侵入ではダメージが再び1回発生', hp_re == 60 and p.evaluate('__aim.zombie().damageCount') == 2, hp_re)
+    # 2026-12-22 09:58 JST: ダメージが柵への接触時ではなく攻撃モーション終了時(0.7秒後)に変わったため更新。
+    # hp_re = step(p, 0.4)
+    hp_early = step(p, 0.4)
+    hp_re = step(p, 0.6)
+    # 2026-12-22 09:58 JST: 攻撃モーション中(0.4秒時点)は無傷であることも合わせて検証する形に更新。
+    # check('クールダウン経過後の再侵入ではダメージが再び1回発生', hp_re == 60 and p.evaluate('__aim.zombie().damageCount') == 2, hp_re)
+    check('クールダウン経過後の再侵入では、攻撃モーション終了時にダメージが再び1回発生', hp_early == 80 and hp_re == 60 and p.evaluate('__aim.zombie().damageCount') == 2, (hp_early, hp_re))
     close_ctx(ctx)
 
     # 同時侵入・HP0・ゲームオーバー一度きり・停止
     ctx, p, errs, reqs = new_page(b)
     zstart(p)
     ids = [put_zombie(p, 0.3 * i - 0.6, 7 + 0.5, speed=0.0, heading=0) for i in range(5)]
-    first = step(p, 1 / 60)
+    # 2026-12-22 09:58 JST: ダメージが攻撃モーション終了時に変わったため、最初にダメージが出たフレームまで進める方式に更新。
+    # first = step(p, 1 / 60)
+    windup = step(p, 0.5)
+    check('柵に取り付いた直後（攻撃モーション中）はダメージを受けない', windup == 100 and p.evaluate("G.targets.every(t => t.state === 'attack')"), windup)
+    first = p.evaluate("(() => { for (let i = 0; i < 60 && __aim.zombie().hp === 100; i++) __aim.test.update(1/60); return __aim.zombie().hp; })()")
     check('同時に複数侵入してもダメージが1フレームに集中しない（最大1回/最小間隔）', first == 80 and p.evaluate('__aim.zombie().damageCount') == 1, first)
     p.evaluate('__aim.test.updateHUD()')
     check('侵入ダメージで被弾演出（画面端の赤い表示）とHUDのHP減少が出る', float(p.evaluate("document.querySelector('#zdmg').style.opacity")) > 0.9 and p.inner_text('#zHpNum') == '80 / 100', (p.evaluate("document.querySelector('#zdmg').style.opacity"), p.inner_text('#zHpNum')))
@@ -211,7 +240,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     zstart(p3)
     p3.evaluate('__aim.zombie().hp = 10')
     put_zombie(p3, 0, 7.5, speed=0.0, heading=0)
-    hp_clamp = step(p3, 0.1)
+    # 2026-12-22 09:58 JST: ダメージが攻撃モーション終了時(0.7秒後)に変わったため更新。
+    # hp_clamp = step(p3, 0.1)
+    hp_clamp = step(p3, 1.0)
     check('HPが20未満のときの侵入でも0にクランプされ、被ダメージ合計は実際の減少分', hp_clamp == 0 and p3.evaluate('__aim.zombie().damageTaken') == 10, hp_clamp)
     close_ctx(ctx3)
     # もう一度プレイ・メニューへ
@@ -456,7 +487,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     close_ctx(ctx)
     # ---- 長時間プレイ回帰（フェーズ6）: 15分相当を進め、上限・メモリ・ウェーブ進行を検証 ----
     ctx, p, errs, reqs = new_page(b)
-    zstart(p, diff='hard', alive=8, freeze=False)
+    # 2026-12-22 09:58 JST: 既定の最大ウェーブ5ではボス撃破でゲームクリアとなり15分続かないため、エンドレスで検証する。
+    # zstart(p, diff='hard', alive=8, freeze=False)
+    zstart(p, diff='hard', alive=8, freeze=False, waves=0)
     soak = p.evaluate("""(() => {
       const Zs = __aim.zombie(), ZM = __aim.ZombieMode, out = { maxAlive: 0, maxTargets: 0, maxWave: 1, frames: 0, over: false };
       for (let i = 0; i < 60 * 900; i++) {
@@ -471,6 +504,107 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('15分相当: 撃破済みゾンビは配列から除去され、ターゲット数が膨らまない', soak['maxTargets'] <= 8 + 8 and soak['targets'] <= 16, soak)
     check('15分相当: 撃破に応じてウェーブが進み、ゲームオーバーにならない（HP固定時）', soak['maxWave'] >= 10 and soak['over'] is False and soak['kills'] >= 100, soak)
     check('長時間プレイでもエラーなし', not errs, errs)
+    close_ctx(ctx)
+    # ================= H. ウェーブ・休憩・ボス・ゲームクリア・市街地（2026-12-21追加仕様） =================
+    # 2026-12-22 09:58 JST: 2026-12-21に追加された仕様（ウェーブ制・BOSS・市街地）にテストが無く、カバレッジ100%を下回っていたため追加。
+    ctx, p, errs, reqs = new_page(b)
+    zstart(p, waves=3)
+    hud = lambda: p.evaluate("(() => { __aim.test.updateHUD(); const q = s => document.querySelector(s); return { remain: q('#zRemain').textContent, wave: q('#zWave').textContent, banner: q('#zwave').classList.contains('on'), title: q('#zwave .zwT').textContent, sub: q('#zwave .zwS').textContent, boss: q('#zboss').classList.contains('on'), bossName: q('#zboss .zbN').textContent, bossBar: q('#zboss .zbBar i').style.width }; })()")
+    def clear_wave():
+        """現ウェーブのノルマ分を1体ずつ撃破する。"""
+        p.evaluate("""(() => { const Zs = __aim.zombie(), Z = __aim.ZombieMode, n = Z.waveQuota(Zs.wave) - Zs.waveKills;
+          for (let i = 0; i < n; i++) Z.damageZombie(Zs, Z.makeZombie(Zs, { x: 0, z: -8 }, () => .5, targetGroundY), 1000); })()""")
+    h = hud()
+    check('ウェーブ1の残り敵数は6体、バナー・ボスHPは非表示', h['remain'] == '6' and not h['banner'] and not h['boss'], h)
+    p.evaluate('__aim.zombie().hp = 40')
+    clear_wave(); h = hud()
+    check('ノルマ撃破でウェーブクリア: HP全回復・残り0・10秒の休憩表示', p.evaluate('__aim.zombie().hp') == 100 and h['remain'] == '0' and h['banner'] and h['title'] == 'WAVE 1 CLEAR' and '10 秒' in h['sub'] and 'Shift長押し' in h['sub'], h)
+    t0 = p.evaluate('__aim.zombie().t'); step(p, 1)
+    check('休憩中は生存時間が進まず、敵も出現しない', p.evaluate('__aim.zombie().t') == t0 and p.evaluate('G.targets.length') == 0)
+    p.evaluate("G.keys = { shift: true }"); step(p, 0.5); h = hud()
+    held = p.evaluate('__aim.zombie().skipHold')
+    p.evaluate("G.keys = {}"); step(p, 0.5)
+    check('Shift長押し中はスキップの進捗を表示し、途中で離すと進捗が戻る', 'スキップ' in h['sub'] and '%' in h['sub'] and held > 0.4 and p.evaluate('__aim.zombie().skipHold') == 0 and p.evaluate('__aim.zombie().breakT') > 5, (h, held))
+    p.evaluate("G.keys = { shift: true }"); step(p, 1.1); p.evaluate("G.keys = {}"); h = hud()
+    check('Shift長押し1秒で休憩をスキップし、ウェーブ2（8体）が始まる', p.evaluate('[__aim.zombie().wave, __aim.zombie().breakT]') == [2, 0] and h['remain'] == '8' and h['banner'] and h['title'] == 'WAVE 2' and h['sub'] == '', h)
+    clear_wave(); step(p, 10.1); h = hud()
+    check('休憩10秒経過で最終ウェーブへ進み、BOSS出現を予告する', p.evaluate('__aim.zombie().wave') == 3 and h['remain'] == 'BOSS' and h['title'] == 'WAVE 3' and 'BOSS' in h['sub'], h)
+    step(p, 1.6); h = hud()
+    boss = p.evaluate("(() => { const q = __aim.zombie().boss; return q && { hp: q.hp, phase: q.bossPhase, n: G.targets.filter(t => t.boss).length }; })()")
+    check('最終ウェーブではボス(HP1200)が1体だけ出現し、HPバーと名前を表示する', boss == {'hp': 1200, 'phase': 1, 'n': 1} and h['boss'] and 'ブルート' in h['bossName'] and h['bossBar'] == '100%', (boss, h))
+    names, stun = [], []
+    for part in (0.6, 0.3):
+        p.evaluate("(f) => { const Zs = __aim.zombie(); __aim.ZombieMode.damageZombie(Zs, Zs.boss, Zs.boss.hp - Zs.boss.hpMax * f); }", part)
+        stun.append(p.evaluate('__aim.zombie().boss.state'))
+        p.evaluate('__aim.test.render()')
+        names.append(hud()['bossName'])
+        step(p, 1.2)
+        stun.append(p.evaluate('__aim.zombie().boss.state'))
+    check('ボスはHP2/3・1/3を下回ると形態が変わり、のけぞった後に動き出す', 'ミュータント' in names[0] and 'バーサーカー' in names[1] and stun[0] == 'stun' and stun[1] != 'stun' and stun[2] == 'stun' and stun[3] != 'stun', (names, stun))
+    fence_ok = p.evaluate("""(() => { const Zs = __aim.zombie(), y = Zs.yard; let ok = true, hop = false, atk = false;
+      for (let i = 0; i < 60 * 40; i++) { Zs.hp = Zs.maxHp; __aim.test.update(1/60); const q = Zs.boss, [x, , z] = q.world3d.position; hop = hop || q.state === 'hop'; atk = atk || q.state === 'attack';
+        if (x > y.x0 && x < y.x1 && z > y.z0 && z < y.z1) ok = false; }
+      return { ok, hop, atk, damage: Zs.damageCount }; })()""")
+    check('ボスは横ジャンプと攻撃を行うが、柵の内側へは入らない', fence_ok['ok'] and fence_ok['hop'] and fence_ok['atk'] and fence_ok['damage'] > 0, fence_ok)
+    p.evaluate('__aim.zombie().damageCount = 0; __aim.ZombieMode.damageZombie(__aim.zombie(), __aim.zombie().boss, 1e9)')
+    h = hud()
+    check('ボス撃破でボスHPバーが消える', not h['boss'], h)
+    step(p, 2)
+    check('最終ウェーブのボス撃破でGAME CLEARになる', p.evaluate('__aim.G.phase') == 'gameOver' and p.inner_text('#zrTitle') == 'GAME CLEAR' and '最大ウェーブ: 3' in p.inner_text('#zrCfg'), (p.inner_text('#zrTitle'), p.inner_text('#zrCfg')))
+    check('エラーなし(ウェーブ・ボス)', not errs, errs)
+    close_ctx(ctx)
+
+    # エンドレス: 5ウェーブごとにボス。撃破しても続行し、2体目のHPは+60%
+    ctx, p, errs, reqs = new_page(b)
+    zstart(p, waves=0)
+    p.evaluate("__aim.zombie().wave = 5; __aim.zombie().spawnTimer = 0"); step(p, 0.1)
+    hp1 = p.evaluate('__aim.zombie().boss.hp')
+    p.evaluate("(() => { const Zs = __aim.zombie(); __aim.ZombieMode.damageZombie(Zs, Zs.boss, 1e9); })()"); step(p, 1)
+    hud_out = p.evaluate("(() => { const q = __aim.zombie().boss; q.dead = false; q.st = 'out'; __aim.test.updateHUD(); q.dead = true; return document.querySelector('#zboss').classList.contains('on'); })()")
+    cont = p.evaluate('[__aim.zombie().phase, __aim.zombie().breakT > 0]')
+    p.evaluate("__aim.zombie().breakT = 0; __aim.zombie().wave = 10; __aim.zombie().bossSpawned = false; __aim.zombie().spawnTimer = 0"); step(p, 0.1)
+    hp2 = p.evaluate('__aim.zombie().boss.hp')
+    check('エンドレスではボス撃破後も続行し、2体目のボスのHPは60%増える', hp1 == 1200 and cont == ['playing', True] and hp2 == 1920 and hud_out is False, (hp1, cont, hp2, hud_out))
+    p.evaluate('__aim.test.endZombieSession()')
+    check('エンドレスの結果画面は最大ウェーブをエンドレスと表示し、途中終了はGAME OVER', 'エンドレス' in p.inner_text('#zrCfg') and p.inner_text('#zrTitle') == 'GAME OVER', p.inner_text('#zrCfg'))
+    check('エラーなし(エンドレス)', not errs, errs)
+    close_ctx(ctx)
+
+    # ボスの見た目: 3形態と、のけぞり姿勢
+    ctx, p, errs, reqs = new_page(b)
+    zstart(p)
+    drawn = p.evaluate("""[1, 2, 3].map(phase => { const Zs = __aim.zombie(), q = __aim.ZombieMode.makeBoss(Zs, { x: 0, z: -1 }, () => .5, targetGroundY);
+      q.st = 'on'; q.a = 1; q.bossPhase = phase; G.targets = [q]; __aim.test.render(); return Aim3D.info().targetShadows; })""")
+    lean = p.evaluate("['approach', 'stun'].map(state => Aim3D.zombieRig({ alpha: 1, zombie: { ...zombiePayload(G.targets[0]), state } }).head.c[2])")
+    check('ボスの3形態がそれぞれ描画され、のけぞり中は頭が後ろへ下がる', drawn == [1, 1, 1] and lean[1] < lean[0] - 0.05 and not errs, (drawn, lean, errs))
+    close_ctx(ctx)
+
+    # 市街地マップと、炎・街並み・柵の描画分岐
+    ctx, p, errs, reqs = new_page(b)
+    zstart(p)
+    p.wait_for_function("(() => { ZC.map = 'burnt'; __aim.test.render(); return Aim3D.info().fires > 0; })()")
+    p.evaluate("ZC.map = 'city'")
+    city = []
+    for deg in range(0, 360, 45):
+        p.evaluate("([d]) => { G.view.x = d * __aim.test.pixelsPerDegree(); __aim.test.clampView(); __aim.test.render(); }", [deg])
+        city.append(p.evaluate("(() => { const i = Aim3D.info(); return [i.map, i.fires, i.yardProps]; })()"))
+    check('市街地マップを全方位で描画でき、炎と陣地小物が表示される', all(c[0] == 'city' and c[2] > 0 for c in city) and max(c[1] for c in city) > 0, city)
+    far = p.evaluate("(() => { Aim3D.render({ ...cameraOpts(), night: true, map: 'burnt', targets: [], boundary: null, player: { x: 5000, z: 5000 } }); return Aim3D.info().fires; })()")
+    check('炎がすべて描画距離の外なら1本も描かない', far == 0, far)
+    p.evaluate("(() => { const o = { ...cameraOpts(), night: true, targets: [] }; Aim3D.render({ ...o, boundary: null, fence: {} }); Aim3D.render({ ...o, boundary: yardBounds(), fence: {} }); Aim3D.render({ ...o, map: 'city', boundary: null, yaw: Infinity }); })()")
+    check('柵の境界なし・損壊情報なし・不正な視点角でも描画が例外にならない', not errs, errs)
+    close_ctx(ctx)
+
+    # 炎・月のシェーダ／遠景テクスチャが使えない環境でも本体の3D描画は続行する
+    ctx, p, errs, reqs = new_page(b, init_script="""(() => {
+      const P = WebGLRenderingContext.prototype, src = P.shaderSource, par = P.getShaderParameter, get = P.getParameter, bad = new WeakSet();
+      P.shaderSource = function (s, t) { if (t.includes('uniform float mode,time')) bad.add(s); return src.call(this, s, t); };
+      P.getShaderParameter = function (s, k) { return bad.has(s) && k === this.COMPILE_STATUS ? false : par.call(this, s, k); };
+      P.getParameter = function (k) { return k === this.MAX_COMBINED_TEXTURE_IMAGE_UNITS ? 9 : get.call(this, k); };
+    })()""")
+    zstart(p)
+    fb = p.evaluate("['burnt', 'city'].map(m => { ZC.map = m; Aim3D.info().fires = 0; __aim.test.render(); const i = Aim3D.info(); return [i.supported, i.map, i.nightSky]; })")
+    check('炎・月・遠景が使えない環境でも焼野原・市街地の3D描画は継続する', fb == [[True, 'burnt', True], [True, 'city', True]] and not errs, (fb, errs))
     close_ctx(ctx)
     ctx, p, errs, reqs = new_page(b)
     check('AIM練習モードの背景は昼の空のまま（nightクラスなし）', not p.evaluate("document.querySelector('#world3d').classList.contains('night')") and start(p) and not p.evaluate("document.querySelector('#world3d').classList.contains('night')"))

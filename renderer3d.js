@@ -46,7 +46,8 @@ function box(x,y,z,w,h,d,c){let x0=x-w/2,x1=x+w/2,y0=y-h/2,y1=y+h/2,z0=z-d/2,z1=
 function withMaterial(roughness,metalness,draw){const previous=activeMaterial;activeMaterial=[roughness,metalness];try{draw();}finally{activeMaterial=previous;}}
 function matBox(x,y,z,w,h,d,c,roughness,metalness){withMaterial(roughness,metalness,()=>box(x,y,z,w,h,d,c));}
 function matCyl(x,y,z,r,h,c,segments,roughness,metalness){withMaterial(roughness,metalness,()=>cyl(x,y,z,r,h,c,segments));}
-function matCylZ(x,y,z,r,len,c,roughness,metalness){withMaterial(roughness,metalness,()=>cylZ(x,y,z,r,len,c));}
+// 2026-12-22 09:58 JST: 2026-12-21の武器モデル刷新(グラフィック面の向上)で唯一の呼び出し元CZ()が未使用になったためコメントアウト（GitHub Actionsエラー修正対応）。
+// function matCylZ(x,y,z,r,len,c,roughness,metalness){withMaterial(roughness,metalness,()=>cylZ(x,y,z,r,len,c));}
 
 // 2026-12-14: HP用の黒背景・水平ワールドバーは、背景なしのプレイヤー向きゲージに置換。
 // function hpBar(x,y,z,r,hp,hpMax,scale=1,lift=1.55){const ratio=Math.max(0,Math.min(1,hp/hpMax));box(x,y+r*lift*scale,z,r*2.5*scale,r*.16*scale,r*.08*scale,[.055,.065,.055]);box(x,y,z,r*2.5*ratio*scale,r*.1*scale,r*.1*scale,[.1,.9,.1]);}
@@ -319,7 +320,9 @@ function drawNightSky(eye){if(!starVerts)starVerts=buildStars();
  const stars=Float32Array.from(starVerts);for(let i=0;i<stars.length;i+=11){stars[i]+=eye[0];stars[i+1]+=eye[1];stars[i+2]+=eye[2];}
  const halo=[],moon=[];// 2026-12-21 月と光輪はテクスチャ付きの一枚絵(drawMoon)へ。旧: skyDisc 40角形の単色円盤。
  gl.enable(gl.DEPTH_TEST);let at=envData.byteLength;
- const draw=(arr,em)=>{const f=arr instanceof Float32Array?arr:new Float32Array(arr);gl.bufferSubData(gl.ARRAY_BUFFER,at,f);gl.uniform3f(L.emissive,em[0],em[1],em[2]);gl.drawArrays(gl.TRIANGLES,at/stride,f.length/11);at+=f.byteLength;};
+ // 2026-12-22 09:58 JST: 2026-12-21の月・光輪のテクスチャ化(drawMoon)で通常配列を渡す呼び出しが無くなり、Float32Array変換は到達不能になったためコメントアウト（GitHub Actionsエラー修正対応）。
+ // const f=arr instanceof Float32Array?arr:new Float32Array(arr);
+ const draw=(f,em)=>{gl.bufferSubData(gl.ARRAY_BUFFER,at,f);gl.uniform3f(L.emissive,em[0],em[1],em[2]);gl.drawArrays(gl.TRIANGLES,at/stride,f.length/11);at+=f.byteLength;};
  gl.uniform1f(L.lightGain,0);// 空オブジェクトは月光の陰影を受けず、発光のみで描く
  draw(stars,[.55,.58,.72]);
  gl.uniform3f(L.emissive,0,0,0);gl.uniform1f(L.lightGain,nightGain);drawMoon(mc,hc,right,up);meta.moon=true;meta.nightSky=true;}
@@ -534,7 +537,8 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
  const pose=weaponViewmodelPose(o);let start=a.length,ads=pose.ads,type=pose.type,x=pose.x,y=pose.y,z=pose.z;
  const mat={rubber:{c:[.035,.045,.052],r:.92,m:.01},polymer:{c:[.12,.15,.17],r:.76,m:.03},coated:{c:[.19,.22,.25],r:.48,m:.38},steel:{c:[.48,.53,.58],r:.24,m:.92},wood:{c:[.25,.19,.12],r:.82,m:.02},glass:{c:[.10,.22,.29],r:.16,m:.04},brass:{c:[.56,.34,.13],r:.28,m:.78}};
  const B=(px,py,pz,w,h,d,k)=>matBox(px,py,pz,w,h,d,mat[k].c,mat[k].r,mat[k].m);
- const CZ=(px,py,pz,r,len,k)=>matCylZ(px,py,pz,r,len,mat[k].c,mat[k].r,mat[k].m);
+ // 2026-12-22 09:58 JST: 2026-12-21の武器モデル刷新で旧武器形状がコメントアウトされ、CZ()の呼び出しが無くなったためコメントアウト（GitHub Actionsエラー修正対応）。
+ // const CZ=(px,py,pz,r,len,k)=>matCylZ(px,py,pz,r,len,mat[k].c,mat[k].r,mat[k].m);
  const CY=(px,py,pz,r,h,k)=>matCyl(px,py,pz,r,h,mat[k].c,12,mat[k].r,mat[k].m);
  const TB=(px,py,pz,w,h,d,k,tilt)=>{const c=Math.cos(tilt),s=Math.sin(tilt),pt=[];for(const sx of[-1,1])for(const sy of[-1,1])for(const sz of[-1,1]){const yy=sy*h/2,zz=sz*d/2;pt.push(P(px+sx*w/2,py+yy*c-zz*s,pz+yy*s+zz*c));}
   withMaterial(mat[k].r,mat[k].m,()=>{for(const f of[[1,5,7,3],[4,0,2,6],[0,1,3,2],[5,4,6,7],[3,7,6,2],[0,4,5,1]])quad(pt[f[0]],pt[f[1]],pt[f[2]],pt[f[3]],mat[k].c);});};// 傾き付き箱(X軸まわり)
