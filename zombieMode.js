@@ -209,7 +209,7 @@
       state.kills++; state.waveKills++;
       if (z.boss) {
         if (state.maxWave > 0) { state.cleared = true; state.clearDelay = 1.6; } // 最終ウェーブのボス撃破でゲームクリア
-        else if (state.breakT <= 0) { state.breakT = CFG.waveBreak; state.clearedWave = state.wave; state.hp = state.maxHp; } // エンドレス: ボス撃破でウェーブクリア→続行
+        else if (state.breakT <= 0) { state.breakT = CFG.waveBreak; state.clearedWave = state.wave; state.hp = state.maxHp; state.purgeMinions = true; } // エンドレス: ボス撃破でウェーブクリア→続行（残った取り巻きは倒れる）
         return { applied, killed: true };
       }
       if (!isBossWave(state, state.wave) && state.waveKills >= waveQuota(state.wave) && state.breakT <= 0) { state.breakT = CFG.waveBreak; state.clearedWave = state.wave; state.hp = state.maxHp; } // ウェーブクリア: HP全回復
@@ -263,6 +263,10 @@
     state.damageFlash = Math.max(0, state.damageFlash - dt);
     const yard = state.yard, now = state.t, list = zombies.filter(z => z.targetType === 'zombie');
     const player = env.player || { x: yard.cx, z: yard.cz };
+    if (state.purgeMinions) { // エンドレスのボス撃破: 取り巻きを倒れさせ、休憩中に攻撃されないようにする（撃破数には数えない）
+      for (const z of list) if (!z.dead && z.st !== 'out') Object.assign(z, { hp: 0, dead: true, state: 'dying', dyingT: 0, pendingIntrusion: false });
+      state.purgeMinions = false;
+    }
 
     for (const z of list) {
       if (z.st === 'out') continue;
@@ -378,7 +382,7 @@
     if (state.spawnTimer > 0) return null;
     const params = waveParams(state);
     const bossWave = isBossWave(state, state.wave);
-    if (bossWave && state.bossSpawned) { state.spawnTimer = 0.5; return null; } // ボス戦は取り巻きを出さない
+    // 2026-12-22 ボス出現後も取り巻き(通常ゾンビ)を出し続ける（ボス含め同時 bossMinionCap 体まで）。旧: ボス出現後は一切出さなかった。
     if (state.cleared || state.breakT > 0 || (!bossWave && state.waveSpawned >= waveQuota(state.wave))) { state.spawnTimer = 0.2; return null; } // 休憩中・ノルマ分出現済みは出さない
     if (aliveCount(zombies) >= (bossWave ? CFG.bossMinionCap : params.maxAlive)) { state.spawnTimer = 0.2; return null; } // 上限到達中は待機
     const point = pickSpawnPoint(state, rng, env.isBlocked);

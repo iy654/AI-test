@@ -609,4 +609,64 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     ctx, p, errs, reqs = new_page(b)
     check('AIM練習モードの背景は昼の空のまま（nightクラスなし）', not p.evaluate("document.querySelector('#world3d').classList.contains('night')") and start(p) and not p.evaluate("document.querySelector('#world3d').classList.contains('night')"))
     close_ctx(ctx)
+
+    # ================= I. ボス戦の取り巻き（2026-12-22追加） =================
+    # ウェーブ5をボスウェーブにしてボスを出し、spawnTimerを0に戻して自然スポーンを再開する。
+    def boss_start(p, waves):
+        zstart(p, waves=waves, freeze=False)
+        p.evaluate("(() => { const Zs = __aim.zombie(); Zs.wave = 5; Zs.spawnTimer = 0; })()")
+        p.evaluate('__aim.test.update(1/60)')
+
+    def minion_run(p, seconds):
+        """HPを満タンに保って時間を進め、期間中の最大同時数と現在の内訳を返す。"""
+        return p.evaluate("""(sec) => { const Zs = __aim.zombie(), Z = __aim.ZombieMode; let peak = 0;
+          for (let i = 0; i < Math.round(sec * 60); i++) { Zs.hp = Zs.maxHp; __aim.test.update(1/60); peak = Math.max(peak, Z.aliveCount(G.targets)); }
+          const live = G.targets.filter(t => !t.dead && t.st !== 'out');
+          return { peak, alive: live.length, minions: live.filter(t => !t.boss).length, spawned: Zs.spawned, kills: Zs.kills }; }""", seconds)
+
+    kill_minion = "(() => { const Zs = __aim.zombie(); __aim.ZombieMode.damageZombie(Zs, G.targets.find(t => !t.boss && !t.dead), 1000); })()"
+    kill_boss = "(() => { const Zs = __aim.zombie(); __aim.ZombieMode.damageZombie(Zs, Zs.boss, 1e9); })()"
+
+    ctx, p, errs, reqs = new_page(b)
+    boss_start(p, 5)
+    early = minion_run(p, 4.5)
+    check('ボス出現から5秒間は取り巻きが出ない', early['alive'] == 1 and early['minions'] == 0, early)
+    later = minion_run(p, 1.0)
+    check('ボス出現の約5秒後に取り巻きが1体出る', later['minions'] == 1, later)
+    full = minion_run(p, 20)
+    check('取り巻きはボスを含めて同時3体まで', full['peak'] == 3 and full['alive'] == 3 and full['minions'] == 2 and full['spawned'] == 3, full)
+    p.evaluate(kill_minion)
+    refill = minion_run(p, 6)
+    check('取り巻きを倒すと補充される', refill['alive'] == 3 and refill['spawned'] == 4, refill)
+    p.evaluate(kill_boss)
+    after = minion_run(p, 1)
+    check('固定ウェーブ制: ボス撃破後は取り巻きが追加されない', after['spawned'] == 4, after)
+    minion_run(p, 1)
+    check('固定ウェーブ制: 取り巻きが残っていてもGAME CLEARになる', p.evaluate('__aim.G.phase') == 'gameOver' and p.inner_text('#zrTitle') == 'GAME CLEAR')
+    check('エラーなし(取り巻き・固定ウェーブ)', not errs, errs)
+    close_ctx(ctx)
+
+    ctx, p, errs, reqs = new_page(b)
+    boss_start(p, 0)
+    full = minion_run(p, 20)
+    p.evaluate(kill_boss)
+    after = minion_run(p, 1)
+    check('エンドレス: ボス撃破で残った取り巻きも倒れ、撃破数には数えない', full['minions'] == 2 and after['alive'] == 0 and after['kills'] == full['kills'] + 1, (full, after))
+    rest = minion_run(p, 5)
+    check('エンドレス: ボス撃破後の休憩中は敵が出ない', rest['spawned'] == full['spawned'] and rest['alive'] == 0 and p.evaluate('__aim.zombie().breakT') > 0, rest)
+    check('エラーなし(取り巻き・エンドレス)', not errs, errs)
+    close_ctx(ctx)
+
+    # ================= J. 操作方法ガイド（2ページ） =================
+    # 2026-12-22: ガイド追加(ad0539a)にテストが無くカバレッジ100%を下回っていたため追加。
+    ctx, p, errs, reqs = new_page(b)
+    guide = lambda: [p.is_visible('#howto'), p.is_visible('#htP1'), p.is_visible('#htP2'), p.inner_text('#htPage')]
+    p.click('#btnSettings'); p.click('#btnHowTo')
+    opened = guide()
+    p.click('#htNext'); second = guide()
+    p.click('#htPrev'); back = guide()
+    p.click('#htClose')
+    check('操作方法ガイドは開くと1ページ目で、次へ・前へ・閉じるが動く', opened == [True, True, False, '1 / 2'] and second == [True, False, True, '2 / 2'] and back == opened and not p.is_visible('#howto'), (opened, second, back))
+    check('エラーなし(操作方法ガイド)', not errs, errs)
+    close_ctx(ctx)
     return
