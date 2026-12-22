@@ -62,6 +62,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 #zarrows{position:fixed;inset:0;pointer-events:none;z-index:8;overflow:hidden}
 #zarrows i{position:absolute;left:0;top:0;width:34px;height:42px;margin:-21px 0 0 -17px;background:#ff9a2e;clip-path:polygon(50% 0,100% 100%,50% 76%,0 100%);filter:drop-shadow(0 0 4px rgba(0,0,0,.9));display:none}
 #zarrows i.atk{background:#ff2a1a}
+#zarrows i.horde,#zarrows.b i.horde{background:#ffd000;width:52px;height:64px;margin:-32px 0 0 -26px}
 #zarrows i.dmg{background:#ff1208;width:56px;height:70px;margin:-35px 0 0 -28px}
 #zboss{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);width:min(620px,70vw);z-index:9;pointer-events:none;display:none;text-align:center;text-shadow:0 2px 6px #000}
 #zboss.on{display:block}
@@ -73,6 +74,37 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 #zwave.on{display:block}
 #zwave .zwT{font-size:min(10vw,140px);white-space:nowrap;font-weight:900;color:#ffe45e;letter-spacing:.04em;line-height:1.05}
 #zwave .zwS{font-size:min(6vw,56px);font-weight:700;color:#fff;margin-top:14px}
+#zwave.pick{top:130px}
+#zwave.warn{top:max(calc(50vh - 31vmin + 44px),192px)} /* 大群の矢印のすぐ下 */
+#zwave.warn .zwT{font-size:min(8vw,84px,11vh);color:#ff3a24}
+#zwave.warn .zwS{font-size:min(3.5vw,28px,4vh);margin-top:4px}
+#zwave.pick .zwT{font-size:min(8vw,84px)}
+#zwave.pick .zwS{font-size:min(3.5vw,28px)}
+#zfx{position:fixed;inset:0;pointer-events:none;z-index:9;opacity:0}
+#zfx.drain{background:radial-gradient(circle at center,transparent 62%,rgba(255,30,80,.55) 100%)}
+#zfx.frost{background:radial-gradient(circle at center,transparent 62%,rgba(120,210,255,.5) 100%)}
+#zfx.phoenix{background:radial-gradient(circle at center,rgba(255,220,120,.12) 20%,rgba(255,110,0,.75) 100%)}
+#zup{position:fixed;left:50%;bottom:72px;transform:translateX(-50%);width:min(820px,94vw);display:none;gap:10px;z-index:11}
+#zup.on{display:flex}
+#zup button .zic{width:44px;height:44px}
+#zdim{position:fixed;inset:0;z-index:9;display:none;background:rgba(10,12,7,.62)}
+#zdim.on{display:block}
+.zic{display:inline-block;width:26px;height:26px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+#zSkills{position:fixed;left:12px;bottom:12px;z-index:25;display:none;flex-wrap:wrap-reverse;gap:6px;max-width:min(230px,40vw)}
+#zSkills.on{display:flex}
+body:has(#settings:not(.hidden)) #zSkills{display:none}
+#zSkills i{position:relative;display:flex;align-items:center;justify-content:center;width:42px;height:42px;background:rgba(10,12,7,.85);border:2px solid #ffe45e;border-radius:8px;color:#ffe45e;font-style:normal;cursor:help}
+#zSkills i b{position:absolute;right:-4px;bottom:-5px;min-width:16px;padding:0 3px;font-size:11px;line-height:16px;border-radius:8px;background:#ffe45e;color:#111}
+#zTip{position:fixed;z-index:26;display:none;width:min(260px,80vw);padding:8px 10px;background:rgba(10,12,7,.96);border:1px solid #ffe45e;border-radius:6px;color:#fff;font-size:13px;line-height:1.5;pointer-events:none}
+#zTip.on{display:block}
+#zTip b{color:#ffe45e}
+#htUpgrades .zic{color:#ffe45e}
+#zup button{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 8px;background:rgba(10,12,7,.9);border:2px solid #ffe45e;border-radius:8px;color:#fff;cursor:pointer;text-align:center}
+#zup button b{font-size:18px;color:#ffe45e}
+#zup button span{font-size:13px;line-height:1.45}
+#zup button small{font-size:11px;opacity:.75}
+#zUpList{max-width:min(520px,80vw);margin-top:4px;font-size:12px;color:#ffe45e}
+#zUpList:empty{display:none}
 #zarrows.b i{background:#33e6ff}
 #zarrows.b i.atk{background:#e04dff}
 #zarrows.b i.dmg{background:#ff4df0}
@@ -112,12 +144,16 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
   <div id="hB" class="box"><span id="hCfg"></span></div>
   <div id="ready" class="box">射撃: <b id="hReady">READY</b> <span id="hAmmo" style="opacity:.85"></span><span id="hControls" style="opacity:.75"></span></div>
   <div id="zHud" class="box"><div>HP <span id="zHpNum">100 / 100</span></div><div id="zHpBar"><div id="zHpFill"></div></div>
-   <div class="zrow"><span>WAVE <b id="zWave">1</b></span><span>撃破 <b id="zKills">0</b></span><span>残り <b id="zRemain">0</b>体</span><span>残存 <b id="zAlive">0</b></span><span>生存 <b id="zTime">0.0</b>秒</span></div></div>
+   <div class="zrow"><span>WAVE <b id="zWave">1</b></span><span>撃破 <b id="zKills">0</b></span><span>残り <b id="zRemain">0</b>体</span><span>残存 <b id="zAlive">0</b></span><span>生存 <b id="zTime">0.0</b>秒</span></div><div id="zUpList"></div></div>
 </div>
 <div id="zdmg" aria-hidden="true"></div>
+<div id="zfx" aria-hidden="true"></div>
 <div id="zarrows" aria-hidden="true"></div>
 <div id="zboss" aria-hidden="true"><div class="zbN"></div><div class="zbBar"><i></i><b style="left:33.3%"></b><b style="left:66.6%"></b></div></div>
 <div id="zwave" aria-live="polite"><div class="zwT">WAVE CLEAR</div><div class="zwS"></div></div>
+<div id="zdim"></div>
+<div id="zup" aria-label="強化の選択"></div>
+<div id="zSkills" aria-label="取得した強化"></div><div id="zTip" role="tooltip"></div>
 <div id="cue" class="hidden"></div><div id="graphicsError" class="screen hidden" style="z-index:50"><div class="card" style="max-width:520px"><h1>3D描画を利用できません</h1><p class="note">この環境ではWebGL 3D描画を初期化できません。2D描画への切り替えは行わず、WebGL対応ブラウザ・GPU設定で再読み込みしてください。</p><div class="row"><button class="primary" onclick="location.reload()">再読み込み</button></div></div></div>
 
 <div id="menu" class="screen">
@@ -230,7 +266,8 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
    <h2>キーボード</h2>
    <div class="kgrid">
     <div class="ki"><span class="kb">W</span><span class="kb">A</span><span class="kb">S</span><span class="kb">D</span><p>前後左右に移動</p></div>
-    <div class="ki"><span class="kb">Shift</span><p>低速移動（ゾンビモードの待機中は長押しでウェーブをスキップ）</p></div>
+    <div class="ki"><span class="kb">1</span><span class="kb">2</span><span class="kb">3</span><p>ゾンビモードのウェーブクリア後に、強化を選ぶ</p></div>
+    <div class="ki"><span class="kb">Shift</span><p>低速移動</p></div>
     <div class="ki"><span class="kb">Space</span><p>ジャンプ</p></div>
     <div class="ki"><span class="kb">Ctrl</span><span class="kb">C</span><p>しゃがみ（移動が遅くなる）</p></div>
     <div class="ki"><span class="kb">R</span><p>リロード（設定で有効時）</p></div>
@@ -259,6 +296,10 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
    <h2>🧟 ゾンビモード</h2>
    <div class="mock tall night"><div class="zhud">HP 100 / 100<div class="zb"><i></i></div><small>WAVE 1　撃破 0　残り 8体　生存 0.0秒</small></div><div class="zom" style="left:20%"></div><div class="zom" style="left:60%"></div><div class="zom" style="left:82%"></div></div>
    <div class="note">夜の野外で中央の陣地を守る防衛サバイバルです。360度の外周からゾンビが迫り、陣地に入られるとHPが減ります。ウェーブをクリアするとHPが全回復し、ボスが登場するウェーブもあります。画面端の矢印で敵と被弾の方向を確認できます。HPが0でゲームオーバーです。</div>
+   <h2>⬆ ウェーブ間の強化（ゾンビモード）</h2>
+   <div class="note">ウェーブをクリアすると、強化が3つ表示されます。画面が少し暗くなってマウスカーソルが出るので、カードをクリックするか、キーの 1・2・3 で1つ選んでください。選んでいる間は視点・移動・射撃が止まります。取得した強化は画面左下にアイコンで表示され、選択中や一時停止中（Esc）にカーソルを合わせると詳しい内容を確認できます。選ぶとすぐ次のウェーブが始まります。効果はそのプレイ中ずっと続き、同じ強化は上限まで重ねられます。「早業」「大容量マガジン」はリロードが有効な場合だけ出ます。</div>
+   <div class="note"><b>大群イベント</b>: ウェーブ2以降、たまに「WARNING」の表示と黄色い矢印が出て、矢印の方向から大量の敵がまとまって押し寄せます（ボスのウェーブでは起きません）。爆発弾でまとめて倒すチャンスです。</div>
+   <table id="htUpgrades" class="note"></table>
   </div>
   <div class="row"><button id="htPrev" class="hidden">← 前のページ</button><button id="htNext">次のページ →</button><button class="primary" id="htClose">閉じる</button></div>
  </div>
@@ -318,7 +359,7 @@ const MOVE_AREA = { standard: { width: 16, depth: 12 } };
 const WEAPONS = { handgun:{name:'ハンドガン',cooldown:.28,recoil:.72,automatic:false,mag:12,reload:1.25,spread:0.42,adsFov:.68,range:[5,20],targetSize:.82}, shotgun:{name:'ショットガン',cooldown:.82,recoil:1.9,automatic:false,mag:6,reload:2.1,spread:1.6,pellets:8,adsFov:.76,range:[5,15],targetSize:1.25}, sniper:{name:'スナイパーライフル',cooldown:1.05,recoil:2.2,automatic:false,mag:5,reload:2.25,spread:0.12,adsFov:.34,range:[20,30],targetSize:.7}, assault:{name:'アサルトライフル',cooldown:.105,recoil:1,automatic:true,mag:30,reload:1.8,spread:0.30,adsFov:.62,range:[10,30],targetSize:.9}, smg:{name:'サブマシンガン',cooldown:.065,recoil:1.35,automatic:true,mag:30,reload:1.55,spread:0.58,adsFov:.72,range:[5,20],targetSize:1.05} };
 // ゾンビモードは AIM練習の保存設定(C.weapon)を書き換えず、専用設定 ZC.weapon を使う。
 function activeWeaponId(){ return G.gameMode==='zombie' ? ZC.weapon : (C.weapon||'assault'); }
-function weaponInfo(){ return WEAPONS[activeWeaponId()] || WEAPONS.assault; }
+function weaponInfo(){ const w = WEAPONS[activeWeaponId()] || WEAPONS.assault; return G.gameMode==='zombie' && G.Z ? ZombieMode.weaponStats(G.Z, w) : w; }
 function weaponCooldown(){ return weaponInfo().cooldown; }
 function startReload(){const w=weaponInfo();if(!S.reload||G.reloadT>0||G.ammo>=w.mag)return false;G.reloadT=w.reload;G.reloadDuration=w.reload;G.triggerHeld=false;SFX.count();return true;}
 function shotAim(){const e=effAim(),w=weaponInfo(),sigma=w.spread*(1-(G.ads||0)*.82),focal=W/(2*Math.tan(cameraOpts().fov*Math.PI/360)),gauss=()=>Math.sqrt(-2*Math.log(Math.max(1e-6,Math.random())))*Math.cos(2*Math.PI*Math.random());return{x:e.x+Math.tan(gauss()*sigma*Math.PI/180)*focal,y:e.y+Math.tan(gauss()*sigma*Math.PI/180)*focal};}
@@ -385,6 +426,7 @@ const SFX = {
   foul() { tone(140, 0.25, 'sawtooth', 0.25); },
   end() { tone(660, 0.18, 'sine', 0.3); tone(440, 0.3, 'sine', 0.3, 0.2); },
   hurt() { noise(0.18, 0.5, 200); tone(110, 0.22, 'sawtooth', 0.35); }, // ゾンビモード: 侵入ダメージ
+  warn() { for (let i = 0; i < 3; i++) { tone(760, 0.22, 'square', 0.22, i * 0.5); tone(540, 0.22, 'square', 0.22, i * 0.5 + 0.25); } }, // ゾンビモード: 大群の警告
   over() { tone(300, 0.35, 'sawtooth', 0.3); tone(200, 0.45, 'sawtooth', 0.3, 0.3); tone(120, 0.7, 'sawtooth', 0.3, 0.7); }
 };
 
@@ -398,7 +440,7 @@ function pixelsPerDegree(){return W/clamp(S.fov,60,120);}
 function viewYawDegrees(){return G.view.x/pixelsPerDegree();}
 function lookLimits(){return{x:pixelsPerDegree()*LOOK.yaw,up:H*LOOK.up,down:H*LOOK.down};}
 
-const G = { phase:'menu',gameMode:'aim',Z:null,deathFx:[],paused:false,aim:{x:400,y:300},view:{x:0,y:0},player:{x:0,z:0,height:1.7,jumpY:0,vy:0,grounded:true,originX:0,originZ:0},keys:Object.create(null),targets:[],tracers:[],explosions:[],inspectT:0,triggerHeld:false,fireMode:'auto',ads:0,ammo:30,reloadT:0 };
+const G = { phase:'menu',gameMode:'aim',Z:null,deathFx:[],powerFx:[],paused:false,aim:{x:400,y:300},view:{x:0,y:0},player:{x:0,z:0,height:1.7,jumpY:0,vy:0,grounded:true,originX:0,originZ:0},keys:Object.create(null),targets:[],tracers:[],explosions:[],inspectT:0,triggerHeld:false,fireMode:'auto',ads:0,ammo:30,reloadT:0 };
 function resize(){
   const ow=W,oh=H;W=Math.max(320,window.innerWidth);H=Math.max(240,window.innerHeight);
   if(G.aim&&ow&&oh){G.aim.x=W/2;G.aim.y=H/2;G.view.x=(G.view.x||0)/ow*W;G.view.y=(G.view.y||0)/oh*H;}
@@ -852,7 +894,7 @@ function startSession() {
   audioInit();
   G.gameMode='aim'; G.Z=null; $('hud').classList.remove('zm'); $('zdmg').style.opacity=0; // AIM練習はゾンビ状態を持たない
   G.keys=Object.create(null); G.player.x=G.player.originX=0; G.player.z=G.player.originZ=0; G.player.height=1.7; G.player.jumpY=0; G.player.vy=0; G.player.grounded=true;
-  G.stats = newStats(); G.targets = []; G.tracers=[]; G.explosions=[]; G.deathFx=[]; G.inspectT=0; G.t = 0; G.cd = 3; G.cool = 0; G.triggerHeld = false; G.ads = 0; G.adsWanted = false; G.reloadT = 0; G.ammo = weaponInfo().mag; G.rec = 0; G.shake = 0; G.flash = 0; G.spawnT = 0; G.trackSpawnT=0; G.droneSpawnT=0; G.spawnQueued=0; G.lastSpawn = null;
+  G.stats = newStats(); G.targets = []; G.tracers=[]; G.explosions=[]; G.deathFx=[]; G.powerFx=[]; G.inspectT=0; G.t = 0; G.cd = 3; G.cool = 0; G.triggerHeld = false; G.ads = 0; G.adsWanted = false; G.reloadT = 0; G.ammo = weaponInfo().mag; G.rec = 0; G.shake = 0; G.flash = 0; G.spawnT = 0; G.trackSpawnT=0; G.droneSpawnT=0; G.spawnQueued=0; G.lastSpawn = null;
   G.limit = Number(C.time) || 60; G.paused = false; G.phase = 'countdown'; G.rs = 'wait'; G.rWait = 0; G.cueTimer = 0; G.lastCount = 4;
   G.aim.x = W / 2; G.aim.y = H / 2; G.view.x = 0; G.view.y = 0;
   ['menu', 'settings', 'pause', 'result'].forEach(id => $(id).classList.add('hidden'));
@@ -890,12 +932,12 @@ function zombieEnv() {
 }
 function startZombieSession() {
   audioInit();
-  G.gameMode = 'zombie';
+  G.gameMode = 'zombie'; G.Z = null; G.zOfferShown = null; G.powerFx = []; hideZombieSkills();
   G.keys = Object.create(null); G.player.x = G.player.originX = 0; G.player.z = G.player.originZ = 0; G.player.height = 1.7; G.player.jumpY = 0; G.player.vy = 0; G.player.grounded = true;
   G.stats = newStats(); G.targets = []; G.tracers = []; G.explosions = []; G.deathFx = []; G.inspectT = 0; G.t = 0; G.cd = 3; G.cool = 0; G.triggerHeld = false; G.ads = 0; G.adsWanted = false; G.reloadT = 0; G.ammo = weaponInfo().mag; G.rec = 0; G.shake = 0; G.flash = 0; G.spawnT = 0; G.trackSpawnT = 0; G.droneSpawnT = 0; G.spawnQueued = 0; G.lastSpawn = null;
   G.limit = Infinity; G.paused = false; G.phase = 'countdown'; G.rs = 'idle'; G.rWait = 0; G.cueTimer = 0; G.lastCount = 4;
   G.aim.x = W / 2; G.aim.y = H / 2; G.view.x = 0; G.view.y = 0;
-  G.Z = ZombieMode.createState({ cx: G.player.originX, cz: 7 + G.player.originZ, difficulty: ZC.difficulty, maxAlive: ZC.maxAlive, maxWave: ZC.maxWave });
+  G.Z = ZombieMode.createState({ cx: G.player.originX, cz: 7 + G.player.originZ, difficulty: ZC.difficulty, maxAlive: ZC.maxAlive, maxWave: ZC.maxWave, noReload: !S.reload });
   ['menu', 'settings', 'pause', 'result', 'zresult'].forEach(id => $(id).classList.add('hidden'));
   $('hud').classList.add('zm'); $('hud').classList.remove('hidden'); $('cue').classList.remove('hidden'); $('zdmg').style.opacity = 0;
   if (typeof requestLock === 'function') requestLock();
@@ -906,32 +948,107 @@ function updateZombieMode(dt) {
   const Zs = G.Z;
   if (!Zs || Zs.phase === 'gameOver' || G.phase !== 'running') return;
   const env = zombieEnv();
-  // ウェーブ間の休憩: スペース長押し(1秒)でスキップ。離すと進捗は戻る。
-  if (Zs.breakT > 0) {
-    Zs.skipHold = G.keys.shift ? (Zs.skipHold || 0) + dt : Math.max(0, (Zs.skipHold || 0) - dt * 2);
-    if (Zs.skipHold >= 1) { Zs.skipHold = 0; Zs.breakT = 1e-6; }
-  } else Zs.skipHold = 0;
+  const alerted = Zs.hordeAlertT > 0;
   ZombieMode.updateSpawning(Zs, G.targets, dt, env, Math.random);
+  if (!alerted && Zs.hordeAlertT > 0) SFX.warn(); // 大群イベントの警告音
   const r = ZombieMode.stepZombies(Zs, G.targets, dt, env);
   if (r.intrusions) { SFX.hurt(); G.shake = Math.max(G.shake, 1); for (const s of r.sources) Zs.hitDirs.push({ x: s[0], z: s[1], life: 1.3 }); }
   for (const h of Zs.hitDirs) h.life -= dt;
   Zs.hitDirs = Zs.hitDirs.filter(h => h.life > 0);
+  if (r.revived) { addPowerFx('phoenix', [G.player.x, 0, 7 + G.player.z], 1.8, { forward: Aim3D.cameraInfo(cameraOpts()).direction }); SFX.start(); }
   if (r.gameOverNow) endZombieSession();
 }
 // 1発（ショットガンは全ペレット）につき、同じゾンビへは最も重い部位（頭>胴体>四肢）で1回だけダメージを与える。
 const ZPART_RANK = { head: 3, body: 2, limb: 1 };
+function addPowerFx(type, position, life, extra) {
+  G.powerFx.push({ type, position: [position[0], position[1], position[2]], life, maxLife: life, ...extra });
+  G.powerFx.splice(0, Math.max(0, G.powerFx.length - 24));
+}
 function applyZombieDamage(contacts) {
   const wid = activeWeaponId(), best = new Map();
+  let crit = false;
   for (const c of contacts) {
     if (c.t.targetType !== 'zombie') continue;
     const cur = best.get(c.t);
     if (!cur || ZPART_RANK[c.part] > ZPART_RANK[cur]) best.set(c.t, c.part);
   }
   for (const [t, part] of best) {
-    const res = ZombieMode.damageZombie(G.Z, t, ZombieMode.damageFor(wid, part));
-    if (res.killed) { SFX.count(); G.deathFx.push({ position: [t.world3d.position[0], t.world3d.position[1] + 1, t.world3d.position[2]], life: 4.5, maxLife: 4.5 }); }
+    const res = ZombieMode.shootZombie(G.Z, G.targets, t, part, wid, Math.random);
+    if (res.crit) crit = true;
+    const tp = t.world3d.position;
+    if (res.applied && ZombieMode.upLevel(G.Z, 'frost')) addPowerFx('frost', [tp[0], tp[1] + 1.1, tp[2]], .6);
+    if (ZombieMode.upLevel(G.Z, 'drain')) for (const k of res.killed) { const q = k.world3d.position; addPowerFx('drain', [q[0], q[1] + 1.1, q[2]], 1, { to: [G.player.x, 1.1, 7 + G.player.z] }); }
+    for (const k of res.killed) { SFX.count(); G.deathFx.push({ position: [k.world3d.position[0], k.world3d.position[1] + 1, k.world3d.position[2]], life: 4.5, maxLife: 4.5 }); }
+    for (const b of res.blasts) addPowerFx('blast', b, .8, { radius: ZombieMode.UP.blastRadius });
   }
+  return crit;
 }
+function chooseZombieUpgrade(i) {
+  if (G.phase !== 'running' || G.paused || !G.Z || !ZombieMode.chooseUpgrade(G.Z, i)) return false;
+  G.reloadT = 0; G.ammo = weaponInfo().mag; SFX.count(); updateHUD(); requestLock(); cv.focus(); return true;
+}
+// 強化のアイコン（24x24の線画）
+const ZICONS = {
+  power: '<path d="M12 3l7 8h-4v4H9v-4H5z"/><path d="M9 19h6"/>',
+  slayer: '<path d="M4 7l4 4 4-7 4 7 4-4-2 12H6z"/>',
+  crit: '<circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/>',
+  vital: '<path d="M12 20C5 15 3 11 4 8c1-4 6-4 8-1 2-3 7-3 8 1 1 3-1 7-8 12z"/><path d="M12 9v6M9 12h6"/>',
+  armor: '<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/>',
+  blast: '<path d="M12 2l2 6 6-3-3 6 5 3-6 1 2 6-6-4-5 5 1-7-5-2 6-2-2-6 5 4z"/>',
+  drain: '<path d="M12 3s7 8 7 12a7 7 0 0 1-14 0c0-4 7-12 7-12z"/><path d="M9 15a3 3 0 0 0 3 3"/>',
+  frost: '<path d="M12 2v20M3 7l18 10M3 17L21 7M9 4l3 3 3-3M9 20l3-3 3 3"/>',
+  reload: '<path d="M20 12a8 8 0 1 1-3-6"/><path d="M18 2v5h-5"/>',
+  mag: '<path d="M7 3h10l-1 18H8z"/><path d="M9 8h6M9 12h6M9 16h6"/>',
+  phoenix: '<path d="M12 21c-4 0-6-3-6-6 0-4 4-6 5-12 3 3 3 6 2 8 2 0 3-2 3-3 2 2 3 4 3 7 0 3-3 6-7 6z"/><path d="M12 21c-2-1-2-4 0-6 2 2 2 5 0 6z"/>'
+};
+const zIcon = id => '<svg class="zic" viewBox="0 0 24 24" aria-hidden="true">' + ZICONS[id] + '</svg>';
+const zPicking = () => G.gameMode === 'zombie' && !!(G.Z && G.Z.offer);
+function hideZombieSkills() { ['zSkills', 'zTip', 'zdim'].forEach(id => $(id).classList.remove('on')); }
+// 画面左下の取得済みアイコン。内容が変わったときだけ作り直す。
+function updateZombieSkills(Zs) {
+  const host = $('zSkills'), owned = ZombieMode.UPGRADES.filter(u => ZombieMode.upLevel(Zs, u.id));
+  const sig = owned.map(u => u.id + ZombieMode.upLevel(Zs, u.id)).join();
+  if (host.dataset.sig !== sig) {
+    host.dataset.sig = sig; $('zTip').classList.remove('on');
+    host.innerHTML = owned.map(u => '<i data-id="' + u.id + '">' + zIcon(u.id) + (u.max > 1 ? '<b>' + ZombieMode.upLevel(Zs, u.id) + '</b>' : '') + '</i>').join('');
+  }
+  host.classList.add('on');
+}
+$('zSkills').addEventListener('mouseover', e => {
+  const el = e.target.closest('i[data-id]'), tip = $('zTip');
+  if (!el) return;
+  const u = ZombieMode.UPGRADES.find(v => v.id === el.dataset.id), r = el.getBoundingClientRect();
+  tip.innerHTML = '<b>' + u.name + '</b>　Lv ' + ZombieMode.upLevel(G.Z, u.id) + ' / ' + u.max + '<br>' + u.desc;
+  tip.style.left = r.left + 'px'; tip.style.bottom = (window.innerHeight - r.top + 8) + 'px'; tip.classList.add('on');
+});
+$('zSkills').addEventListener('mouseout', () => $('zTip').classList.remove('on'));
+// 選択カードは内容が変わったときだけ作り直す（毎フレーム作り直すとクリックできないため）。
+function updateZombieUpgrades(Zs) {
+  const host = $('zup'), offer = Zs.offer;
+  if (G.zOfferShown !== offer) {
+    G.zOfferShown = offer;
+    if (offer) { releaseLock(); clearInput(); } // 視点と操作を止め、マウスカーソルで選べるようにする
+    host.innerHTML = (offer || []).map((id, i) => {
+      const u = ZombieMode.UPGRADES.find(v => v.id === id);
+      return '<button data-up="' + i + '"><span class="kb">' + (i + 1) + '</span>' + zIcon(id) + '<b>' + u.name + '</b><span>' + u.desc + '</span><small>Lv ' + ZombieMode.upLevel(Zs, id) + ' → ' + (ZombieMode.upLevel(Zs, id) + 1) + ' / ' + u.max + '</small></button>';
+    }).join('');
+  }
+  host.classList.toggle('on', !!offer);
+  $('zdim').classList.toggle('on', !!offer);
+  updateZombieSkills(Zs);
+  const list = zombieUpgradeText(Zs);
+  if ($('zUpList').textContent !== list) $('zUpList').textContent = list;
+}
+// 画面の縁の発光: 不死鳥を最優先し、次に吸血・氷結。
+function updateZombieScreenFx() {
+  const el = $('zfx'), list = G.powerFx, e = ['phoenix', 'drain', 'frost'].map(type => list.filter(v => v.type === type).pop()).find(Boolean);
+  el.className = e ? e.type : '';
+  el.style.opacity = e ? (e.life / e.maxLife).toFixed(2) : 0;
+}
+function zombieUpgradeText(Zs) {
+  return ZombieMode.UPGRADES.filter(u => ZombieMode.upLevel(Zs, u.id)).map(u => u.name + (u.max > 1 ? ' Lv' + ZombieMode.upLevel(Zs, u.id) : '')).join('／');
+}
+$('zup').addEventListener('click', e => { const b = e.target.closest('button[data-up]'); if (b) chooseZombieUpgrade(Number(b.dataset.up)); });
 function loadZombieHist() { try { return ZombieMode.sanitizeHistory(JSON.parse(localStorage.getItem(ZombieMode.KEY_HISTORY))); } catch (e) { return []; } }
 function saveZombieHist(h) { try { localStorage.setItem(ZombieMode.KEY_HISTORY, JSON.stringify(h.slice(-ZombieMode.HISTORY_LIMIT))); } catch (e) { } }
 function endZombieSession() {
@@ -941,14 +1058,14 @@ function endZombieSession() {
   const rec = ZombieMode.makeRecord(G.Z, G.stats, ZC); G.lastZ = rec;
   const h = loadZombieHist(), prevBest = h.length ? Math.max(...h.map(x => x.survival)) : null;
   h.push(rec); saveZombieHist(h);
-  $('hud').classList.add('hidden'); $('zdmg').style.opacity = 0; $('zarrows').replaceChildren(); $('zwave').classList.remove('on'); $('zboss').classList.remove('on');
+  $('hud').classList.add('hidden'); $('zdmg').style.opacity = 0; $('zarrows').replaceChildren(); $('zwave').classList.remove('on'); $('zboss').classList.remove('on'); $('zup').classList.remove('on'); $('zfx').style.opacity = 0; hideZombieSkills();
   showZombieResult(rec, prevBest);
 }
 const ZW_NAME = { handgun: 'ハンドガン', smg: 'サブマシンガン', assault: 'アサルトライフル', shotgun: 'ショットガン', sniper: 'スナイパーライフル' };
 function showZombieResult(r, prevBest) {
   const cl = !!(G.Z && G.Z.cleared); $('zrTitle').textContent = cl ? 'GAME CLEAR' : 'GAME OVER'; $('zrTitle').style.color = cl ? '#ffe45e' : '#e0705a';
   $('zrCfg').textContent = 'マップ: ' + ZombieMode.MAPS[ZC.map] + '／武器: ' + ZW_NAME[r.weapon] /* weapon は sanitizeRecord で検証済みのため常にZW_NAMEに存在 */ + '／難易度: ' + DIFF_NAME[r.difficulty] + '／同時出現数: ' + ZC.maxAlive + '体／最大ウェーブ: ' + (ZC.maxWave ? ZC.maxWave : 'エンドレス');
-  const rows = [['到達ウェーブ', r.wave], ['撃破数', r.kills], ['生存時間', r.survival.toFixed(1) + ' 秒'], ['被ダメージ', r.damageCount + ' 回 / 合計 ' + r.damageTaken.toFixed(0)], ['射撃数', r.shots], ['命中率', r.shots ? r.acc.toFixed(1) + '%' : '-']];
+  const rows = [['到達ウェーブ', r.wave], ['撃破数', r.kills], ['生存時間', r.survival.toFixed(1) + ' 秒'], ['被ダメージ', r.damageCount + ' 回 / 合計 ' + r.damageTaken.toFixed(0)], ['射撃数', r.shots], ['命中率', r.shots ? r.acc.toFixed(1) + '%' : '-'], ['獲得した強化', (G.Z && zombieUpgradeText(G.Z)) || 'なし']];
   $('zrTable').innerHTML = rows.map(x => '<tr><td>' + x[0] + '</td><td class="n"><b>' + x[1] + '</b></td></tr>').join('');
   $('zrBest').textContent = prevBest == null ? '初めての記録です。' : r.survival > prevBest ? '生存時間の自己ベストを更新しました（前回最高 ' + prevBest.toFixed(1) + ' 秒）。' : '生存時間の自己ベスト: ' + prevBest.toFixed(1) + ' 秒';
   $('zresult').classList.remove('hidden');
@@ -963,12 +1080,16 @@ function updateZombieArrows(Zs) {
     if (pr.depth > 0.05 && pr.x >= 0 && pr.x <= W && pr.y >= 0 && pr.y <= H) continue; // 画面内にいる敵は矢印不要
     items.push({ b: Aim3D.bearing(p, cam), cls: t.state === 'attack' ? 'atk' : '', op: clamp(1.15 - t.world3d.distance / 25, 0.35, 1) });
   }
+  if (Zs.hordeAlertT > 0) { // 大群が来る方向を大きな矢印で示す（画面内の向きでも表示する）
+    const b = Aim3D.bearing([Zs.yard.cx + Math.cos(Zs.hordeAngle) * 16, 0, Zs.yard.cz + Math.sin(Zs.hordeAngle) * 16], cam), blink = 0.55 + 0.45 * Math.abs(Math.sin(Zs.hordeAlertT * 6));
+    for (const d of [-0.16, 0, 0.16]) items.unshift({ b: b + d, cls: 'horde', op: blink, big: true });
+  }
   for (const h of Zs.hitDirs) items.push({ b: Aim3D.bearing([h.x, 0, h.z], cam), cls: 'dmg', op: clamp(h.life / 0.6, 0, 1), big: true });
   while (host.children.length < Math.min(items.length, ZARROW_MAX)) host.appendChild(document.createElement('i'));
   for (let i = 0; i < host.children.length; i++) {
     const el = host.children[i], it = items[i];
     if (!it || i >= ZARROW_MAX) { el.style.display = 'none'; continue; }
-    const r = R * (it.big ? 1.12 : 1);
+    const r = it.cls === 'horde' ? Math.min(R * 0.86, H / 2 - 148) : R * (it.big ? 1.12 : 1); // 大群の矢印は上部のHP表示に重ならない内側へ
     el.style.display = 'block'; el.className = it.cls; el.style.opacity = it.op;
     el.style.transform = 'translate(' + (W / 2 + Math.sin(it.b) * r) + 'px,' + (H / 2 - Math.cos(it.b) * r) + 'px) rotate(' + it.b + 'rad)';
   }
@@ -980,14 +1101,21 @@ function updateZombieHUD() {
   $('zHpFill').style.width = (Zs.hp / Zs.maxHp * 100).toFixed(1) + '%';
   $('zHud').classList.toggle('low', Zs.hp / Zs.maxHp <= .4);
   const bossWv = ZombieMode.isBossWave(Zs, Zs.wave);
-  $('zRemain').textContent = Zs.breakT > 0 ? 0 : bossWv ? 'BOSS' : Math.max(0, ZombieMode.waveQuota(Zs.wave) - Zs.waveKills);
+  $('zRemain').textContent = Zs.breakT > 0 ? 0 : bossWv ? 'BOSS' : Math.max(0, ZombieMode.waveQuota(Zs.wave) + Zs.waveExtra - Zs.waveKills);
   { const bz = $('zboss'), B = Zs.boss, on = !!B && !B.dead && B.st !== 'out'; bz.classList.toggle('on', on);
     if (on) { bz.firstChild.textContent = 'BOSS ／ ' + ['ブルート', 'ミュータント', 'バーサーカー'][B.bossPhase - 1]; bz.lastChild.firstChild.style.width = (B.hp / B.hpMax * 100).toFixed(1) + '%'; } }
   $('zarrows').classList.toggle('b', ZC.map === 'burnt'); // 焼野原は炎と被らない水色/紫の矢印
   const wv = $('zwave'), br = Zs.breakT > 0, bn = !br && Zs.bannerT > 0; wv.classList.toggle('on', br || bn);
   if (bn) { wv.firstChild.textContent = 'WAVE ' + Zs.wave; wv.lastChild.textContent = bossWv ? 'BOSS 出現！' : ''; }
-  if (br) { wv.firstChild.textContent = 'WAVE ' + Zs.clearedWave + ' CLEAR'; wv.lastChild.textContent = 'HP全回復 ／ 次のウェーブまで ' + Math.ceil(Zs.breakT) + ' 秒' + (Zs.skipHold > 0 ? '　スキップ ' + Math.min(100, Math.round(Zs.skipHold * 100)) + '%' : '　[Shift長押しでスキップ]'); }
+  if (br) { wv.firstChild.textContent = 'WAVE ' + Zs.clearedWave + ' CLEAR'; wv.lastChild.textContent = Zs.offer ? '強化を1つ選んでください［クリック または キー 1・2・3］' : ''; }
+  const warn = !br && Zs.hordeAlertT > 0;
+  if (warn) { wv.classList.add('on'); wv.firstChild.textContent = 'WARNING'; wv.lastChild.textContent = '大群が接近中！ 矢印の方向に注意'; }
+  if (Zs.revivedT > 0 && !br) { wv.classList.add('on'); wv.firstChild.textContent = '不死鳥'; wv.lastChild.textContent = '復活しました'; }
+  wv.classList.toggle('warn', warn && !(Zs.revivedT > 0));
+  wv.classList.toggle('pick', br && !!Zs.offer); // 選択カードと重ならないよう見出しを小さく上へ寄せる
+  updateZombieUpgrades(Zs);
   $('zWave').textContent = Zs.wave; $('zKills').textContent = Zs.kills; $('zAlive').textContent = ZombieMode.aliveCount(G.targets); $('zTime').textContent = Zs.t.toFixed(1);
+  updateZombieScreenFx();
   $('zdmg').style.opacity = Math.min(1, Zs.damageFlash / .35).toFixed(2); // 被弾時に画面端を赤く点滅
   updateWeaponHUD();
 }
@@ -1002,6 +1130,7 @@ function update(dt) {
   for(let i=G.tracers.length-1;i>=0;i--){G.tracers[i].life-=dt;if(G.tracers[i].life<=0)G.tracers.splice(i,1);}
   for(let i=G.explosions.length-1;i>=0;i--){G.explosions[i].life-=dt;if(G.explosions[i].life<=0)G.explosions.splice(i,1);}
   for(let i=G.deathFx.length-1;i>=0;i--){G.deathFx[i].life-=dt;if(G.deathFx[i].life<=0)G.deathFx.splice(i,1);}
+  for(let i=G.powerFx.length-1;i>=0;i--){G.powerFx[i].life-=dt;if(G.powerFx[i].life<=0)G.powerFx.splice(i,1);}
 
   if (G.cueTimer > 0) { G.cueTimer -= dt; if (G.cueTimer <= 0 && G.phase === 'running') { if (C.mode === 'reaction' && G.rs === 'wait') setCue('待機…', 0, true); else setCue('', 0); } }
   if (G.phase === 'countdown') {
@@ -1161,7 +1290,7 @@ function fire() {
   if (hit) {
     // 2026-12-16: 命中確定済みの各標的につき一度だけ、実際の接触ワールド座標へ爆発演出を登録。命中判定・得点には関与しない。
     if(S.hitExplosion){for(const contact of hitTargets){const position=Aim3D.pointFromScreen(contact.pelletX,contact.pelletY,Math.max(.5,contact.hitDepth),shotCamera);if(position&&position.every(Number.isFinite))G.explosions.push({position,life:.9,maxLife:.9,radius:contact.t.targetType==='drone'?1.15:1.0});}G.explosions.splice(0,Math.max(0,G.explosions.length-8));}
-    if(G.gameMode==='zombie'&&G.Z)applyZombieDamage(pelletContacts); // 3D射線の命中結果だけがダメージの根拠
+    const crit=G.gameMode==='zombie'&&!!G.Z&&applyZombieDamage(pelletContacts); // 3D射線の命中結果だけがダメージの根拠
     st.hits++; // 命中数は命中した弾数ではなく、命中した射撃回数。
     let firstZone=null;
     for(const contact of hitTargets){
@@ -1182,7 +1311,7 @@ function fire() {
         if(C.mode==='reaction'){G.rs='gap';G.rWait=.6;}
       }
     }
-    const message=firstZone.zombie?firstZone.zone:C.mode==='tracking'&&hit.t.targetType!=='drone'?'命中（追従時間で加点）':firstZone.zone+' +'+firstZone.pts;
+    const message=firstZone.zombie?(crit?'クリティカル！ ':'')+firstZone.zone:C.mode==='tracking'&&hit.t.targetType!=='drone'?'命中（追従時間で加点）':firstZone.zone+' +'+firstZone.pts;
     addPop(e.x,e.y-14,message);SFX.hit();
   } else {
     st.misses++; addPop(e.x, e.y - 14, 'ミス'); SFX.impact();
@@ -1214,7 +1343,7 @@ function endSession() {
   $('hud').classList.add('hidden'); showResult(r, prev);
 }
 function quitToMenu() {
-  G.phase = 'menu'; G.paused = false; G.Z = null; $('hud').classList.remove('zm'); $('zdmg').style.opacity = 0; $('zarrows').replaceChildren(); $('zwave').classList.remove('on'); $('zboss').classList.remove('on'); G.inspectT=0; G.tracers=[]; G.explosions=[]; G.deathFx=[]; clearInput(); stopLoop(); setCue('', 0);
+  G.phase = 'menu'; G.paused = false; G.Z = null; $('hud').classList.remove('zm'); $('zdmg').style.opacity = 0; $('zarrows').replaceChildren(); $('zwave').classList.remove('on'); $('zboss').classList.remove('on'); $('zup').classList.remove('on'); $('zfx').style.opacity = 0; hideZombieSkills(); G.powerFx=[]; G.inspectT=0; G.tracers=[]; G.explosions=[]; G.deathFx=[]; clearInput(); stopLoop(); setCue('', 0);
   if (typeof releaseLock === 'function') releaseLock();
   if(document.fullscreenElement&&document.exitFullscreen){const fs=document.exitFullscreen();if(fs&&fs.catch)fs.catch(()=>{});}
   ['hud', 'pause', 'result', 'zresult', 'settings'].forEach(id => $(id).classList.add('hidden')); $('cue').classList.add('hidden');
@@ -1232,7 +1361,7 @@ function pauseGame() {
 }
 function resumeGame() {
   if (!G.paused) return; G.paused = false; $('pause').classList.add('hidden'); $('settings').classList.add('hidden');
-  if (typeof requestLock === 'function') requestLock(); requestFullscreen(); startLoop(); cv.focus();
+  if (!zPicking()) requestLock(); requestFullscreen(); startLoop(); cv.focus();
 }
 
 /* ============ WebGL 3D rendering only ============ */
@@ -1259,7 +1388,7 @@ function render(){
     inspect:G.inspectT>0?Math.sin(Math.PI*(1-G.inspectT/1.4)):0,tracers:G.tracers||[],
     targetColor:G.gameMode==='zombie'?'#5f7355':(C.targetColor||DEF_CFG.targetColor),
     // 2026-12-15: hitbox and renderer now consume the same target yaw; preserve drone path yaw as fallback.
-  targets:G.targets.filter(t=>t.world3d).map(t=>({position:t.world3d.position,radius:t.world3d.radius,kind:t.kind,targetType:t.targetType,yaw:targetYaw(t),humanMotion:t.humanMotion,humanShape:HUMAN_TARGET,trackHp:t.trackHp,trackHpMax:t.trackHpMax,alpha:tScale(t),marks:t.marks,zombie:zombiePayload(t)}))});
+  targets:G.targets.filter(t=>t.world3d).map(t=>({position:t.world3d.position,radius:t.world3d.radius,kind:t.kind,targetType:t.targetType,yaw:targetYaw(t),humanMotion:t.humanMotion,humanShape:HUMAN_TARGET,trackHp:t.trackHp,trackHpMax:t.trackHpMax,alpha:tScale(t),marks:t.marks,zombie:zombiePayload(t),frost:t.slowT>0})),powerFx:G.gameMode==='zombie'?G.powerFx:[]});
   updateCrosshair();return true;
 }
 
@@ -1315,21 +1444,22 @@ function mouseLookBy(dx,dy,sensitivity=1){
   G.aim.x=W/2;G.aim.y=H/2;
 }
 document.addEventListener('mousemove', e => {
-  if (G.phase !== 'running' && G.phase !== 'countdown') return; if (G.paused) return;
+  if (G.phase !== 'running' && G.phase !== 'countdown') return; if (G.paused || zPicking()) return;
   if (document.pointerLockElement === cv && G.skipMoves > 0) { G.skipMoves--; return; }
   const adsSens=G.adsWanted?(weaponInfo().adsFov<.4?.38:.65):1;
   mouseLookBy(e.movementX,e.movementY,adsSens);
 });
-cv.addEventListener('click',()=>{if((G.phase==='running'||G.phase==='countdown')&&!G.paused&&!document.pointerLockElement)requestLock();});
-cv.addEventListener('mousedown', e => { if(e.button===2){e.preventDefault();G.adsWanted=true;return;} if (e.button !== 0) return; e.preventDefault(); audioInit(); if (G.phase === 'running' && !G.paused) { G.triggerHeld = true; fire(); } });
+cv.addEventListener('click',()=>{if((G.phase==='running'||G.phase==='countdown')&&!G.paused&&!zPicking()&&!document.pointerLockElement)requestLock();});
+cv.addEventListener('mousedown', e => { if(e.button===2){e.preventDefault();G.adsWanted=true;return;} if (e.button !== 0) return; e.preventDefault(); audioInit(); if (G.phase === 'running' && !G.paused && !zPicking()) { G.triggerHeld = true; fire(); } });
 document.addEventListener('mouseup', e => { if (e.button === 0) G.triggerHeld = false; if(e.button===2)G.adsWanted=false; });
 function clearInput() { G.keys=Object.create(null); G.triggerHeld=false; G.adsWanted=false; }
 window.addEventListener('blur', clearInput);
 cv.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('keydown', e => {
   const key=e.key.toLowerCase();
-  if(['w','a','s','d','shift','control','c',' '].includes(key) && (G.phase==='running'||G.phase==='countdown') && !G.paused){G.keys[key===' '?'space':key]=true;if(key===' ')e.preventDefault();}
+  if(['w','a','s','d','shift','control','c',' '].includes(key) && (G.phase==='running'||G.phase==='countdown') && !G.paused && !zPicking()){G.keys[key===' '?'space':key]=true;if(key===' ')e.preventDefault();}
   if (e.key.toLowerCase() === 'v' && weaponInfo().automatic && !e.repeat) { G.fireMode = G.fireMode === 'auto' ? 'semi' : 'auto'; updateHUD(); }
+  if (['1','2','3'].includes(key)&&!e.repeat&&G.gameMode==='zombie')chooseZombieUpgrade(Number(key)-1);
   if (key==='t'&&!e.repeat&&G.phase==='running'&&!G.paused){G.inspectT=1.4;e.preventDefault();}
   if (e.key.toLowerCase()==='r'&&!e.repeat&&G.phase==='running'&&!G.paused)startReload();
   if (e.key === 'Escape') {
@@ -1387,6 +1517,7 @@ $('btnZSettings').addEventListener('click', () => { $('settings').classList.remo
 $('btnZReset').addEventListener('click', () => { G.confirmTarget = 'zombie'; $('confirmTitle').textContent = 'ゾンビ記録の削除'; $('confirmText').textContent = 'ゾンビモードの記録のみを削除します（AIM練習の記録は削除されません）。元に戻せません。'; $('confirm').classList.remove('hidden'); });
 $('btnSettings').addEventListener('click', () => { $('settings').classList.remove('hidden'); });
 (function(){ // 操作方法ガイド(2ページ)
+  $('htUpgrades').innerHTML = ZombieMode.UPGRADES.map(u => '<tr><td>' + zIcon(u.id) + '</td><td><b>' + u.name + '</b></td><td>' + u.desc + '</td><td>最大' + u.max + '回</td></tr>').join('');
   let pg = 1;
   const show = n => { pg = n; $('htP1').classList.toggle('hidden', n !== 1); $('htP2').classList.toggle('hidden', n !== 2); $('htPrev').classList.toggle('hidden', n !== 2); $('htNext').classList.toggle('hidden', n !== 1); $('htPage').textContent = n + ' / 2'; $('howto').scrollTop = 0; };
   $('btnHowTo').addEventListener('click', () => { show(1); $('howto').classList.remove('hidden'); });
@@ -1478,7 +1609,7 @@ window.__aim = {
     releaseLock, refreshMenu, setCfg, fmtMs, delta, showResult, startLoop,
     stopLoop, loop, condKey, activeTargets, unitR, rpx, curR, tx, ty, pct, newStats, quitToMenu, setCue, weaponInfo, weaponCooldown, WEAPONS,
     lookLimits, clampView, reachBox, lookBy, mouseLookBy, softStep, LOOK, pixelsPerDegree, viewYawDegrees, humanRegions, screenRay, rayEllipsoidDistance, trackingContact, HUMAN_TARGET,
-    startZombieSession, endZombieSession, updateZombieMode, applyZombieDamage, updateZombieHUD, showZombieResult, setGameMode, setZombieCfg, loadZombieHist, saveZombieHist, areaBounds, updatePlayer, activeWeaponId, zombieEnv, refreshZombieMenu,
+    startZombieSession, endZombieSession, chooseZombieUpgrade, updateZombieMode, applyZombieDamage, updateZombieHUD, showZombieResult, setGameMode, setZombieCfg, loadZombieHist, saveZombieHist, areaBounds, updatePlayer, activeWeaponId, zombieEnv, refreshZombieMenu,
     getAudio: () => AC, setAudio: value => { AC = value; }
   }
 };

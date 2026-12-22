@@ -32,7 +32,7 @@ try{
  skyBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,skyBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
  fxBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,fxBuf);gl.bufferData(gl.ARRAY_BUFFER,1<<20,gl.DYNAMIC_DRAW);
 }catch(error){console.warn("sky/fx shader unavailable; falling back to CSS sky and geometry-free effects:",error);sky=null;fx=null;gl.useProgram(pr);}
-let a=[],blockers=[],activeMaterial=[.82,.04],weaponMotion=0,meta={trees:0,broadleaf:0,grass:0,rocks:0,rockFragments:0,foliageClusters:0,groundDetail:0,softShadowLayers:0,targetShadows:0,lightingModel:'hemisphere-plus-directional',clouds:0,mountains:0,weaponParts:0,materialAttributes:2,muzzleFlash:true,hitExplosionDraws:0,tracerBufferCapacity:30};
+let a=[],blockers=[],activeMaterial=[.82,.04],weaponMotion=0,meta={trees:0,broadleaf:0,grass:0,rocks:0,rockFragments:0,foliageClusters:0,groundDetail:0,softShadowLayers:0,targetShadows:0,frostShells:0,powerFxDraws:0,lightingModel:'hemisphere-plus-directional',clouds:0,mountains:0,weaponParts:0,materialAttributes:2,muzzleFlash:true,hitExplosionDraws:0,tracerBufferCapacity:30};
 // 2026-12-16: 30本分の固定Float32Arrayを再利用し、トレーサー表示中の毎フレームTypedArray生成を避ける。
 const tracerBuffer=new Float32Array(30*6*11);
 let targetFrame=null;
@@ -117,6 +117,36 @@ function drawDeathFx(o){const list=Array.isArray(o.deathFx)?o.deathFx.slice(-10)
   const pool=Math.min(1,Math.max(0,(sec-.25)/1.3))*shrink;if(pool>0)ellipsoid(c[0],gy+.02,c[2],.12+.8*pool,.008,.1+.55*pool,[.22,.01,.015],2,14);
   meta.deathFxDraws++;}
  if(a.length>first){const data=new Float32Array(a.slice(first));gl.uniform3f(L.emissive,.07,0,0);gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,data);gl.drawArrays(gl.TRIANGLES,env,data.length/11);gl.uniform3f(L.emissive,0,0,0);a.length=first;}}
+// 2026-12-22 ウェーブ間の強化の専用エフェクト。位置は経過時間からの解析式で求め、状態を持たない。
+// blast=爆発弾(実際の爆風範囲まで広がる衝撃波と火柱) / drain=吸血(敵から自分へ飛ぶ赤い光球) / frost=氷結弾(飛び散る氷片) / phoenix=不死鳥(周囲の炎の柱と火の鳥の翼)
+function fxRing(x,y,z,r,w,c,n=28){for(let i=0;i<n;i++){const a0=i*Math.PI*2/n,a1=(i+1)*Math.PI*2/n;branch(x+Math.cos(a0)*r,y,z+Math.sin(a0)*r,x+Math.cos(a1)*r,y,z+Math.sin(a1)*r,w,c);}}
+const POWER_FX={
+ blast:{glow:[.55,.2,.02],draw(e,k){const[x,,z]=e.position,y=groundY(x,z),R=e.radius*Math.min(1,k*2.2),f=1-k;
+  fxRing(x,y+.08,z,R,.09*f+.015,[1,.55,.08]);fxRing(x,y+.35,z,R*.7,.05*f+.01,[1,.85,.25]);
+  for(let i=0;i<14;i++){const g=i*2.39996,d=R*(.25+(i%5)*.17),h=(.5+(i%3)*.45)*Math.sin(Math.PI*Math.min(1,k*1.3));if(h>.02)branch(x+Math.cos(g)*d,y,z+Math.sin(g)*d,x+Math.cos(g)*d*1.1,y+h,z+Math.sin(g)*d*1.1,.11*f+.01,i%2?[1,.3,.02]:[1,.65,.05]);}
+  ball(x,y+.8,z,.7*f*f+.02,[1,.75,.2],7,10);}},
+ drain:{glow:[.6,0,.05],draw(e,k){const s=e.position,t=e.to;
+  for(let i=0;i<10;i++){const u=Math.max(0,Math.min(1,k*1.5-i*.05));if(u<=0||u>=1)continue;const g=i*2.39996,arc=Math.sin(Math.PI*u),q=u*u,p=[s[0]+(t[0]-s[0])*q+Math.cos(g)*arc*.6,s[1]+(t[1]-s[1])*q+arc*(.5+(i%3)*.25),s[2]+(t[2]-s[2])*q+Math.sin(g)*arc*.6];
+   ball(p[0],p[1],p[2],.07*(1-u*.7),[1,.06,.14],4,6);}}},
+ frost:{glow:[.12,.4,.6],draw(e,k){const[x,y,z]=e.position,f=1-k;
+  for(let i=0;i<12;i++){const g=i*2.39996,d=.2+k*(.8+(i%3)*.25),h=((i%4)-1.5)*.28;branch(x+Math.cos(g)*d*.45,y+h*.5,z+Math.sin(g)*d*.45,x+Math.cos(g)*d,y+h,z+Math.sin(g)*d,.05*f+.006,i%2?[.55,.88,1]:[.92,.98,1]);}
+  fxRing(x,groundY(x,z)+.06,z,.3+k*.9,.03*f+.006,[.5,.85,1],18);}},
+ phoenix:{glow:[.65,.25,0],draw(e,k){const[x,,z]=e.position,y=groundY(x,z),f=1-k,rise=Math.min(1,k*3);
+  fxRing(x,y+.1,z,1+k*7,.14*f+.02,[1,.6,.05],40);fxRing(x,y+.5,z,.8+k*4.5,.07*f+.012,[1,.9,.3],40);
+  for(let i=0;i<18;i++){const g=i*Math.PI/9+k*2,d=2.6+(i%2)*.5,h=(1.4+(i%3)*.8)*rise*f;if(h>.03)branch(x+Math.cos(g)*d,y,z+Math.sin(g)*d,x+Math.cos(g+.25)*d*.92,y+h,z+Math.sin(g+.25)*d*.92,.16*f+.015,i%2?[1,.32,.02]:[1,.72,.08]);}
+  for(let i=0;i<40;i++){const g=i*2.39996,d=.9+(i%7)*.45,h=((i*.137+k*1.6)%1)*3.6;ball(x+Math.cos(g+k*3)*d,y+h,z+Math.sin(g+k*3)*d,.045*f+.008,[1,.8,.2],3,5);}
+  // 正面(復活した瞬間の向き)に立ち上がる火の鳥の翼
+  const l=Math.hypot(e.forward[0],e.forward[2])||1,F=[e.forward[0]/l,0,e.forward[2]/l],R=[-F[2],0,F[0]];
+  for(const sd of [-1,1])for(let i=0;i<7;i++){const a=.15+i*.2,len=(1.2+i*.28)*rise,bx=x+F[0]*4,bz=z+F[2]*4,by=y+1.4+k*1.6;
+   branch(bx+R[0]*sd*.2,by,bz+R[2]*sd*.2,bx+R[0]*sd*(.2+Math.cos(a-.5)*len),by+Math.sin(a-.5)*len+.3,bz+R[2]*sd*(.2+Math.cos(a-.5)*len),.11*f+.01,i%2?[1,.45,.03]:[1,.78,.12]);}}}
+};
+function drawPowerFx(o){const list=Array.isArray(o.powerFx)?o.powerFx.slice(-24):[];meta.powerFxDraws=0;targetFrame=null;if(!list.length)return;const first=a.length;
+ for(const e of list){const d=POWER_FX[e.type],k=1-Math.max(0,Math.min(1,e.life/e.maxLife));if(!d||k>=1)continue;
+  d.draw(e,k);meta.powerFxDraws++;
+  if(a.length>first){const data=new Float32Array(a.slice(first));gl.uniform3f(L.emissive,d.glow[0],d.glow[1],d.glow[2]);gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,data);gl.drawArrays(gl.TRIANGLES,env,data.length/11);gl.uniform3f(L.emissive,0,0,0);a.length=first;}}}
+// 氷結中の敵の体にまとわりつく氷の結晶
+function drawFrostShell(p){for(let i=0;i<9;i++){const g=i*2.39996,h=.2+(i%5)*.34,x=p[0]+Math.cos(g)*.3,z=p[2]+Math.sin(g)*.3,y=p[1]+h;branch(x,y,z,x+Math.cos(g)*.16,y+.2,z+Math.sin(g)*.16,.045,i%2?[.55,.88,1]:[.9,.97,1]);}
+ fxRing(p[0],groundY(p[0],p[2])+.05,p[2],.55,.025,[.5,.85,1],16);}
 // 2026-12-21 岩: 球をそのまま使わず、頂点を乱数でずらした角ばった多面体にし、面ごとに明るさを変える。上向きの面は苔色寄り。
 function rock(x,y,z,sx,sy,sz,c,seed,lat=5,lon=8){const r=seeded(seed),rows=[];for(let j=0;j<=lat;j++){const v=-Math.PI/2+j*Math.PI/lat,row=[];for(let i=0;i<lon;i++){const t=i*Math.PI*2/lon,k=(j===0||j===lat)?1:.78+r()*.44;row.push(P(x+sx*k*Math.cos(v)*Math.cos(t),y+sy*k*Math.sin(v)*(j===0?.6:1),z+sz*k*Math.cos(v)*Math.sin(t)));}rows.push(row);}
  for(let j=0;j<lat;j++)for(let i=0;i<lon;i++){const n=(i+1)%lon,sh=.78+r()*.34,moss=j>=lat-2&&r()<.55;quad(rows[j][i],rows[j][n],rows[j+1][n],rows[j+1][i],moss?[c[0]*sh*.82,c[1]*sh*1.1,c[2]*sh*.8]:c.map(v=>v*sh));}}
@@ -506,8 +536,8 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
  targetFrame=null;}
  */
  // Heads and torsos are separate world-space meshes; local vertical dimensions are shared with humanRegions().
- meta.targetShadows=0;meta.yardProps=0;meta.zombieLod=0;
- a.length=0;if(o.night&&o.boundary)yardProps(o);for(const t of o.targets||[]){if(t.targetType==='drone')continue;const p=t.position,r=t.radius,projection=projectPoint(p,o);if(!projection.visible)continue;if(t.targetType==='zombie'){drawZombie(t,p,projection.depth>ZLOD_DIST||o.quality==='low');meta.zombieLod+=projection.depth>ZLOD_DIST||o.quality==='low'?1:0;continue;}const targetGround=groundY(p[0],p[2]);ellipsoid(p[0],targetGround+.024,p[2],r*.62,.012,r*.25,[.105,.12,.095],2,12);meta.targetShadows++;
+ meta.targetShadows=0;meta.frostShells=0;meta.yardProps=0;meta.zombieLod=0;
+ a.length=0;if(o.night&&o.boundary)yardProps(o);for(const t of o.targets||[]){if(t.targetType==='drone')continue;const p=t.position,r=t.radius,projection=projectPoint(p,o);if(!projection.visible)continue;if(t.targetType==='zombie'){drawZombie(t,p,projection.depth>ZLOD_DIST||o.quality==='low');if(t.frost){drawFrostShell(p);meta.frostShells++;}meta.zombieLod+=projection.depth>ZLOD_DIST||o.quality==='low'?1:0;continue;}const targetGround=groundY(p[0],p[2]);ellipsoid(p[0],targetGround+.024,p[2],r*.62,.012,r*.25,[.105,.12,.095],2,12);meta.targetShadows++;
    const shape=t.humanShape||{height:1.7,headCenter:.90,bodyCenter:.38,headRadius:.10,torsoWidth:.32,torsoHeight:.78,torsoDepth:.18,crouchHeadDrop:.22,crouchBodyDrop:.08,crouchTorsoShorten:.34},fade=Math.max(.015,Math.min(1,t.alpha??1)),motion=t.humanMotion||{},crouch=Math.max(0,Math.min(1,motion.crouchBlend||0)),offset=motion.offset||0,size=shape.height*fade,ground=-.12+.1*Math.sin(p[0]*.12+p[2]*.04)+.05*Math.cos(p[0]*.24-p[2]*.07),headR=shape.headRadius*size,torsoW=shape.torsoWidth*size,torsoH=shape.torsoHeight*size*(1-shape.crouchTorsoShorten*crouch),torsoD=shape.torsoDepth*size,bodyY=p[1]+offset+size*(shape.bodyCenter-shape.crouchBodyDrop*crouch),headY=p[1]+offset+size*(shape.headCenter-shape.crouchHeadDrop*crouch);
     const selectedColor=targetColorFromHex(o.targetColor),bodyColor=selectedColor.map(v=>Math.min(1,v*.82)),headColor=selectedColor.map(v=>Math.min(1,v*1.45));
    targetFrame={x:p[0],y:p[1],z:p[2],yaw:t.yaw||0};
@@ -525,7 +555,7 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
    box(p[0],p[1]+.11*s,p[2],.22*s,.10*s,.24*s,[.36,.40,.39]);
    for(const side of [-1,1])for(const fore of [-1,1]){const x=p[0]+side*.29*s,z=p[2]+fore*.22*s;box((p[0]+x)/2,p[1]-.015*s,(p[2]+z)/2,.42*s,.055*s,.055*s,[.28,.32,.32]);cyl(x,p[1]+.085*s,z,.125*s,.05*s,[.15,.18,.18]);ellipsoid(x,p[1]+.15*s,z,.13*s,.014*s,.03*s,[.48,.54,.51],3,8);ball(x,p[1]-.02*s,z,.045*s,side===fore?[.94,.36,.12]:[.12,.72,.88],5,8);}
    box(p[0],p[1]-.16*s,p[2],.22*s,.045*s,.16*s,[.12,.15,.16]);billboardHpBar(p[0],p[1]+(t.radius||.43)*1.35*s,p[2],t.radius||.43,t.trackHp,t.trackHpMax,s,b);targetFrame=null;}
- if(a.length){const td=new Float32Array(a);gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,td);gl.drawArrays(gl.TRIANGLES,env,td.length/11);a.length=0;}if(map==="burnt"||map==="city")drawFires(o);drawHitExplosions(o);drawDeathFx(o);drawTracers(o,b);gl.clear(gl.DEPTH_BUFFER_BIT);
+ if(a.length){const td=new Float32Array(a);gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,td);gl.drawArrays(gl.TRIANGLES,env,td.length/11);a.length=0;}if(map==="burnt"||map==="city")drawFires(o);drawHitExplosions(o);drawDeathFx(o);drawPowerFx(o);drawTracers(o,b);gl.clear(gl.DEPTH_BUFFER_BIT);
  // FPSのビューモデルはワールドカメラと分離し、旋回・上下視点移動でも画面右下に固定する
  const vmFov=2*Math.atan(Math.tan((o.baseFov||90)*Math.PI/360)/(w/h)),vm=mult(persp(vmFov,w/h,.1,420),view([0,0,0],[0,0,-1]));gl.uniformMatrix4fv(L.m,false,vm);gl.uniform3f(L.cameraPos,0,0,0);gl.uniform1f(L.weaponPass,1);
  weaponMotion=Math.max(0,Math.min(1,o.inspect||0));

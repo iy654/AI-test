@@ -21,6 +21,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         if waves is not None: p.select_option('#zSelWave', str(waves))
         p.click('#btnZStart')
         p.evaluate('__aim.test.stopLoop()')
+        p.evaluate('__aim.zombie().hordeChance = 0')  # 大群イベントは確率で起きるため、専用のテスト以外では止める
         p.evaluate('(() => { for (let i = 0; i < 200; i++) __aim.test.update(1/60); })()')
         if freeze: p.evaluate('__aim.zombie().spawnTimer = 1e9')  # 手動配置テストでは自然スポーンを止める
         return p.evaluate('__aim.G.phase') == 'running'
@@ -494,6 +495,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const Zs = __aim.zombie(), ZM = __aim.ZombieMode, out = { maxAlive: 0, maxTargets: 0, maxWave: 1, frames: 0, over: false };
       for (let i = 0; i < 60 * 900; i++) {
         Zs.hp = Zs.maxHp;                       // 試験用に不死身化（長時間経過を観察するため）
+        if (Zs.offer) ZM.chooseUpgrade(Zs, 0);  // 2026-12-22: 強化を選ぶまで次のウェーブへ進まないため自動で選ぶ
         if (i % 360 === 0) { const t = G.targets.find(v => v.targetType === 'zombie' && !v.dead && v.st === 'on'); if (t) ZM.damageZombie(Zs, t, 1000); }
         __aim.test.update(1 / 60);
         out.maxAlive = Math.max(out.maxAlive, ZM.aliveCount(G.targets)); out.maxTargets = Math.max(out.maxTargets, G.targets.length);
@@ -512,23 +514,22 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     hud = lambda: p.evaluate("(() => { __aim.test.updateHUD(); const q = s => document.querySelector(s); return { remain: q('#zRemain').textContent, wave: q('#zWave').textContent, banner: q('#zwave').classList.contains('on'), title: q('#zwave .zwT').textContent, sub: q('#zwave .zwS').textContent, boss: q('#zboss').classList.contains('on'), bossName: q('#zboss .zbN').textContent, bossBar: q('#zboss .zbBar i').style.width }; })()")
     def clear_wave():
         """現ウェーブのノルマ分を1体ずつ撃破する。"""
-        p.evaluate("""(() => { const Zs = __aim.zombie(), Z = __aim.ZombieMode, n = Z.waveQuota(Zs.wave) - Zs.waveKills;
+        p.evaluate("""(() => { const Zs = __aim.zombie(), Z = __aim.ZombieMode, n = Z.waveQuota(Zs.wave) + Zs.waveExtra - Zs.waveKills;
           for (let i = 0; i < n; i++) Z.damageZombie(Zs, Z.makeZombie(Zs, { x: 0, z: -8 }, () => .5, targetGroundY), 1000); })()""")
     h = hud()
     check('ウェーブ1の残り敵数は6体、バナー・ボスHPは非表示', h['remain'] == '6' and not h['banner'] and not h['boss'], h)
     p.evaluate('__aim.zombie().hp = 40')
     clear_wave(); h = hud()
-    check('ノルマ撃破でウェーブクリア: HP全回復・残り0・10秒の休憩表示', p.evaluate('__aim.zombie().hp') == 100 and h['remain'] == '0' and h['banner'] and h['title'] == 'WAVE 1 CLEAR' and '10 秒' in h['sub'] and 'Shift長押し' in h['sub'], h)
-    t0 = p.evaluate('__aim.zombie().t'); step(p, 1)
-    check('休憩中は生存時間が進まず、敵も出現しない', p.evaluate('__aim.zombie().t') == t0 and p.evaluate('G.targets.length') == 0)
-    p.evaluate("G.keys = { shift: true }"); step(p, 0.5); h = hud()
-    held = p.evaluate('__aim.zombie().skipHold')
-    p.evaluate("G.keys = {}"); step(p, 0.5)
-    check('Shift長押し中はスキップの進捗を表示し、途中で離すと進捗が戻る', 'スキップ' in h['sub'] and '%' in h['sub'] and held > 0.4 and p.evaluate('__aim.zombie().skipHold') == 0 and p.evaluate('__aim.zombie().breakT') > 5, (h, held))
-    p.evaluate("G.keys = { shift: true }"); step(p, 1.1); p.evaluate("G.keys = {}"); h = hud()
-    check('Shift長押し1秒で休憩をスキップし、ウェーブ2（8体）が始まる', p.evaluate('[__aim.zombie().wave, __aim.zombie().breakT]') == [2, 0] and h['remain'] == '8' and h['banner'] and h['title'] == 'WAVE 2' and h['sub'] == '', h)
-    clear_wave(); step(p, 10.1); h = hud()
-    check('休憩10秒経過で最終ウェーブへ進み、BOSS出現を予告する', p.evaluate('__aim.zombie().wave') == 3 and h['remain'] == 'BOSS' and h['title'] == 'WAVE 3' and 'BOSS' in h['sub'], h)
+    # 2026-12-22: ウェーブ間の10秒休憩を廃止し、強化を選んだらすぐ次のウェーブが始まるようにした。
+    t0 = p.evaluate('__aim.zombie().t'); step(p, 12)
+    held = p.evaluate('[__aim.zombie().wave, __aim.zombie().breakT, __aim.zombie().t, G.targets.length]')
+    check('ウェーブクリアで強化の3択を表示し、選ぶまで次のウェーブへ進まず、生存時間も敵の出現も止まる', p.is_visible('#zup') and p.locator('#zup button').count() == 3 and 'キー 1・2・3' in h['sub'] and held == [1, 1, t0, 0], (h, held))
+    check('ノルマ撃破でウェーブクリア: HP全回復・残り0', p.evaluate('__aim.zombie().hp') == 100 and h['remain'] == '0' and h['banner'] and h['title'] == 'WAVE 1 CLEAR', h)
+    p.evaluate("__aim.zombie().offer = ['crit']"); p.keyboard.press('1')  # 後続を決定的にするため強化を固定
+    step(p, 1 / 60); h = hud()
+    check('キー1で強化を取得してHUDに表示し、すぐにウェーブ2（8体）が始まる', not p.is_visible('#zup') and p.evaluate('Object.values(__aim.zombie().upgrades)') == [1] and p.inner_text('#zUpList') != '' and p.evaluate('[__aim.zombie().wave, __aim.zombie().breakT]') == [2, 0] and h['remain'] == '8' and h['banner'] and h['title'] == 'WAVE 2' and h['sub'] == '', h)
+    clear_wave(); p.evaluate("__aim.zombie().offer = null"); step(p, 1 / 60); h = hud()
+    check('選べる強化が無いときは直ちに最終ウェーブへ進み、BOSS出現を予告する', p.evaluate('__aim.zombie().wave') == 3 and h['remain'] == 'BOSS' and h['title'] == 'WAVE 3' and 'BOSS' in h['sub'], h)
     step(p, 1.6); h = hud()
     boss = p.evaluate("(() => { const q = __aim.zombie().boss; return q && { hp: q.hp, phase: q.bossPhase, n: G.targets.filter(t => t.boss).length }; })()")
     check('最終ウェーブではボス(HP1200)が1体だけ出現し、HPバーと名前を表示する', boss == {'hp': 1200, 'phase': 1, 'n': 1} and h['boss'] and 'ブルート' in h['bossName'] and h['bossBar'] == '100%', (boss, h))
@@ -657,6 +658,178 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('エラーなし(取り巻き・エンドレス)', not errs, errs)
     close_ctx(ctx)
 
+    # ================= M. 強化のマウス選択とアイコン（2026-12-22追加） =================
+    ctx, p, errs, reqs = new_page(b)
+    zstart(p, waves=0)
+    p.evaluate("(() => { const Zs = __aim.zombie(); Zs.upgrades = { power: 1, phoenix: 1 }; Zs.offer = ['crit', 'blast', 'frost']; Zs.breakT = 1; __aim.test.updateHUD(); })()")
+    frozen = p.evaluate("""(() => { const key = k => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+      const v0 = JSON.stringify(G.view), s0 = G.stats.shots; document.dispatchEvent(new MouseEvent('mousemove', { movementX: 300, movementY: 80 })); key('w');
+      document.querySelector('#cv').dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true })); document.querySelector('#cv').click();
+      return { view: JSON.stringify(G.view) === v0, keys: Object.keys(G.keys).length, shots: G.stats.shots - s0, dim: document.querySelector('#zdim').classList.contains('on'),
+        cardIcons: document.querySelectorAll('#zup button svg').length, icons: [...document.querySelectorAll('#zSkills i')].map(e => e.dataset.id) }; })()""")
+    check('強化の選択中は画面が暗くなり、視点・移動・射撃が止まる', frozen['view'] and frozen['keys'] == 0 and frozen['shots'] == 0 and frozen['dim'], frozen)
+    check('選択カードと画面左下に強化のアイコンを表示する', frozen['cardIcons'] == 3 and frozen['icons'] == ['power', 'phoenix'], frozen)
+    tip = lambda: p.evaluate("[document.querySelector('#zTip').classList.contains('on'), document.querySelector('#zTip').textContent]")
+    p.evaluate("document.querySelector('#zSkills').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))")
+    check('アイコン以外の場所では詳細を出さない', not tip()[0])
+    p.hover('#zSkills i[data-id=power]'); on_pick = tip(); p.mouse.move(640, 5); off = tip()
+    check('選択画面で左下のアイコンにカーソルを合わせると詳細を表示し、外すと消える', on_pick[0] and '火力強化' in on_pick[1] and 'Lv 1 / 3' in on_pick[1] and not off[0], (on_pick, off))
+    p.evaluate("window.__lk = __aim.S.lock; __aim.S.lock = true; __aim.pauseGame(); __aim.resumeGame(); __aim.test.stopLoop()")
+    wanted = p.evaluate("(() => { __aim.S.lock = window.__lk; return G.lockWanted; })()")
+    check('強化の選択中に一時停止から再開しても、マウスカーソルは出たまま', wanted is False, wanted)
+    p.evaluate('__aim.pauseGame()'); p.hover('#zSkills i[data-id=phoenix]'); on_pause = tip()
+    check('Escの一時停止画面でもアイコンの詳細を表示する', on_pause[0] and '不死鳥' in on_pause[1] and '吹き飛ばす' in on_pause[1], on_pause)
+    p.click('#btnPauseSettings')
+    check('設定画面を開いている間はアイコンを隠す', not p.is_visible('#zSkills'))
+    p.evaluate("document.querySelector('#settings').classList.add('hidden'); __aim.resumeGame(); __aim.test.stopLoop()")
+    p.click('#zup button[data-up="0"]')
+    picked = p.evaluate("[document.querySelector('#zdim').classList.contains('on'), [...document.querySelectorAll('#zSkills i')].map(e => e.dataset.id), document.querySelector('#zSkills i[data-id=crit] b').textContent]")
+    check('マウスで選ぶと暗転が消え、取得した強化のアイコンがレベル付きで増える', picked == [False, ['power', 'crit', 'phoenix'], '1'], picked)
+    p.evaluate('__aim.test.endZombieSession()')
+    check('終了するとアイコンを隠す', not p.is_visible('#zSkills'))
+    check('操作説明の強化一覧にアイコンがある', p.evaluate("document.querySelectorAll('#htUpgrades svg').length === __aim.ZombieMode.UPGRADES.length"))
+    check('エラーなし(強化の選択とアイコン)', not errs, errs)
+    close_ctx(ctx)
+
+    # ================= L. 大群イベント（2026-12-22追加） =================
+    ctx, p, errs, reqs = new_page(b)
+    zstart(p, waves=3)
+    logic = p.evaluate("""(() => { const Z = __aim.ZombieMode, out = {};
+      const mk = (wave, spawned, chance, maxWave) => { const s = Z.createState({ cx: 0, cz: 7, maxWave: maxWave ?? 0, hordeChance: chance }); Object.assign(s, { wave, waveSpawned: spawned, spawnTimer: 1e9 }); return s; };
+      const tick = (s, list, dt, env) => Z.updateSpawning(s, list, dt, env || {}, Math.random);
+      const roll = s => { tick(s, [], 1 / 60); return !!s.horde; };
+      out.roll = [roll(mk(1, 6, 1)), roll(mk(2, 3, 1)), roll(mk(5, 7, 1)), roll(mk(2, 4, 0)), roll(mk(2, 4, 1))];
+      const s = mk(2, 4, 1), list = []; tick(s, list, 1 / 60); const count = s.waveExtra; tick(s, list, 2.9); const early = list.length;
+      tick(s, list, .2, { isBlocked: () => true }); const blocked = [list.length, s.horde.left];
+      tick(s, list, .1); tick(s, list, 1);
+      const off = list.map(q => { const a = Math.atan2(q.world3d.position[2] - 7, q.world3d.position[0]) - s.hordeAngle; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); });
+      out.spawn = { count, early, blocked, n: list.length, horde: s.horde, narrow: Math.max(...off) <= .41, same: new Set(list.map(q => q.speed)).size, flag: list.every(q => q.horde && !q.runner) };
+      // 大群を含めて倒し切るまでウェーブはクリアにならない
+      const kill = n => { for (let i = 0; i < n; i++) Z.damageZombie(s, Z.makeZombie(s, { x: 0, z: -8 }, () => .5), 1000); return s.breakT > 0; };
+      out.clear = [kill(Z.waveQuota(2)), kill(count - 1), kill(1)];
+      s.offer = null; Z.stepZombies(s, [], 1 / 60, {}); out.next = [s.wave, s.waveExtra, s.hordeRolled];
+      return out; })()""")
+    check('大群はウェーブ2以降のボスでないウェーブで、ノルマの半分が出現した後に確率で起きる', logic['roll'] == [False, False, False, False, True], logic)
+    check('警告の3秒後に一方向の狭い範囲へまとめて出現し、置けない間は再試行する', logic['spawn'] == {'count': 10, 'early': 0, 'blocked': [0, 10], 'n': 10, 'horde': None, 'narrow': True, 'same': 1, 'flag': True}, logic)
+    check('大群も倒し切るとウェーブクリアになり、次のウェーブでは状態が戻る', logic['clear'] == [False, False, True] and logic['next'] == [3, 0, False], logic)
+    p.evaluate("(() => { const Zs = __aim.zombie(); Object.assign(Zs, { wave: 2, waveSpawned: 4, hordeChance: 1 }); __aim.test.update(1/60); __aim.test.updateHUD(); __aim.test.render(); })()")
+    ui = """(() => { const w = document.querySelector('#zwave'); return { on: w.classList.contains('on'), warn: w.classList.contains('warn'), title: w.querySelector('.zwT').textContent,
+      arrows: [...document.querySelectorAll('#zarrows i.horde')].filter(e => e.style.display === 'block').length, remain: document.querySelector('#zRemain').textContent }; })()"""
+    shown = p.evaluate(ui)
+    check('大群の発生でWARNINGと方向の矢印を表示し、残り数に大群を加える', shown == {'on': True, 'warn': True, 'title': 'WARNING', 'arrows': 3, 'remain': '18'}, shown)
+    step(p, 6.5); p.evaluate('__aim.test.updateHUD()')
+    after = p.evaluate(ui)
+    check('大群の出現後しばらくすると警告と矢印が消える', after['on'] is False and after['warn'] is False and after['arrows'] == 0 and p.evaluate('G.targets.filter(t => t.horde).length') == 10, after)
+    check('エラーなし(大群イベント)', not errs, errs)
+    close_ctx(ctx)
+
+    # ================= K. ウェーブ間の強化（2026-12-22追加） =================
+    ctx, p, errs, reqs = new_page(b)
+    zstart(p, waves=0)
+    # 強化レベルを直接指定して、各効果を確認する
+    setup = """const Zs = __aim.zombie(), Z = __aim.ZombieMode;
+      const mk = (x, z) => { const q = Z.makeZombie(Zs, { x, z }, () => .5, targetGroundY); q.st = 'on'; q.a = 1; G.targets.push(q); return q; };
+      const reset = up => { G.targets.length = 0; Object.assign(Zs, { upgrades: up || {}, offer: null, breakT: 0, waveKills: 0, hp: 100, maxHp: 100 }); };"""
+    ev = lambda body: p.evaluate('(() => { ' + setup + body + ' })()')
+    dmg = ev("""const hit = (up, part, boss, rng) => { reset(up); const q = boss ? Z.makeBoss(Zs, { x: 0, z: -8 }, () => .5, targetGroundY) : mk(0, -8); return Z.shootZombie(Zs, G.targets, q, part, 'assault', rng || (() => .99)).applied; };
+      return [hit({}, 'body'), hit({ power: 1 }, 'body'), hit({ power: 2 }, 'body'), hit({}, 'head', true), hit({ slayer: 2 }, 'head', true), hit({ slayer: 2 }, 'body'), hit({ crit: 1 }, 'body', false, () => .1), hit({ crit: 1 }, 'body', false, () => .2)];""")
+    check('火力強化で胴体ダメージが増え(2回で一撃)、ボスキラーはボスだけ、クリティカルは2倍', dmg == [50, 75, 100, 100, 160, 50, 100, 50], dmg)
+    blast = ev("""reset({ blast: 2, drain: 2 }); Zs.hp = 50; const a = mk(0, -8), c = mk(2, -8), d = mk(4, -8), far = mk(9, -8), out = mk(1, -8); out.st = 'out';
+      const r = Z.shootZombie(Zs, G.targets, a, 'head', 'assault', () => .99), again = Z.shootZombie(Zs, G.targets, a, 'head', 'assault');
+      return [r.killed.length, r.blasts.length, c.dead, d.dead, far.dead, out.dead, Zs.hp, again.applied];""")
+    check('爆発弾は周囲の敵を連鎖して倒し、吸血で撃破ごとに回復する', blast == [3, 3, True, True, False, False, 68, 0], blast)
+    frost = ev("""const walk = up => { reset(up); const q = mk(0, -20); q.speed = 1; if (up.frost) Z.shootZombie(Zs, G.targets, q, 'body', 'assault'); q.stagger = 0; const z0 = q.world3d.position[2]; Z.stepZombies(Zs, G.targets, .5, {}); return Math.hypot(q.world3d.position[0], q.world3d.position[2] - z0); };
+      return [walk({}), walk({ frost: 1 }), walk({ frost: 2 })];""")
+    check('氷結弾は命中した敵を遅くする(30%→50%)', abs(frost[1] / frost[0] - 0.7) < 0.02 and abs(frost[2] / frost[0] - 0.5) < 0.02, frost)
+    guard = ev("""const bite = () => { const q = mk(0, 0); q.pendingIntrusion = true; Z.stepZombies(Zs, [q], 1 / 60, {}); };
+      reset({ armor: 2 }); Zs.lastDamageT = -Infinity; bite(); const armored = Zs.hp;
+      reset({ phoenix: 1 }); Zs.lastDamageT = -Infinity; Zs.revived = false; Zs.hp = 10; bite(); const revived = [Zs.hp, Zs.phase];
+      bite(); const guarded = Zs.hp; Zs.t += 4; Zs.hp = 10; bite(); return [armored, revived, guarded, Zs.phase];""")
+    check('防弾ベストは被ダメージを減らし、不死鳥は1回だけ復活して直後は無敵', guard == [85, [50, 'playing'], 50, 'gameOver'], guard)
+    knock = ev("""reset({ phoenix: 1 }); Object.assign(Zs, { phase: 'playing', revived: false, hp: 10, lastDamageT: -Infinity });
+      const { cx, cz } = Zs.yard, biter = mk(cx, cz - 6), boss = Z.makeBoss(Zs, { x: cx + 7, z: cz }, () => .5, targetGroundY), far = mk(cx, cz - 18), corpse = mk(cx + 3, cz - 6); corpse.dead = true; corpse.state = 'dying';
+      boss.st = 'on'; G.targets.push(boss); const centre = mk(Zs.yard.cx, Zs.yard.cz); centre.st = 'out';
+      const d = q => Math.hypot(q.world3d.position[0] - Zs.yard.cx, q.world3d.position[2] - Zs.yard.cz), from = [d(biter), d(boss)];
+      biter.pendingIntrusion = true; Z.stepZombies(Zs, G.targets, 1 / 60, {});
+      const states = [biter.state, boss.state, far.state, corpse.state];
+      for (let i = 0; i < 40; i++) Z.stepZombies(Zs, G.targets, 1 / 60, {});
+      const moved = [d(biter) - from[0], d(boss) - from[1]];
+      for (let i = 0; i < 60; i++) Z.stepZombies(Zs, G.targets, 1 / 60, {});
+      const after = [biter.state, boss.state];
+      // 障害物の手前では止まる
+      reset({ phoenix: 1 }); Object.assign(Zs, { revived: false, hp: 10, lastDamageT: -Infinity });
+      const w = mk(cx, cz - 6); w.pendingIntrusion = true; Z.stepZombies(Zs, [w], 1 / 60, {}); const z0 = w.world3d.position[2];
+      Z.stepZombies(Zs, [w], .3, { isBlocked: () => true });
+      return { states, moved, after, blocked: w.world3d.position[2] - z0 };""")
+    check('不死鳥の復活で陣地の近くの敵(ボス含む)が吹き飛び、少し後に再接近する', knock['states'] == ['stun', 'stun', 'approach', 'dying'] and all(abs(m - 6) < 0.05 for m in knock['moved']) and knock['after'] == ['approach', 'approach'] and knock['blocked'] == 0, knock)
+    p.evaluate('__aim.zombie().revivedT = 1; __aim.zombie().phase = "playing"; __aim.test.updateHUD()')
+    check('復活した直後は大見出しで知らせる', p.inner_text('#zwave .zwT') == '不死鳥')
+    offers = ev("""reset({}); const all = Object.fromEntries(Z.UPGRADES.map(u => [u.id, u.max]));
+      Z.makeOffer(Zs); const n = new Set(Zs.offer).size;
+      Zs.noReload = true; let bad = 0; for (let i = 0; i < 200; i++) { Z.makeOffer(Zs); if (Zs.offer.some(id => id === 'mag' || id === 'reload')) bad++; } Zs.noReload = false;
+      Zs.upgrades = all; Z.makeOffer(Zs); return [n, bad, Zs.offer, Z.chooseUpgrade(Zs, 0)];""")
+    check('強化は重複なしの3択で、リロード無効時はリロード系を出さず、上限後は出ない', offers == [3, 0, None, None], offers)
+    vital = ev("""reset({}); Zs.hp = 30; Zs.offer = ['vital']; Z.chooseUpgrade(Zs, 0); return [Zs.hp, Zs.maxHp];""")
+    check('体力増強は最大HPを増やして全回復する', vital == [125, 125], vital)
+    p.evaluate("__aim.zombie().upgrades = {}; __aim.zombie().offer = ['mag', 'reload', 'crit']; G.ammo = 3; __aim.test.updateHUD()")
+    p.click('#zup button[data-up="0"]')
+    mag = p.evaluate('[G.ammo, __aim.test.weaponInfo().mag, __aim.test.WEAPONS.assault.mag]')
+    check('カードのクリックでも選べて、大容量マガジンは装弾数を増やし満タンにする', mag == [45, 45, 30], mag)
+    p.evaluate("__aim.zombie().offer = ['reload']; __aim.test.updateHUD(); __aim.pauseGame()")
+    p.keyboard.press('1')
+    paused = p.evaluate('!!__aim.zombie().offer')
+    p.evaluate("__aim.resumeGame(); __aim.test.stopLoop()"); p.keyboard.press('1')
+    reload = p.evaluate('__aim.test.weaponInfo().reload')
+    check('一時停止中は選べず、再開後に早業を取得するとリロードが速くなる', paused and abs(reload - 1.8 * 0.75) < 1e-9, (paused, reload))
+    # 実際の射撃経由でも、クリティカル表示と爆発弾が働くこと
+    p.evaluate("(() => { G.targets.length = 0; const Zs = __aim.zombie(); Object.assign(Zs.upgrades, { crit: 4, blast: 1 }); Zs.spawnTimer = 1e9; G.ammo = 30; G.reloadT = 0; })()")
+    zero_spread(p)
+    aimed, near = put_zombie(p, 0, -1), put_zombie(p, 1.2, -1)
+    look_at_part(p, aimed, 'body')
+    p.evaluate("(() => { window.__rnd = Math.random; Math.random = () => .01; })()")
+    fire(p)
+    p.evaluate("Math.random = window.__rnd")
+    shot = [p.inner_text('#feedback'), zinfo(p, aimed)['dead'], zinfo(p, near)['hp']]
+    check('射撃でクリティカルを表示し、撃破時の爆発が周囲に当たる', 'クリティカル' in shot[0] and shot[1] is True and shot[2] == 50, shot)
+    # 強化ごとの専用エフェクト
+    fxinfo = """(() => { __aim.test.updateHUD(); __aim.test.render(); const i = Aim3D.info(), el = document.querySelector('#zfx');
+      return { types: [...new Set(G.powerFx.map(v => v.type))].sort(), draws: i.powerFxDraws, shells: i.frostShells, screen: el.className, op: Number(el.style.opacity) }; })()"""
+    p.evaluate("(() => { G.targets.length = 0; G.powerFx = []; Object.assign(__aim.zombie().upgrades, { crit: 0, blast: 1, drain: 1, frost: 1, power: 0 }); G.ammo = 30; G.reloadT = 0; })()")
+    aimed, near = put_zombie(p, 0, -1), put_zombie(p, 1.2, -1)
+    look_at_part(p, aimed, 'body'); fire(p)
+    first = p.evaluate(fxinfo)
+    check('氷結弾の命中で氷片と画面の青い発光が出て、敵が凍った見た目になる', 'frost' in first['types'] and first['shells'] >= 1 and first['screen'] == 'frost' and first['op'] > 0, first)
+    look_at_part(p, aimed, 'head'); fire(p)
+    kill = p.evaluate(fxinfo)
+    check('撃破時に爆発弾の爆風と吸血の光球を描画し、画面の縁が赤く光る', kill['types'] == ['blast', 'drain', 'frost'] and kill['draws'] == len(p.evaluate('G.powerFx')) and kill['screen'] == 'drain', kill)
+    # 爆発弾の爆風は着弾時の爆発とは別物で、その設定を切っていても表示する
+    p.evaluate("(() => { G.targets.length = 0; G.powerFx = []; G.explosions = []; window.__hx = __aim.S.hitExplosion; __aim.S.hitExplosion = false; })()")
+    aimed = put_zombie(p, 0, -1)
+    look_at_part(p, aimed, 'head'); fire(p)
+    off = p.evaluate("(() => { __aim.test.render(); const r = [G.explosions.length, G.powerFx.filter(v => v.type === 'blast').length, Aim3D.info().powerFxDraws]; __aim.S.hitExplosion = window.__hx; return r; })()")
+    check('着弾時の爆発をオフにしても、爆発弾の爆風は表示する', off[0] == 0 and off[1] == 1 and off[2] >= 1, off)
+    p.evaluate("(() => { G.targets.length = 0; G.powerFx = []; const Zs = __aim.zombie(); Zs.upgrades.phoenix = 1; Zs.revived = false; Zs.hp = 1; Zs.lastDamageT = -Infinity; })()")
+    biter = put_zombie(p, 0, 7)
+    p.evaluate("(id) => { G.targets.find(v => v.id === id).pendingIntrusion = true; __aim.test.update(1/60); }", biter)
+    fire_bird = p.evaluate(fxinfo)
+    check('不死鳥の復活で炎の柱と翼を描画し、画面が橙に光る', fire_bird['types'] == ['phoenix'] and fire_bird['draws'] == 1 and fire_bird['screen'] == 'phoenix', fire_bird)
+    # 再生の途中と終わり際も描画できること（正面が真上の場合を含む）
+    mid = p.evaluate("""(() => { const out = [];
+      for (const life of [.7, .4, .03]) { G.powerFx = [['blast', { radius: 2.5 }], ['drain', { to: [0, 1.1, 7] }], ['frost', {}], ['phoenix', { forward: [0, 0, -1] }], ['phoenix', { forward: [0, 1, 0] }]].map(([type, extra]) => ({ type, position: [0, 0, 0], life, maxLife: 1, ...extra }));
+        __aim.test.render(); out.push(Aim3D.info().powerFxDraws); } return out; })()""")
+    check('各エフェクトは再生の途中から終わりまでエラーなく描画する', mid == [5, 5, 5] and not errs, (mid, errs))
+    step(p, 2)
+    gone = p.evaluate(fxinfo)
+    check('エフェクトは時間が経つと消える', gone['types'] == [] and gone['draws'] == 0 and gone['op'] == 0, gone)
+    capped = p.evaluate("(() => { for (let i = 0; i < 30; i++) addPowerFx('blast', [0, 0, 0], .5, { radius: 2.5 }); const n = G.powerFx.length; G.powerFx.push({ type: 'unknown', position: [0, 0, 0], life: 1, maxLife: 1 }); __aim.test.render(); return [n, Aim3D.info().powerFxDraws]; })()")
+    check('エフェクトは最大24件で、未知の種類は描画しない', capped == [24, 23], capped)
+    p.evaluate('__aim.test.endZombieSession()')
+    check('結果画面に獲得した強化を表示する', '早業' in p.inner_text('#zrTable') and not p.is_visible('#zup'), p.inner_text('#zrTable'))
+    p.click('#btnZRetry'); p.evaluate('__aim.test.stopLoop()')
+    check('再挑戦すると強化はリセットされる', p.evaluate('[Object.keys(__aim.zombie().upgrades).length, G.ammo]') == [0, 30])
+    check('エラーなし(強化)', not errs, errs)
+    close_ctx(ctx)
+
     # ================= J. 操作方法ガイド（2ページ） =================
     # 2026-12-22: ガイド追加(ad0539a)にテストが無くカバレッジ100%を下回っていたため追加。
     ctx, p, errs, reqs = new_page(b)
@@ -664,6 +837,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     p.click('#btnSettings'); p.click('#btnHowTo')
     opened = guide()
     p.click('#htNext'); second = guide()
+    listed = p.inner_text('#htUpgrades')
+    check('操作方法に強化の一覧と選び方がある', all(n in listed for n in p.evaluate('__aim.ZombieMode.UPGRADES.map(u => u.name)')) and '1・2・3' in p.inner_text('#htP2'), listed)
     p.click('#htPrev'); back = guide()
     p.click('#htClose')
     check('操作方法ガイドは開くと1ページ目で、次へ・前へ・閉じるが動く', opened == [True, True, False, '1 / 2'] and second == [True, False, True, '2 / 2'] and back == opened and not p.is_visible('#howto'), (opened, second, back))
