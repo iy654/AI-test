@@ -79,6 +79,26 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 #zdmg{position:fixed;inset:0;pointer-events:none;z-index:9;opacity:0;background:radial-gradient(circle at center,transparent 55%,rgba(200,20,10,.65) 100%)}
 #hud.zm #hL,#hud.zm #hR,#hud.zm #hB{display:none}
 #hud:not(.zm) #zHud{display:none}
+/* 操作方法ガイド */
+.kgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+.ki{display:flex;flex-wrap:wrap;align-items:center;gap:5px;background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:8px}
+.ki p{flex-basis:100%;margin:2px 0 0;font-size:12px;color:var(--dim);line-height:1.5}
+.kb{display:inline-block;min-width:30px;padding:4px 9px;text-align:center;font:700 13px monospace;color:#fff;background:linear-gradient(#444a36,#2b2f20);border:1px solid #6b7350;border-bottom-width:3px;border-radius:5px}
+.kb.ms{border-radius:12px}
+.mock{position:relative;height:70px;background:linear-gradient(#2d3a2a,#3b3626);border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.mock.tall{height:120px;background:linear-gradient(#6d8fb0 0%,#9db6c4 55%,#6b6a3e 55%,#4e4a2c 100%)}
+.mock.night{background:linear-gradient(#02040b 0%,#17233d 55%,#2a2b1d 55%,#1a1a12 100%)}
+.mockbar{position:absolute;background:rgba(10,12,7,.75);border:1px solid var(--line);padding:3px 8px;font:11px monospace;border-radius:3px;color:var(--ink);white-space:nowrap}
+.tgt{position:absolute;bottom:8px;width:26px;height:64px;transform:translateX(-50%)}
+.tgt i{position:absolute;left:5px;top:0;width:16px;height:16px;border-radius:50%;background:#687568}
+.tgt u{position:absolute;left:0;top:18px;width:26px;height:44px;background:#687568;border-radius:3px}
+.hpb{position:absolute;left:50%;top:6px;width:40px;height:5px;margin-left:-20px;background:linear-gradient(90deg,#91cf66 70%,#34372c 70%);border:1px solid #7c8068}
+.drn{position:absolute;width:34px;height:10px;background:#333;border-radius:5px;box-shadow:-14px -4px 0 -2px #555,14px -4px 0 -2px #555,0 0 8px #5ee0ff}
+.zom{position:absolute;bottom:10px;width:20px;height:56px;background:#4d6b3a;border-radius:8px 8px 3px 3px;transform:translateX(-50%)}
+.zom::before{content:"";position:absolute;left:5px;top:9px;width:4px;height:4px;background:#f33;box-shadow:7px 0 #f33}
+.zhud{position:absolute;left:50%;top:5px;transform:translateX(-50%);background:rgba(10,12,7,.7);border:1px solid var(--line);padding:3px 10px;font:700 11px monospace;text-align:center}
+.zhud .zb{height:6px;background:#34372c;border-radius:3px;margin:2px 0}.zhud .zb i{display:block;width:100%;height:100%;background:linear-gradient(90deg,#c0392b,#e67e22);border-radius:3px}
+.zhud small{font-weight:400;font-size:10px;color:var(--dim)}
 @media(max-width:560px){.modes{grid-template-columns:repeat(2,1fr)}.card{padding:14px}.slider{grid-template-columns:100px 1fr 44px}}
 </style>
 </head>
@@ -169,6 +189,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 <div id="settings" class="screen hidden">
  <div class="card">
   <h1>設定</h1>
+  <div class="row" style="margin-top:6px"><button id="btnHowTo">📖 操作方法</button></div>
   <!-- 2026-12-14: ドローン設定はメインメニューへ移動。旧設定位置のUIは操作対象から外した理由を記録して保持。 -->
   <!--
   <h2>ドローン型標的（旧配置）</h2>
@@ -199,6 +220,47 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
   <div class="slider"><span>照準の太さ</span><input type="range" id="sCrossThickness" min="1" max="6" step="1"><output id="oCrossThickness"></output></div>
   <label class="f" style="max-width:200px">照準色<select id="sCrossColor"><option value="#e8f06a">黄緑</option><option value="#ffffff">白</option><option value="#ff9a3c">橙</option><option value="#5ee0ff">水色</option><option value="#ff5a5a">赤</option></select></label>
   <div class="row"><button class="primary" id="btnSettingsClose">閉じる</button></div>
+ </div>
+</div>
+
+<div id="howto" class="screen hidden" style="z-index:45">
+ <div class="card">
+  <h1>操作方法 <span id="htPage" class="note" style="letter-spacing:0">1 / 2</span></h1>
+  <div id="htP1">
+   <h2>キーボード</h2>
+   <div class="kgrid">
+    <div class="ki"><span class="kb">W</span><span class="kb">A</span><span class="kb">S</span><span class="kb">D</span><p>前後左右に移動</p></div>
+    <div class="ki"><span class="kb">Shift</span><p>低速移動（ゾンビモードの待機中は長押しでウェーブをスキップ）</p></div>
+    <div class="ki"><span class="kb">Space</span><p>ジャンプ</p></div>
+    <div class="ki"><span class="kb">Ctrl</span><span class="kb">C</span><p>しゃがみ（移動が遅くなる）</p></div>
+    <div class="ki"><span class="kb">R</span><p>リロード（設定で有効時）</p></div>
+    <div class="ki"><span class="kb">V</span><p>射撃モード切替 AUTO / SEMI（連射できる武器のみ）</p></div>
+    <div class="ki"><span class="kb">Esc</span><p>一時停止 / 再開</p></div>
+   </div>
+   <h2>マウス</h2>
+   <div class="kgrid">
+    <div class="ki"><span class="kb ms">🖱 移動</span><p>視点操作（左右は360度、上下は約89度）</p></div>
+    <div class="ki"><span class="kb ms">左クリック</span><p>射撃（長押しで連射）</p></div>
+    <div class="ki"><span class="kb ms">右クリック</span><p>ADS（スコープを覗く）</p></div>
+   </div>
+   <h2>画面右下の表示</h2>
+   <div class="mock"><div class="mockbar" style="right:8px;bottom:34px;color:#9f9">FPS 60</div><div class="mockbar" style="right:8px;bottom:8px">射撃: <b>AUTO</b> ／ 9 / 30 ／ 12m ／ 視点 356°・左長押し・右クリックADS・Rリロード・V切替</div></div>
+   <div class="note">下段が射撃状態（モード／残弾／距離／視点角度）、その上の緑文字がFPS（描画の滑らかさ）です。</div>
+  </div>
+  <div id="htP2" class="hidden">
+   <h2>🎯 射撃訓練（AIM練習モード）</h2>
+   <div class="note">フリック・トラッキング・反応速度・精密射撃の4種から選び、制限時間内のスコアと命中率を競います。武器・難易度・標的の動きはメニューで変更できます。結果画面に改善ポイントが表示されます。</div>
+   <h2>🧍 地面型標的</h2>
+   <div class="mock tall"><div class="tgt" style="left:18%"><i></i><u></u></div><div class="tgt" style="left:50%"><i></i><u></u></div><div class="tgt" style="left:78%"><i></i><u></u></div><div class="hpb" style="left:50%"></div></div>
+   <div class="note">地面に立つ人型の標的です。頭部・胴体など命中部位でスコアが変わり、頭上のHPバーがなくなると撃破です。「標的移動」で固定／水平移動／水平移動＋動作を選べ、色も変更できます。</div>
+   <h2>🛸 ドローン型標的</h2>
+   <div class="mock tall"><div class="drn" style="left:25%;top:22%"></div><div class="drn" style="left:68%;top:40%"></div></div>
+   <div class="note">空中を飛ぶ標的です。メニューで有効化し、同時出現数と動き（自由形・一定移動型・ランダム）を選べます。上下方向の視点移動と偏差撃ちが必要です。</div>
+   <h2>🧟 ゾンビモード</h2>
+   <div class="mock tall night"><div class="zhud">HP 100 / 100<div class="zb"><i></i></div><small>WAVE 1　撃破 0　残り 8体　生存 0.0秒</small></div><div class="zom" style="left:20%"></div><div class="zom" style="left:60%"></div><div class="zom" style="left:82%"></div></div>
+   <div class="note">夜の野外で中央の陣地を守る防衛サバイバルです。360度の外周からゾンビが迫り、陣地に入られるとHPが減ります。ウェーブをクリアするとHPが全回復し、ボスが登場するウェーブもあります。画面端の矢印で敵と被弾の方向を確認できます。HPが0でゲームオーバーです。</div>
+  </div>
+  <div class="row"><button id="htPrev" class="hidden">← 前のページ</button><button id="htNext">次のページ →</button><button class="primary" id="htClose">閉じる</button></div>
  </div>
 </div>
 
@@ -481,7 +543,8 @@ function updatePlayer(dt) {
   const keys=G.keys, forward=(keys.w?1:0)-(keys.s?1:0), strafe=(keys.d?1:0)-(keys.a?1:0), len=Math.hypot(forward,strafe)||1, yaw=viewYawDegrees()*Math.PI/180, speed=(keys.shift?3.0:5.2)*(keys.control||keys.c?0.48:1);
   if(forward||strafe){
     const f=forward/len,r=strafe/len,b=areaBounds(),xStep=(Math.sin(yaw)*f+Math.cos(yaw)*r)*speed*dt,zStep=(-Math.cos(yaw)*f+Math.sin(yaw)*r)*speed*dt;
-    const fold=G.gameMode==='zombie'?(v,lo,hi)=>Math.min(hi,Math.max(lo,v)):(v,lo,hi)=>{const span=hi-lo,period=2*span,q=((v-lo)%(2*span)+2*span)%(2*span);return q<=span?lo+q:hi-(q-span);}; // 陣地内ではクランプ(境界で停止)。AIM練習は従来の折り返し
+    // 境界(青枠)では両モードともクランプして停止する。旧AIM練習の「折り返し」は壁に押し付けると内外を往復してがくがくするため廃止。
+    const fold=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
     const x0=G.player.x,z0=G.player.z,x1=fold(x0+xStep,b.x0,b.x1),z1=fold(z0+zStep,b.z0,b.z1);
     const blocked=(x,z)=>!!(Aim3D?.isPlayerBlocked&&Aim3D.isPlayerBlocked(x,7+z));
     if(!blocked(x1,z1)){G.player.x=x1;G.player.z=z1;}
@@ -1323,6 +1386,14 @@ $('btnZBack').addEventListener('click', () => setGameMode('aim'));
 $('btnZSettings').addEventListener('click', () => { $('settings').classList.remove('hidden'); });
 $('btnZReset').addEventListener('click', () => { G.confirmTarget = 'zombie'; $('confirmTitle').textContent = 'ゾンビ記録の削除'; $('confirmText').textContent = 'ゾンビモードの記録のみを削除します（AIM練習の記録は削除されません）。元に戻せません。'; $('confirm').classList.remove('hidden'); });
 $('btnSettings').addEventListener('click', () => { $('settings').classList.remove('hidden'); });
+(function(){ // 操作方法ガイド(2ページ)
+  let pg = 1;
+  const show = n => { pg = n; $('htP1').classList.toggle('hidden', n !== 1); $('htP2').classList.toggle('hidden', n !== 2); $('htPrev').classList.toggle('hidden', n !== 2); $('htNext').classList.toggle('hidden', n !== 1); $('htPage').textContent = n + ' / 2'; $('howto').scrollTop = 0; };
+  $('btnHowTo').addEventListener('click', () => { show(1); $('howto').classList.remove('hidden'); });
+  $('htNext').addEventListener('click', () => show(2));
+  $('htPrev').addEventListener('click', () => show(1));
+  $('htClose').addEventListener('click', () => $('howto').classList.add('hidden'));
+})();
 $('btnSettingsClose').addEventListener('click', () => { $('settings').classList.add('hidden'); if (G.paused) $('pause').classList.remove('hidden'); });
 $('btnPauseSettings').addEventListener('click', () => { $('pause').classList.add('hidden'); $('settings').classList.remove('hidden'); });
 $('btnResume').addEventListener('click', resumeGame);
@@ -1429,7 +1500,7 @@ window.__aim = {
   resize();refreshMenu();if(!window.Aim3D||!Aim3D.supported){$('graphicsError').classList.remove('hidden');$('btnStart').disabled=true;$('btnZStart').disabled=true;}else{$('btnStart').disabled=false;$('btnZStart').disabled=false;render();}
 })();
 </script>
-<div id="fpsMeter" style="position:fixed;left:8px;top:8px;z-index:99999;padding:2px 8px;font:700 12px/1.6 monospace;color:#9f9;background:rgba(0,0,0,.55);border-radius:4px;pointer-events:none">FPS --</div>
+<div id="fpsMeter" style="position:fixed;right:10px;bottom:46px;z-index:99999;padding:2px 8px;font:700 12px/1.6 monospace;color:#9f9;background:rgba(0,0,0,.55);border-radius:4px;pointer-events:none">FPS --</div>
 <script>/* FPS表示(画面左上): 0.5秒ごとに更新 */(function(){const el=document.getElementById("fpsMeter");let f=0,t=performance.now();(function tick(){f++;const n=performance.now();if(n-t>=500){const v=f*1000/(n-t);el.textContent="FPS "+v.toFixed(0);el.style.color=v>=50?"#9f9":v>=30?"#fd6":"#f87";f=0;t=n;}requestAnimationFrame(tick);})();})();</script>
 </body>
 </html>
