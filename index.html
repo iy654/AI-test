@@ -120,9 +120,8 @@ body:has(#settings:not(.hidden)) #zSkills{display:none}
 #zboss.guard .zbN{color:#cfe4ff}
 #zboss.guard .zbBar{border-color:#cfe4ff;box-shadow:0 0 12px rgba(150,200,255,.8)}
 #zboss.guard .zbBar i{background:linear-gradient(#c8d4e4,#5d6b80)}
-#zFence{left:12px;top:12px;width:112px;white-space:nowrap;text-align:center;font-size:11px}
-#zFenceMap{width:52px;height:52px;margin:8px auto 6px;border:6px solid #7ac74f;position:relative}
-#zFenceMap:after{content:"";position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#fff}
+#zFence{left:12px;top:12px;white-space:nowrap;text-align:center;font-size:11px}
+#zFenceMap{display:block;width:min(180px,28vh);height:min(180px,28vh);margin:0 auto 4px}
 #zGear{right:12px;bottom:74px;min-width:190px}
 #zGear div{opacity:.55;white-space:nowrap}
 #zGear div.sel{opacity:1;color:#ffe45e;font-weight:700}
@@ -196,7 +195,7 @@ body:has(#settings:not(.hidden)) #zSkills{display:none}
   <div id="hR" class="box">残り時間<br><span class="big" id="hTime">60.0</span> 秒</div>
   <div id="hB" class="box"><span id="hCfg"></span></div>
   <div id="ready" class="box">射撃: <b id="hReady">READY</b> <span id="hAmmo" style="opacity:.85"></span><span id="hControls" style="opacity:.75"></span></div>
-  <div id="zFence" class="box"><div>柵の耐久</div><div id="zFenceMap"></div><div id="zFenceNum"></div></div>
+  <div id="zFence" class="box"><canvas id="zFenceMap" width="360" height="360" aria-label="レーダー: 敵の位置と柵の耐久"></canvas><div id="zFenceNum"></div></div>
   <div id="zGear" class="box"></div>
   <div id="zHud" class="box"><div id="zStage"></div><div>HP <span id="zHpNum">100 / 100</span></div><div id="zHpBar"><div id="zHpFill"></div></div><div id="zFTop"><div id="zFLabel"></div><div id="zFBar"><i id="zFPlusBg"></i><i id="zFBase"></i><i id="zFPlus"></i></div></div>
    <div class="zrow"><span>WAVE <b id="zWave">1</b></span><span>撃破 <b id="zKills">0</b></span><span>残り <b id="zRemain">0</b>体</span><span>残存 <b id="zAlive">0</b></span><span>生存 <b id="zTime">0.0</b>秒</span></div><div id="zUpList"></div></div>
@@ -1230,7 +1229,45 @@ function updateZombieHUD() {
   updateWeaponHUD();
 }
 
-// 右下の装備表示（主武器・副武器・手榴弾）と左上の柵の耐久図
+// 左上のレーダー（FPSのミニマップ風）: 自分が中心で画面の上が正面。柵は耐久の色、敵は赤点。範囲外の敵は円の縁に小さく出す。
+const RADAR_RANGE = 11; // 中心から縁までの距離(m)。陣地(一辺8m)のどこに立っても柵全体が円に収まる
+function drawZombieRadar(Zs) {
+  const cv = $('zFenceMap'), g = cv.getContext('2d'), c = cv.width / 2, R = c - 4, k = R / RADAR_RANGE, cam = cameraOpts();
+  const px = G.player.x, pz = 7 + G.player.z;
+  const at = (x, z) => { const b = Aim3D.bearing([x, 0, z], cam), d = Math.hypot(x - px, z - pz) * k; return [c + Math.sin(b) * d, c - Math.cos(b) * d, d, b]; };
+  const circle = (x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); };
+  g.clearRect(0, 0, cv.width, cv.height);
+  g.fillStyle = 'rgba(12,20,14,.82)'; circle(c, c, R); g.fill();
+  g.strokeStyle = 'rgba(190,220,180,.22)'; g.lineWidth = 2;
+  circle(c, c, R / 2); g.stroke();
+  g.beginPath(); g.moveTo(c - R, c); g.lineTo(c + R, c); g.moveTo(c, c - R); g.lineTo(c, c + R); g.stroke();
+  g.fillStyle = 'rgba(255,255,255,.1)'; g.beginPath(); g.moveTo(c, c); g.arc(c, c, R, -Math.PI * 3 / 4, -Math.PI / 4); g.fill(); // 視界のおおよその向き
+  const f = Zs.fence;
+  if (f) {
+    const h = ZombieMode.CFG.yardSide / 2, { cx, cz } = Zs.yard;
+    const nw = at(cx - h, cz - h), ne = at(cx + h, cz - h), sw = at(cx - h, cz + h), se = at(cx + h, cz + h);
+    [[nw, sw], [ne, se], [nw, ne], [sw, se]].forEach(([p, q], i) => { // 辺の順は fence.hp と同じ: 西・東・北・南
+      const r = f.hp[i] / f.max;
+      g.strokeStyle = r <= 0 ? '#7a1c1c' : r > .6 ? '#7ac74f' : r > .3 ? '#e6b32e' : '#ff7a2d';
+      g.lineWidth = r <= 0 ? 4 : 10; g.setLineDash(r <= 0 ? [8, 10] : []);
+      g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke();
+    });
+    g.setLineDash([]);
+  }
+  for (const t of G.targets) {
+    if (t.targetType !== 'zombie' || t.dead || t.st === 'out') continue;
+    let [x, y, d, b] = at(t.world3d.position[0], t.world3d.position[2]);
+    const boss = t === Zs.boss, out = d > R - 10;
+    if (out) { x = c + Math.sin(b) * (R - 10); y = c - Math.cos(b) * (R - 10); }
+    g.fillStyle = '#ff2a1a'; circle(x, y, boss ? 17 : out ? 6 : 9); g.fill();
+    g.strokeStyle = boss ? '#fff' : '#000'; g.lineWidth = boss ? 4 : 2; g.stroke();
+  }
+  g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 3; // 自分（常に上向き）
+  g.beginPath(); g.moveTo(c, c - 17); g.lineTo(c + 12, c + 12); g.lineTo(c, c + 5); g.lineTo(c - 12, c + 12); g.closePath(); g.stroke(); g.fill();
+  g.strokeStyle = '#8fa886'; g.lineWidth = 4; circle(c, c, R); g.stroke();
+}
+
+// 右下の装備表示（主武器・副武器・手榴弾）と左上のレーダー
 function updateZombieGear(Zs) {
   const rows = [ZC.weapon, ZC.subWeapon].map((id, i) => {
     const sel = i === (G.zSlot || 0), mag = ZombieMode.weaponStats(Zs, WEAPONS[id]).mag, ammo = sel ? G.ammo : G.zAmmo[i] == null ? mag : G.zAmmo[i];
@@ -1238,6 +1275,7 @@ function updateZombieGear(Zs) {
   }).join('') + '<div class="nade">[G] 手榴弾 × ' + Zs.grenades + '</div>';
   const gear = $('zGear'); if (gear.dataset.sig !== rows) { gear.dataset.sig = rows; gear.innerHTML = rows; }
   const f = Zs.fence; $('zFence').style.display = f ? '' : 'none'; $('zFTop').style.display = f ? '' : 'none';
+  drawZombieRadar(Zs);
   if (!f) return;
   // 上部の柵バー: 4辺の平均。木の色が元の耐久、白い区切りより右の鉄色が補強で増えた分
   const base = ZombieMode.CFG.fenceHp, avg = f.hp.reduce((s, v) => s + v, 0) / f.hp.length, plus = f.max - base, pc = v => (v / f.max * 100).toFixed(1) + '%';
@@ -1245,9 +1283,6 @@ function updateZombieGear(Zs) {
   $('zFBase').style.width = pc(Math.min(avg, base));
   $('zFPlusBg').style.display = $('zFPlus').style.display = plus > 0 ? '' : 'none';
   $('zFPlusBg').style.left = $('zFPlus').style.left = pc(base); $('zFPlusBg').style.width = pc(plus); $('zFPlus').style.width = pc(Math.max(0, avg - base));
-  const col = h => h <= 0 ? '#3a0b0b' : h / f.max > .6 ? '#7ac74f' : h / f.max > .3 ? '#e6b32e' : '#e5432d', map = $('zFenceMap');
-  [map.style.borderLeftColor, map.style.borderRightColor, map.style.borderTopColor, map.style.borderBottomColor] = f.hp.map(col);
-  map.style.transform = 'rotate(' + (-viewYawDegrees()) + 'deg)'; // 画面の上が常に正面になるよう回す
   const broken = f.hp.filter(h => h <= 0).length;
   $('zFenceNum').textContent = broken ? broken + '辺が倒壊' : '最弱 ' + Math.ceil(Math.min(...f.hp)) + ' / ' + f.max;
 }
