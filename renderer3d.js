@@ -436,12 +436,26 @@ function drawZombie(t,p,lod){const rig=zombieRig(t),v=t.zombie.variant,bp=t.zomb
   else{// バーサーカー: 黒焦げの肌・燃える亀裂・巨大な角・赤熱する目
    ellipsoid(T[0],T[1]-.02*s,T[2]+.1*s,.19*s,.23*s,.045*s,[.34,.38,.46],5,9);// 硬化した装甲板(防御上昇の目印)
    for(const a of rig.arms){const q=at(a.sh);ellipsoid(q[0]+a.side*.03*s,q[1]+.02*s,q[2],.13*s,.09*s,.13*s,[.4,.45,.54],4,7);}
-   for(const sd of [-1,1]){zSeg([H[0]+sd*hr*.5,H[1]+hr*.7,H[2]],[H[0]+sd*hr*1.5,H[1]+hr*1.5,H[2]-hr*.1],.05*s,.02*s,bone);zSeg([H[0]+sd*hr*1.5,H[1]+hr*1.5,H[2]-hr*.1],[H[0]+sd*hr*1.3,H[1]+hr*2.5,H[2]+hr*.3],.02*s,.004*s,bone);ball(H[0]+sd*.05*s,H[1]+.02*s,H[2]+hr*.88,.032*s,[1,.7,.15],4,6);}
+   for(const sd of [-1,1]){ball(H[0]+sd*.05*s,H[1]+.02*s,H[2]+hr*.88,.032*s,[1,.7,.15],4,6);}
    for(const a of rig.arms){const q=at(a.sh);sp([q[0]+a.side*.06*s,q[1]+.03*s,q[2]],[q[0]+a.side*.18*s,q[1]+.3*s,q[2]-.06*s],.04);}
    for(let i=0;i<3;i++)sp([T[0],T[1]+.18*s-i*.12*s,T[2]-.1*s],[T[0],T[1]+.3*s-i*.12*s,T[2]-.3*s],.035);
    for(const [dx,dy,rx,ry] of [[0,.1,.015,.2],[-.1,0,.012,.14],[.1,-.05,.012,.16],[0,-.15,.02,.1]])ellipsoid(T[0]+dx*s,T[1]+dy*s,T[2]+.125*s,rx*s,ry*s,.01*s,glow,3,6);
-   ellipsoid(H[0],H[1]-.05*s,H[2]+.1*s,.05*s,.012*s,.012*s,glow,3,6);}}
+   ellipsoid(H[0],H[1]-.05*s,H[2]+.1*s,.05*s,.012*s,.012*s,glow,3,6);}
+  // 頭の角(全形態)。予告中は赤熱して伸び、撃った直後は折れた根元だけになって生え直す。
+  const wind=t.zombie.drillWind>0,grow=wind?1.25:Math.max(.12,1-(t.zombie.hornT||0)/1.8),size=(bp===3?1.25:1)*hr*2.1;
+  for(const sd of [-1,1]){const base=[H[0]+sd*hr*.6,H[1]+hr*.65,H[2]],c=wind?[1,.42,.12]:bone,at2=(x,y,z)=>[base[0]+sd*x*size*grow,base[1]+y*size*grow,base[2]+z*size*grow];
+   const A=at2(.55,.3,0),B=at2(.75,.78,.15),C=at2(.6,1.2,.42);zSeg(base,A,.075*s,.055*s,[.34,.24,.18]);zSeg(A,B,.055*s,.032*s,c);zSeg(B,C,.032*s,.004*s,c);meta.horns+=grow>.9?1:0;}}
  targetFrame=null;}
+// 飛んでいく角: 頭の角と同じ反った形のまま、進行方向に対して横向きに回転する(正面からでも角の形が見える)。
+// pt(x,y,d): x,y は角の形の平面、d は進行方向のずれ。
+function flyingHorn(g,time){const p=g.position,v=g.velocity,l=Math.hypot(...v),u=v.map(x=>x/l),sl=Math.hypot(u[0],u[2]),e=[-u[2]/sl,0,u[0]/sl],n=[u[1]*e[2]-u[2]*e[1],u[2]*e[0]-u[0]*e[2],u[0]*e[1]-u[1]*e[0]];
+ const pt=(x,y,d,w)=>{const c=Math.cos(w),s=Math.sin(w),a=x*c-y*s,b=x*s+y*c;return[p[0]+u[0]*d+e[0]*a+n[0]*b,p[1]+u[1]*d+e[1]*a+n[1]*b,p[2]+u[2]*d+e[2]*a+n[2]*b];};
+ const path=[[-.45,-.55,0,.15],[.08,-.27,.04,.125],[.34,.17,.1,.085],[.28,.55,.18,.045],[.04,.78,.28,.004]],spin=time*13;
+ for(let i=0;i<path.length-1;i++){const[x0,y0,d0,r0]=path[i],[x1,y1,d1,r1]=path[i+1];
+  zSeg(pt(x0,y0,d0,spin),pt(x1,y1,d1,spin),r0,r1,i?[1,.97,.82]:[.62,.34,.2]);}
+ for(const[x,y,d,r]of path.slice(1,4)){const q=pt(x,y,d,spin);ball(q[0],q[1],q[2],r*1.1,[.62,.34,.18],3,7);}// 節
+ for(let i=1;i<=6;i++){const q=pt(Math.sin(i*2.4)*.16,Math.cos(i*1.7)*.16,-i*.45,spin);ball(q[0],q[1],q[2],.05-i*.006,[1,.45,.08],3,5);}// 火花の尾
+}
 // 2026-12-21 ゾンビモードの陣地小物（夜のみ・見た目専用で判定/遮蔽なし）: 陣地外周の木柵と、周囲の墓石。AIM練習(昼)では描かない。
 function yardProps(o){const q=o.boundary,zo=7,x0=q.x0-.6,x1=q.x1+.6,z0=zo+q.z0-.6,z1=zo+q.z1+.6,wood=[.20,.15,.11],wood2=[.15,.11,.08],stone=[.30,.32,.36],moss=[.17,.24,.16];let n=0;
  const post=(x,z)=>{const g=groundY(x,z);box(x,g+.45,z,.09,.9,.09,wood);n++;};
@@ -580,7 +594,7 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
  targetFrame=null;}
  */
  // Heads and torsos are separate world-space meshes; local vertical dimensions are shared with humanRegions().
- meta.targetShadows=0;meta.frostShells=0;meta.yardProps=0;meta.zombieLod=0;meta.special=0;meta.grenades=0;
+ meta.targetShadows=0;meta.frostShells=0;meta.yardProps=0;meta.zombieLod=0;meta.special=0;meta.grenades=0;meta.drills=0;meta.drillAims=0;meta.horns=0;
  a.length=0;if(o.night&&o.boundary)yardProps(o);for(const t of o.targets||[]){if(t.targetType==='drone')continue;const p=t.position,r=t.radius,projection=projectPoint(p,o);if(!projection.visible)continue;if(t.targetType==='zombie'){drawZombie(t,p,projection.depth>ZLOD_DIST||o.quality==='low');if(t.zombie.type)meta.special++;if(t.frost){drawFrostShell(p);meta.frostShells++;}meta.zombieLod+=projection.depth>ZLOD_DIST||o.quality==='low'?1:0;continue;}const targetGround=groundY(p[0],p[2]);ellipsoid(p[0],targetGround+.024,p[2],r*.62,.012,r*.25,[.105,.12,.095],2,12);meta.targetShadows++;
    const shape=t.humanShape||{height:1.7,headCenter:.90,bodyCenter:.38,headRadius:.10,torsoWidth:.32,torsoHeight:.78,torsoDepth:.18,crouchHeadDrop:.22,crouchBodyDrop:.08,crouchTorsoShorten:.34},fade=Math.max(.015,Math.min(1,t.alpha??1)),motion=t.humanMotion||{},crouch=Math.max(0,Math.min(1,motion.crouchBlend||0)),offset=motion.offset||0,size=shape.height*fade,ground=-.12+.1*Math.sin(p[0]*.12+p[2]*.04)+.05*Math.cos(p[0]*.24-p[2]*.07),headR=shape.headRadius*size,torsoW=shape.torsoWidth*size,torsoH=shape.torsoHeight*size*(1-shape.crouchTorsoShorten*crouch),torsoD=shape.torsoDepth*size,bodyY=p[1]+offset+size*(shape.bodyCenter-shape.crouchBodyDrop*crouch),headY=p[1]+offset+size*(shape.headCenter-shape.crouchHeadDrop*crouch);
     const selectedColor=targetColorFromHex(o.targetColor),bodyColor=selectedColor.map(v=>Math.min(1,v*.82)),headColor=selectedColor.map(v=>Math.min(1,v*1.45));
@@ -600,6 +614,13 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
    for(const side of [-1,1])for(const fore of [-1,1]){const x=p[0]+side*.29*s,z=p[2]+fore*.22*s;box((p[0]+x)/2,p[1]-.015*s,(p[2]+z)/2,.42*s,.055*s,.055*s,[.28,.32,.32]);cyl(x,p[1]+.085*s,z,.125*s,.05*s,[.15,.18,.18]);ellipsoid(x,p[1]+.15*s,z,.13*s,.014*s,.03*s,[.48,.54,.51],3,8);ball(x,p[1]-.02*s,z,.045*s,side===fore?[.94,.36,.12]:[.12,.72,.88],5,8);}
    box(p[0],p[1]-.16*s,p[2],.22*s,.045*s,.16*s,[.12,.15,.16]);billboardHpBar(p[0],p[1]+(t.radius||.43)*1.35*s,p[2],t.radius||.43,t.trackHp,t.trackHpMax,s,b);targetFrame=null;}
  for(const g of o.grenades||[]){const[x,y,z]=g.position;ellipsoid(x,y,z,.09,.11,.09,[.16,.24,.10],6,9);ball(x,y+.12,z,.035,[.6,.62,.66],4,6);if(Math.floor(g.fuse*10)%2===0)ball(x,y+.16,z,.04,[1,.12,.06],4,6);meta.grenades++;}
+ // ボスの角ドリル: 予告中は地面に赤い線と角の光。狙いが固定されると線が明るくなる。
+ for(const m of o.drillAims||[]){const f=m.from,c=m.locked?[1,.12,.08]:[.62,.10,.10];ball(f[0],f[1]+2.2,f[2],m.locked?.24:.16,[1,.45,.1],6,8);
+  for(const to of m.to){const dx=to[0]-f[0],dz=to[2]-f[2],l=Math.hypot(dx,dz)||1,ux=dx/l,uz=dz/l,w=m.locked?.13:.07,y=to[1]-1.14,ex=to[0]+ux*2.5,ez=to[2]+uz*2.5;
+   quad(P(f[0]-uz*w,y,f[2]+ux*w),P(f[0]+uz*w,y,f[2]-ux*w),P(ex+uz*w,y,ez-ux*w),P(ex-uz*w,y,ez+ux*w),c);meta.drillAims++;}}
+ if((o.drills||[]).length){// 夜でも見えるように、角だけ自己発光させて別に描く
+  const first=a.length;targetFrame=null;for(const g of o.drills){flyingHorn(g,o.time||0);meta.drills++;}
+  const data=new Float32Array(a.slice(first));gl.uniform3f(L.emissive,.42,.34,.2);gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,data);gl.drawArrays(gl.TRIANGLES,env,data.length/11);gl.uniform3f(L.emissive,0,0,0);a.length=first;}
  if(a.length){const td=new Float32Array(a);gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,td);gl.drawArrays(gl.TRIANGLES,env,td.length/11);a.length=0;}if(map==="burnt"||map==="city")drawFires(o);drawHitExplosions(o);drawDeathFx(o);drawPowerFx(o);drawTracers(o,b);gl.clear(gl.DEPTH_BUFFER_BIT);
  // FPSのビューモデルはワールドカメラと分離し、旋回・上下視点移動でも画面右下に固定する
  const vmFov=2*Math.atan(Math.tan((o.baseFov||90)*Math.PI/360)/(w/h)),vm=mult(persp(vmFov,w/h,.1,420),view([0,0,0],[0,0,-1]));gl.uniformMatrix4fv(L.m,false,vm);gl.uniform3f(L.cameraPos,0,0,0);gl.uniform1f(L.weaponPass,1);

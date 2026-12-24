@@ -402,7 +402,7 @@ body:has(#settings:not(.hidden)) #zSkills{display:none}
    <div class="note">空中を飛ぶ標的です。メニューで有効化し、同時出現数と動き（自由形・一定移動型・ランダム）を選べます。上下方向の視点移動と偏差撃ちが必要です。</div>
    <h2>🧟 ゾンビモード</h2>
    <div class="mock tall night"><div class="zhud">HP 100 / 100<div class="zb"><i></i></div><small>WAVE 1　撃破 0　残り 8体　生存 0.0秒</small></div><div class="zom" style="left:20%"></div><div class="zom" style="left:60%"></div><div class="zom" style="left:82%"></div></div>
-   <div class="note">夜の野外で中央の陣地を守る防衛サバイバルです。360度の外周からゾンビが迫り、陣地に入られるとHPが減ります。ウェーブをクリアするとHPが全回復し、ボスが登場するウェーブもあります。画面端の矢印で敵と被弾の方向を確認できます。HPが0でゲームオーバーです。</div>
+   <div class="note">夜の野外で中央の陣地を守る防衛サバイバルです。360度の外周からゾンビが迫り、陣地に入られるとHPが減ります。ウェーブをクリアするとHPが全回復し、ボスが登場するウェーブもあります。ボスは柵を飛び越える角のドリルを撃ってきます。地面の赤い線を見て、横移動やしゃがみ（C）で避けてください。画面端の矢印で敵と被弾の方向を確認できます。HPが0でゲームオーバーです。</div>
    <h2>⬆ ウェーブ間の強化（ゾンビモード）</h2>
    <div class="note">ウェーブをクリアすると、強化が3つ表示されます。画面が少し暗くなってマウスカーソルが出るので、カードをクリックするか、キーの 1・2・3 で1つ選んでください。選んでいる間は視点・移動・射撃が止まります。取得した強化は画面左下にアイコンで表示され、選択中や一時停止中（Esc）にカーソルを合わせると詳しい内容を確認できます。選ぶとすぐ次のウェーブが始まります。効果はそのプレイ中ずっと続き、同じ強化は上限まで重ねられます。「早業」「大容量マガジン」はリロードが有効な場合だけ出ます。</div>
    <div class="note"><b>大群イベント</b>: ウェーブ2以降、たまに「WARNING」の表示と黄色い矢印が出て、矢印の方向から大量の敵がまとまって押し寄せます（ボスのウェーブでは起きません）。爆発弾でまとめて倒すチャンスです。</div>
@@ -628,7 +628,7 @@ function trackingContact(t,camera,ray){
 }
 function targetYaw(t){return Number(t?.yaw??t?.worldMove?.yaw??0)||0;}
 // ゾンビの姿勢情報。描画(renderer3d.js)と当たり判定(humanRegions)が同じ zombieRig() に渡す。
-function zombiePayload(t){return t.targetType==='zombie'?{type:t.type,helmet:t.helmet,state:t.state,stateT:t.stateT,attackLength:t.attackLength,dyingT:t.dyingT,dyingDuration:ZombieMode.CFG.dyingDuration,stagger:t.stagger,turnVel:t.turnVel,idleT:t.idleT,runner:t.runner,walkPhase:t.walkPhase,variant:t.variant,boss:t.boss?t.bossPhase:0}:undefined;}
+function zombiePayload(t){return t.targetType==='zombie'?{type:t.type,helmet:t.helmet,state:t.state,stateT:t.stateT,attackLength:t.attackLength,dyingT:t.dyingT,dyingDuration:ZombieMode.CFG.dyingDuration,stagger:t.stagger,turnVel:t.turnVel,idleT:t.idleT,runner:t.runner,walkPhase:t.walkPhase,variant:t.variant,boss:t.boss?t.bossPhase:0,drillWind:t.drillWind,hornT:t.hornT}:undefined;}
 // ゾンビの部位: 頭・胴体・四肢(腕2・脚2)。zombieRig() が返す姿勢から楕円体を作り、見た目と一致させる。
 function zombieParts(t){
   const rig=Aim3D.zombieRig({position:t.world3d.position,alpha:t.a,zombie:zombiePayload(t)}),p=t.world3d.position,yaw=targetYaw(t),c=Math.cos(yaw),s=Math.sin(yaw);
@@ -1044,7 +1044,7 @@ function zombieEnv() {
   return {
     groundY: targetGroundY,
     isBlocked: (x, z, r) => !!(Aim3D?.isPlayerBlocked && Aim3D.isPlayerBlocked(x, z, r)),
-    player: { x: G.player.x, z: 7 + G.player.z }
+    player: { x: G.player.x, z: 7 + G.player.z, jumpY: G.player.jumpY, height: G.player.height }
   };
 }
 function startZombieSession() {
@@ -1075,6 +1075,8 @@ function updateZombieMode(dt) {
   if (r.intrusions || r.sources.length) { SFX.hurt(); G.shake = Math.max(G.shake, 1); for (const s of r.sources) Zs.hitDirs.push({ x: s[0], z: s[1], life: 1.3 }); }
   for (const b of r.booms) { addExplosion(b.position, b.radius); SFX.boom(); const d = Math.hypot(b.position[0] - G.player.x, b.position[2] - (7 + G.player.z)); G.shake = Math.max(G.shake, clamp(2.4 - d / 8, .4, 2)); }
   zombieKillEffects(r);
+  if (r.drillWarns) SFX.warn(); // ドリルの予告
+  if (r.drillShots) SFX.toss();
   G.woodT = Math.max(0, G.woodT - dt); G.breachT = Math.max(0, G.breachT - dt);
   if (r.fenceHits.length && G.woodT === 0) { SFX.wood(); G.woodT = .3; }
   if (r.breaks.length) { SFX.breach(); G.breachT = 2.5; G.shake = Math.max(G.shake, 1.4); }
@@ -1618,7 +1620,7 @@ function render(){
   const cam=cameraOpts();
   const Zs=night?G.Z:null,stage=Zs?ZombieMode.weatherStage(Zs):1;
   if(Zs&&G.phase!=='menu'&&G.phase!=='gameOver')renderZombieWeather(stage);else hideZombieWeather();
-  Aim3D.render({...cam,night,stage,grenades:Zs?Zs.thrown.map(g=>({position:g.p,fuse:g.t})):[],quality:S.quality||'standard',boundary:G.gameMode==='zombie'?yardBounds():areaBounds(),fence:G.gameMode==='zombie'&&G.Z?{hp:G.Z.fence?G.Z.fence.hp.map(h=>h/G.Z.fence.max):undefined,level:G.Z.fence?Math.min(4,Math.floor((G.Z.fence.max-ZombieMode.CFG.fenceHp)/ZombieMode.CFG.fenceReinforce)):0,breaks:G.targets.filter(t=>t.targetType==='zombie'&&t.state==='attack'&&!t.dead&&!t.breached).map(t=>[t.world3d.position[0],t.world3d.position[2]])}:null,weapon:activeWeaponId(),
+  Aim3D.render({...cam,night,stage,grenades:Zs?Zs.thrown.map(g=>({position:g.p,fuse:g.t})):[],drills:Zs?Zs.drills.map(q=>({position:q.p,velocity:q.v})):[],drillAims:Zs?G.targets.filter(t=>t.boss&&!t.dead&&t.drillWind>0&&t.drillAim).map(t=>({from:t.world3d.position,to:t.drillAim,locked:t.drillWind<=ZombieMode.CFG.bossDrill.lock})):[],time:Zs?Zs.t:0,quality:S.quality||'standard',boundary:G.gameMode==='zombie'?yardBounds():areaBounds(),fence:G.gameMode==='zombie'&&G.Z?{hp:G.Z.fence?G.Z.fence.hp.map(h=>h/G.Z.fence.max):undefined,level:G.Z.fence?Math.min(4,Math.floor((G.Z.fence.max-ZombieMode.CFG.fenceHp)/ZombieMode.CFG.fenceReinforce)):0,breaks:G.targets.filter(t=>t.targetType==='zombie'&&t.state==='attack'&&!t.dead&&!t.breached).map(t=>[t.world3d.position[0],t.world3d.position[2]])}:null,weapon:activeWeaponId(),
     kick:S.recoil?G.rec*S.recoilAmt:0,flash:S.flash?G.flash:0,shake:S.shake?G.shake:0,
     explosions:S.hitExplosion?G.explosions:[],deathFx:S.deathEffect?G.deathFx:[],map:G.gameMode==='zombie'?ZC.map:'forest',
     ads:G.ads,reload:G.throwT>0?Math.min(1,G.throwT/.45):G.reloadT>0?1-G.reloadT/G.reloadDuration:0,

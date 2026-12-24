@@ -159,6 +159,25 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('侵入中のボスが形態移行で柵の外へ飛ぶと、外から出直す', r['bossOut'] == [2, False], r)
     check('ウェーブの合間は爆発に巻き込まれてもHPが減らない', r['rest'] == 100 and r['fallback'] in ('crawler', 'armored', 'bomber'), r)
 
+    # ---- ボスの角ドリル ----
+    r = logic("""const o = {}, ground = () => 0;
+      const go = (phase, player, sec, move) => { const s = mk({ maxWave: 3 }), q = Z.makeBoss(s, { x: 0, z: -12 }, () => .5), l = [q]; Object.assign(q, { bossPhase: phase, st: 'on', a: 1, speed: 0, hopCd: 99, rushCd: 99 });
+        const acc = { warns: 0, shots: 0, max: 0, sources: 0, stood: true };
+        for (let i = 0; i < Math.round(sec * 60); i++) { const z = q.world3d.position[2], p = move ? move(q, s) : player, res = Z.stepZombies(s, l, 1 / 60, { player: p, groundY: ground });
+          acc.warns += res.drillWarns; acc.shots += res.drillShots; acc.max = Math.max(acc.max, s.drills.length); acc.sources += res.sources.length; }
+        return Object.assign(acc, { hp: s.hp, fence: Math.min(...s.fence.hp), left: s.drills.length }); };
+      const here = { x: 0, z: 7 };
+      o.hit = go(1, here, 7);
+      o.side = go(1, null, 7, (q, s) => ({ x: s.drills.length ? 2 : 0, z: 7 }));
+      o.crouch = go(1, { x: 0, z: 7, height: 1.1 }, 7);
+      o.jump = go(1, { x: 0, z: 7, jumpY: 1.2 }, 7);
+      o.fan = go(3, here, 7);
+      o.near = go(1, { x: 0, z: -11 }, 7);
+      return o;""")
+    check('ボスの角ドリルは予告の後に柵を越えて飛び、当たるとHPだけが減る', r['hit']['warns'] == 1 and r['hit']['shots'] == 1 and r['hit']['hp'] == 85 and r['hit']['fence'] == 120 and r['hit']['sources'] == 1, r['hit'])
+    check('角ドリルは横移動・しゃがみ・ジャンプで避けられる', [r[k]['hp'] for k in ('side', 'crouch', 'jump')] == [100, 100, 100] and r['side']['shots'] == 1, r)
+    check('第3形態は扇状に3本撃ち、近すぎる相手には撃たない', r['fan']['max'] == 3 and r['fan']['hp'] == 75 and r['near']['warns'] == 0, (r['fan'], r['near']))
+
     r = logic("""return [{ weapon: 'sniper', subWeapon: 'smg' }, { weapon: 'handgun', subWeapon: 'handgun' }, { weapon: 'smg', subWeapon: 'zzz' }].map(c => Z.sanitizeConfig(c).subWeapon);""")
     check('副武器は主武器と別の武器になる', r == ['smg', 'assault', 'handgun'], r)
     close_ctx(ctx)
@@ -281,6 +300,12 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('雷雨では稲光が2回光る', bolt == ['0.55', '0.55', '0'], bolt)
     gear = p.evaluate("(() => { S.reload = false; __aim.test.updateHUD(); const t = document.querySelector('#zGear').textContent; S.reload = true; return t; })()")
     check('リロードなし設定では装備欄の残弾を出さない', '/' not in gear, gear)
+
+    # 角ドリルの予告と弾の描画、被弾の反映
+    seen = p.evaluate("""(() => { const Zs = __aim.zombie(), Z = __aim.ZombieMode, q = Z.makeBoss(Zs, { x: 0, z: -12 }, () => .5, targetGroundY); Object.assign(q, { st: 'on', a: 1, speed: 0, drillCd: 0, hopCd: 99 });
+      Zs.spawnTimer = 1e9; Zs.breakT = 0; G.player.x = G.player.z = 0; G.targets = [q]; Zs.boss = q; const o = {}, step = n => { for (let i = 0; i < n; i++) { __aim.test.update(1/60); } __aim.test.render(); };
+      step(2); o.aim = Aim3D.info().drillAims; step(40); o.locked = q.drillWind <= Z.CFG.bossDrill.lock; step(20); o.fly = [Aim3D.info().drills, Zs.drills.length]; const hp = Zs.hp; step(120); o.hurt = [Zs.hp < hp, Zs.drills.length]; G.targets = []; Zs.boss = null; Zs.hp = Zs.maxHp; return o; })()""")
+    check('角ドリルの予告線と飛ぶドリルを描画し、被弾を反映する', seen == {'aim': 1, 'locked': True, 'fly': [1, 1], 'hurt': [True, 0]}, seen)
 
     # 天候と時間の表示
     seen = []
