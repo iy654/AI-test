@@ -22,6 +22,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         p.click('#btnZStart')
         p.evaluate('__aim.test.stopLoop()')
         p.evaluate('__aim.zombie().hordeChance = 0')  # 大群イベントは確率で起きるため、専用のテスト以外では止める
+        p.evaluate('__aim.zombie().fence = null')  # 2026-12-24 柵の耐久は test_zombie_extras.py で検証。ここは従来の「柵越しにHPが減る」条件で確認する
         p.evaluate('(() => { for (let i = 0; i < 200; i++) __aim.test.update(1/60); })()')
         if freeze: p.evaluate('__aim.zombie().spawnTimer = 1e9')  # 手動配置テストでは自然スポーンを止める
         return p.evaluate('__aim.G.phase') == 'running'
@@ -71,7 +72,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('ゾンビ設定は専用キーへ保存され、AIM練習の設定(C/保存値)を書き換えない',
           # 2026-12-22 09:58 JST: 保存設定にmaxWaveが追加されたため更新。
           # json.loads(p.evaluate("localStorage.getItem('aimtrainer.zombie.config.v1')")) == {'weapon': 'sniper', 'difficulty': 'hard', 'maxAlive': 8, 'map': 'burnt'}
-          json.loads(p.evaluate("localStorage.getItem('aimtrainer.zombie.config.v1')")) == {'weapon': 'sniper', 'difficulty': 'hard', 'maxAlive': 8, 'map': 'burnt', 'maxWave': 7}
+          json.loads(p.evaluate("localStorage.getItem('aimtrainer.zombie.config.v1')")) == {'weapon': 'sniper', 'subWeapon': 'handgun', 'difficulty': 'hard', 'maxAlive': 8, 'map': 'burnt', 'maxWave': 7}
           and p.evaluate("localStorage.getItem('aimtrainer.config.v1')") == aim_cfg_before and p.evaluate('__aim.C.weapon') == 'assault')
     check('ゾンビモード中の使用武器はゾンビ設定、AIM練習では従来の設定', p.evaluate('__aim.test.activeWeaponId()') == 'sniper' and (p.click('#btnZBack') or True) and p.evaluate('__aim.test.activeWeaponId()') == 'assault')
     check('「モード選択へ戻る」でAIM練習パネルへ戻る', p.is_visible('#aimPanel') and not p.is_visible('#zombiePanel') and p.evaluate('__aim.G.gameMode') == 'aim')
@@ -86,7 +87,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     zc = p.evaluate('__aim.zombieConfig()')
     # 2026-12-22 09:58 JST: 既定値にmaxWave=5が追加されたため更新。
     # check('不正なゾンビ設定は既定値へ補正される', zc == {'weapon': 'assault', 'difficulty': 'normal', 'maxAlive': 3, 'map': 'forest'}, zc)
-    check('不正なゾンビ設定は既定値へ補正される', zc == {'weapon': 'assault', 'difficulty': 'normal', 'maxAlive': 3, 'map': 'forest', 'maxWave': 5}, zc)
+    check('不正なゾンビ設定は既定値へ補正される', zc == {'weapon': 'assault', 'subWeapon': 'handgun', 'difficulty': 'normal', 'maxAlive': 3, 'map': 'forest', 'maxWave': 5}, zc)
     hist = p.evaluate('__aim.test.loadZombieHist()')
     check('不正なゾンビ履歴は除去・補正される（有効2件、値は範囲内）', len(hist) == 2 and hist[1]['weapon'] == 'assault' and hist[1]['survival'] == 0 and hist[1]['wave'] == 1 and hist[1]['kills'] == 99999 and hist[1]['shots'] == 0, hist)
     check('履歴メニュー表示（記録あり）', (p.click('#gameModes button[data-gamemode=zombie]') or True) and '最長生存' in p.inner_text('#zHistInfo'), p.inner_text('#zHistInfo'))
@@ -502,8 +503,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         out.maxWave = Math.max(out.maxWave, Zs.wave); out.frames++;
       }
       out.over = Zs.phase === 'gameOver'; out.kills = Zs.kills; out.targets = G.targets.length; return out; })()""")
-    check('15分相当の連続プレイ: 同時出現数が設定上限(8)を超えない', soak['maxAlive'] == 8, soak)
-    check('15分相当: 撃破済みゾンビは配列から除去され、ターゲット数が膨らまない', soak['maxTargets'] <= 8 + 8 and soak['targets'] <= 16, soak)
+    check('15分相当の連続プレイ: 同時出現数はウェーブごとに増え、絶対上限(12)を超えない', soak['maxAlive'] == 12, soak)
+    check('15分相当: 撃破済みゾンビは配列から除去され、ターゲット数が膨らまない', soak['maxTargets'] <= 12 + 8 and soak['targets'] <= 20, soak)
     check('15分相当: 撃破に応じてウェーブが進み、ゲームオーバーにならない（HP固定時）', soak['maxWave'] >= 10 and soak['over'] is False and soak['kills'] >= 100, soak)
     check('長時間プレイでもエラーなし', not errs, errs)
     close_ctx(ctx)
@@ -523,11 +524,11 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     # 2026-12-22: ウェーブ間の10秒休憩を廃止し、強化を選んだらすぐ次のウェーブが始まるようにした。
     t0 = p.evaluate('__aim.zombie().t'); step(p, 12)
     held = p.evaluate('[__aim.zombie().wave, __aim.zombie().breakT, __aim.zombie().t, G.targets.length]')
-    check('ウェーブクリアで強化の3択を表示し、選ぶまで次のウェーブへ進まず、生存時間も敵の出現も止まる', p.is_visible('#zup') and p.locator('#zup button').count() == 3 and 'キー 1・2・3' in h['sub'] and held == [1, 1, t0, 0], (h, held))
+    check('ウェーブクリアで強化の3択を表示し、選ぶまで次のウェーブへ進まず、生存時間も敵の出現も止まる', p.is_visible('#zup') and p.locator('#zup button[data-up]').count() == 3 and 'キー 1・2・3' in h['sub'] and held == [1, 1, t0, 0], (h, held))
     check('ノルマ撃破でウェーブクリア: HP全回復・残り0', p.evaluate('__aim.zombie().hp') == 100 and h['remain'] == '0' and h['banner'] and h['title'] == 'WAVE 1 CLEAR', h)
     p.evaluate("__aim.zombie().offer = ['crit']"); p.keyboard.press('1')  # 後続を決定的にするため強化を固定
     step(p, 1 / 60); h = hud()
-    check('キー1で強化を取得してHUDに表示し、すぐにウェーブ2（8体）が始まる', not p.is_visible('#zup') and p.evaluate('Object.values(__aim.zombie().upgrades)') == [1] and p.inner_text('#zUpList') != '' and p.evaluate('[__aim.zombie().wave, __aim.zombie().breakT]') == [2, 0] and h['remain'] == '8' and h['banner'] and h['title'] == 'WAVE 2' and h['sub'] == '', h)
+    check('キー1で強化を取得してHUDに表示し、すぐにウェーブ2（8体）が始まる', not p.is_visible('#zup') and p.evaluate('Object.values(__aim.zombie().upgrades)') == [1] and p.inner_text('#zUpList') != '' and p.evaluate('[__aim.zombie().wave, __aim.zombie().breakT]') == [2, 0] and h['remain'] == '8' and h['banner'] and h['title'] == 'WAVE 2' and 'BOSS' not in h['sub'], h)
     clear_wave(); p.evaluate("__aim.zombie().offer = null"); step(p, 1 / 60); h = hud()
     check('選べる強化が無いときは直ちに最終ウェーブへ進み、BOSS出現を予告する', p.evaluate('__aim.zombie().wave') == 3 and h['remain'] == 'BOSS' and h['title'] == 'WAVE 3' and 'BOSS' in h['sub'], h)
     step(p, 1.6); h = hud()
@@ -621,7 +622,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     def minion_run(p, seconds):
         """HPを満タンに保って時間を進め、期間中の最大同時数と現在の内訳を返す。"""
         return p.evaluate("""(sec) => { const Zs = __aim.zombie(), Z = __aim.ZombieMode; let peak = 0;
-          for (let i = 0; i < Math.round(sec * 60); i++) { Zs.hp = Zs.maxHp; __aim.test.update(1/60); peak = Math.max(peak, Z.aliveCount(G.targets)); }
+          for (let i = 0; i < Math.round(sec * 60); i++) { Zs.hp = Zs.maxHp; __aim.test.update(1/60); peak = Math.max(peak, Z.aliveCount(G.targets));
+            for (const t of G.targets) if (t.type) { delete t.type; t.helmet = 0; } }  // 2026-12-24 自爆する爆発型が混じると数がぶれるため、取り巻きは通常型として数える
           const live = G.targets.filter(t => !t.dead && t.st !== 'out');
           return { peak, alive: live.length, minions: live.filter(t => !t.boss).length, spawned: Zs.spawned, kills: Zs.kills }; }""", seconds)
 
@@ -687,7 +689,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('マウスで選ぶと暗転が消え、取得した強化のアイコンがレベル付きで増える', picked == [False, ['power', 'crit', 'phoenix'], '1'], picked)
     p.evaluate('__aim.test.endZombieSession()')
     check('終了するとアイコンを隠す', not p.is_visible('#zSkills'))
-    check('操作説明の強化一覧にアイコンがある', p.evaluate("document.querySelectorAll('#htUpgrades svg').length === __aim.ZombieMode.UPGRADES.length"))
+    check('操作説明の強化一覧にアイコンがある', p.evaluate("document.querySelectorAll('#htUpgrades svg').length === __aim.ZombieMode.ALL_UPGRADES.length"))
     check('エラーなし(強化の選択とアイコン)', not errs, errs)
     close_ctx(ctx)
 
@@ -707,7 +709,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       // 大群を含めて倒し切るまでウェーブはクリアにならない
       const kill = n => { for (let i = 0; i < n; i++) Z.damageZombie(s, Z.makeZombie(s, { x: 0, z: -8 }, () => .5), 1000); return s.breakT > 0; };
       out.clear = [kill(Z.waveQuota(2)), kill(count - 1), kill(1)];
-      s.offer = null; Z.stepZombies(s, [], 1 / 60, {}); out.next = [s.wave, s.waveExtra, s.hordeRolled];
+      s.offer = null; s.fenceChoice = false; Z.stepZombies(s, [], 1 / 60, {}); out.next = [s.wave, s.waveExtra, s.hordeRolled];
       return out; })()""")
     check('大群はウェーブ2以降のボスでないウェーブで、ノルマの半分が出現した後に確率で起きる', logic['roll'] == [False, False, False, False, True], logic)
     check('警告の3秒後に一方向の狭い範囲へまとめて出現し、置けない間は再試行する', logic['spawn'] == {'count': 10, 'early': 0, 'blocked': [0, 10], 'n': 10, 'horde': None, 'narrow': True, 'same': 1, 'flag': True}, logic)

@@ -110,6 +110,35 @@ body:has(#settings:not(.hidden)) #zSkills{display:none}
 #zarrows.b i.dmg{background:#ff4df0}
 #zdmg{position:fixed;inset:0;pointer-events:none;z-index:9;opacity:0;background:radial-gradient(circle at center,transparent 55%,rgba(200,20,10,.65) 100%)}
 #hud.zm #hL,#hud.zm #hR,#hud.zm #hB{display:none}
+#hud:not(.zm) #zFence,#hud:not(.zm) #zGear{display:none}
+#zStage{font-size:12px;color:#c9b8d8;margin-top:2px}
+#zFLabel{font-size:11px;margin-top:2px}
+#zFLabel b{color:#9fd4ff}
+#zFBar{position:relative;height:9px;background:#34372c;border:1px solid #7c8068;border-radius:5px;overflow:hidden;margin:2px 0}
+#zFBar i{position:absolute;top:0;bottom:0;left:0;width:0;transition:width .12s}
+#zFBase{background:linear-gradient(90deg,#8a5a2b,#c4863f)}
+#zFPlusBg{background:repeating-linear-gradient(135deg,#3f5266 0 4px,#2a3948 4px 8px);border-left:2px solid #fff}
+#zFPlus{background:linear-gradient(#e2f2ff,#6fa8d6)}
+#zboss.guard .zbN{color:#cfe4ff}
+#zboss.guard .zbBar{border-color:#cfe4ff;box-shadow:0 0 12px rgba(150,200,255,.8)}
+#zboss.guard .zbBar i{background:linear-gradient(#c8d4e4,#5d6b80)}
+#zFence{left:12px;top:12px;width:112px;white-space:nowrap;text-align:center;font-size:11px}
+#zFenceMap{width:52px;height:52px;margin:8px auto 6px;border:6px solid #7ac74f;position:relative}
+#zFenceMap:after{content:"";position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#fff}
+#zGear{right:12px;bottom:74px;min-width:190px}
+#zGear div{opacity:.55;white-space:nowrap}
+#zGear div.sel{opacity:1;color:#ffe45e;font-weight:700}
+#zGear div.nade{opacity:1;border-top:1px solid var(--line);margin-top:3px;padding-top:3px}
+#zRain{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;display:none}
+#zMood,#zBolt{position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0}
+#zBolt{background:#dfe8ff}
+#zup{flex-wrap:wrap}
+#zup #zReroll{flex:0 0 100%;flex-direction:row;justify-content:center;padding:7px;border-color:#9a9f88}
+#zup #zReroll:disabled{opacity:.4;cursor:default}
+#zup button.rare{background:linear-gradient(160deg,rgba(120,88,0,.96),rgba(40,26,0,.96));border-color:#ffcc33;box-shadow:0 0 18px rgba(255,200,40,.75),inset 0 0 14px rgba(255,220,90,.35)}
+#zup button.rare b,#zup button.rare .zic{color:#ffd84a}
+#zup button.rare small{color:#ffe9a0;opacity:1;font-weight:700}
+#zSkills i.rare{background:#5a4200;border-color:#ffcc33;box-shadow:0 0 8px #ffcc33}
 #hud:not(.zm) #zHud{display:none}
 /* ミニゲーム（反射ゲーム） */
 #btnMini{width:100%;padding:12px 6px;font-weight:700;margin:4px 0}
@@ -165,11 +194,14 @@ body:has(#settings:not(.hidden)) #zSkills{display:none}
   <div id="hR" class="box">残り時間<br><span class="big" id="hTime">60.0</span> 秒</div>
   <div id="hB" class="box"><span id="hCfg"></span></div>
   <div id="ready" class="box">射撃: <b id="hReady">READY</b> <span id="hAmmo" style="opacity:.85"></span><span id="hControls" style="opacity:.75"></span></div>
-  <div id="zHud" class="box"><div>HP <span id="zHpNum">100 / 100</span></div><div id="zHpBar"><div id="zHpFill"></div></div>
+  <div id="zFence" class="box"><div>柵の耐久</div><div id="zFenceMap"></div><div id="zFenceNum"></div></div>
+  <div id="zGear" class="box"></div>
+  <div id="zHud" class="box"><div id="zStage"></div><div>HP <span id="zHpNum">100 / 100</span></div><div id="zHpBar"><div id="zHpFill"></div></div><div id="zFTop"><div id="zFLabel"></div><div id="zFBar"><i id="zFBaseBg"></i><i id="zFPlusBg"></i><i id="zFBase"></i><i id="zFPlus"></i></div></div>
    <div class="zrow"><span>WAVE <b id="zWave">1</b></span><span>撃破 <b id="zKills">0</b></span><span>残り <b id="zRemain">0</b>体</span><span>残存 <b id="zAlive">0</b></span><span>生存 <b id="zTime">0.0</b>秒</span></div><div id="zUpList"></div></div>
 </div>
 <div id="zdmg" aria-hidden="true"></div>
 <div id="zfx" aria-hidden="true"></div>
+<canvas id="zRain" aria-hidden="true"></canvas><div id="zMood" aria-hidden="true"></div><div id="zBolt" aria-hidden="true"></div>
 <div id="zarrows" aria-hidden="true"></div>
 <div id="zboss" aria-hidden="true"><div class="zbN"></div><div class="zbBar"><i></i><b style="left:33.3%"></b><b style="left:66.6%"></b></div></div>
 <div id="zwave" aria-live="polite"><div class="zwT">WAVE CLEAR</div><div class="zwS"></div></div>
@@ -227,13 +259,14 @@ body:has(#settings:not(.hidden)) #zSkills{display:none}
    <h2>ゾンビモード（防衛サバイバル）</h2>
    <div class="note">夜の野外で中央の正方形陣地を守ります。ゾンビは360度の外周から出現し、陣地へ侵入するとHPが減ります。HPが0になるとゲームオーバーです。</div>
    <div class="grid">
-    <label class="f">使用武器<select id="zSelWeapon"><option value="handgun">ハンドガン</option><option value="smg">サブマシンガン</option><option value="assault">アサルトライフル</option><option value="shotgun">ショットガン</option><option value="sniper">スナイパーライフル</option></select></label>
+    <label class="f">主武器<select id="zSelWeapon"><option value="handgun">ハンドガン</option><option value="smg">サブマシンガン</option><option value="assault">アサルトライフル</option><option value="shotgun">ショットガン</option><option value="sniper">スナイパーライフル</option></select></label>
+    <label class="f">副武器<select id="zSelSub"><option value="handgun">ハンドガン</option><option value="smg">サブマシンガン</option><option value="assault">アサルトライフル</option><option value="shotgun">ショットガン</option><option value="sniper">スナイパーライフル</option></select></label>
     <label class="f">難易度<select id="zSelDiff"><option value="slow">入門</option><option value="easy">初級</option><option value="normal">標準</option><option value="hard">上級</option><option value="extreme">激ムズ</option><option value="insane">地獄</option></select><span class="selnote" id="zDiffNote"></span></label>
     <label class="f">マップ<select id="zSelMap"><option value="forest">暗闇の森</option><option value="burnt">焼野原</option><option value="city">市街地</option></select></label>
     <label class="f">最大ウェーブ<select id="zSelWave"><option value="3">3</option><option value="5">5</option><option value="7">7</option><option value="0">エンドレス</option></select><span class="selnote" id="zWaveNote"></span></label>
-    <label class="f">ゾンビ同時出現数<select id="zSelAlive"><option value="3">3体</option><option value="5">5体</option><option value="8">8体</option></select></label>
+    <label class="f">開始時の同時出現数（毎ウェーブ+1）<select id="zSelAlive"><option value="3">3体</option><option value="5">5体</option><option value="8">8体</option></select></label>
    </div>
-   <div class="note">操作: マウスで360度視点、WASDで陣地内を移動、左クリック射撃、右クリックADS、Rリロード、Escで一時停止。</div>
+   <div class="note">操作: マウスで360度視点、WASDで陣地内を移動、左クリック射撃、右クリックADS、Rリロード、1・2またはホイールで武器切替、Gで手榴弾、Escで一時停止。</div>
    <div class="row">
     <button class="primary" id="btnZStart">ゾンビモード開始</button>
     <button id="btnZSettings">設定</button>
@@ -337,7 +370,10 @@ body:has(#settings:not(.hidden)) #zSkills{display:none}
    <h2>キーボード</h2>
    <div class="kgrid">
     <div class="ki"><span class="kb">W</span><span class="kb">A</span><span class="kb">S</span><span class="kb">D</span><p>前後左右に移動</p></div>
-    <div class="ki"><span class="kb">1</span><span class="kb">2</span><span class="kb">3</span><p>ゾンビモードのウェーブクリア後に、強化を選ぶ</p></div>
+    <div class="ki"><span class="kb">1</span><span class="kb">2</span><span class="kb">3</span><p>ゾンビモード: 主武器(1)・副武器(2)の切替。ウェーブクリア後は強化と柵の選択</p></div>
+    <div class="ki"><span class="kb">G</span><p>手榴弾を投げる（ゾンビモード）</p></div>
+    <div class="ki"><span class="kb">F</span><p>強化の引き直し（1ゲームで1回）</p></div>
+    <div class="ki"><span class="kb ms">ホイール</span><p>主武器と副武器の切替（ゾンビモード）</p></div>
     <div class="ki"><span class="kb">Shift</span><p>低速移動</p></div>
     <div class="ki"><span class="kb">Space</span><p>ジャンプ</p></div>
     <div class="ki"><span class="kb">Ctrl</span><span class="kb">C</span><p>しゃがみ（移動が遅くなる）</p></div>
@@ -370,6 +406,7 @@ body:has(#settings:not(.hidden)) #zSkills{display:none}
    <h2>⬆ ウェーブ間の強化（ゾンビモード）</h2>
    <div class="note">ウェーブをクリアすると、強化が3つ表示されます。画面が少し暗くなってマウスカーソルが出るので、カードをクリックするか、キーの 1・2・3 で1つ選んでください。選んでいる間は視点・移動・射撃が止まります。取得した強化は画面左下にアイコンで表示され、選択中や一時停止中（Esc）にカーソルを合わせると詳しい内容を確認できます。選ぶとすぐ次のウェーブが始まります。効果はそのプレイ中ずっと続き、同じ強化は上限まで重ねられます。「早業」「大容量マガジン」はリロードが有効な場合だけ出ます。</div>
    <div class="note"><b>大群イベント</b>: ウェーブ2以降、たまに「WARNING」の表示と黄色い矢印が出て、矢印の方向から大量の敵がまとまって押し寄せます（ボスのウェーブでは起きません）。爆発弾でまとめて倒すチャンスです。</div>
+   <div class="note"><b>柵</b>: 4辺それぞれに耐久があり、ゾンビに叩かれると減ります。壊れた辺からは陣地に入られ、直接攻撃されます。ウェーブクリアの強化の後に「修理」か「補強」を選びます。<br><b>特殊なゾンビ</b>: 装甲（兜が頭への1発を防ぎ、胴体も硬い。スナイパーは貫通）／爆発型（倒すと爆発。近くで倒すと自分も受ける。群れの中で倒すと巻き込める）／這う敵（低くて見つけにくい）。<br><b>天候と時間</b>: ウェーブが進むと霧・雨・雷・赤い月へと変わります。<br><b>レアスキル</b>: 金色のカードはたまに出る強力な強化です。</div>
    <table id="htUpgrades" class="note"></table>
   </div>
   <div class="row"><button id="htPrev" class="hidden">← 前のページ</button><button id="htNext">次のページ →</button><button class="primary" id="htClose">閉じる</button></div>
@@ -429,7 +466,7 @@ const DEF_CFG = { mode: 'flick', time: 60, diff: 'normal', move: 'none', freq: '
 const MOVE_AREA = { standard: { width: 16, depth: 12 } };
 const WEAPONS = { handgun:{name:'ハンドガン',cooldown:.28,recoil:.72,automatic:false,mag:12,reload:1.25,spread:0.42,adsFov:.68,range:[5,20],targetSize:.82}, shotgun:{name:'ショットガン',cooldown:.82,recoil:1.9,automatic:false,mag:6,reload:2.1,spread:1.6,pellets:8,adsFov:.76,range:[5,15],targetSize:1.25}, sniper:{name:'スナイパーライフル',cooldown:1.05,recoil:2.2,automatic:false,mag:5,reload:2.25,spread:0.12,adsFov:.34,range:[20,30],targetSize:.7}, assault:{name:'アサルトライフル',cooldown:.105,recoil:1,automatic:true,mag:30,reload:1.8,spread:0.30,adsFov:.62,range:[10,30],targetSize:.9}, smg:{name:'サブマシンガン',cooldown:.065,recoil:1.35,automatic:true,mag:30,reload:1.55,spread:0.58,adsFov:.72,range:[5,20],targetSize:1.05} };
 // ゾンビモードは AIM練習の保存設定(C.weapon)を書き換えず、専用設定 ZC.weapon を使う。
-function activeWeaponId(){ return G.gameMode==='zombie' ? ZC.weapon : (C.weapon||'assault'); }
+function activeWeaponId(){ return G.gameMode==='zombie' ? (G.zSlot ? ZC.subWeapon : ZC.weapon) : (C.weapon||'assault'); }
 function weaponInfo(){ const w = WEAPONS[activeWeaponId()] || WEAPONS.assault; return G.gameMode==='zombie' && G.Z ? ZombieMode.weaponStats(G.Z, w) : w; }
 function weaponCooldown(){ return weaponInfo().cooldown; }
 function startReload(){const w=weaponInfo();if(!S.reload||G.reloadT>0||G.ammo>=w.mag)return false;G.reloadT=w.reload;G.reloadDuration=w.reload;G.triggerHeld=false;SFX.count();return true;}
@@ -498,6 +535,15 @@ const SFX = {
   end() { tone(660, 0.18, 'sine', 0.3); tone(440, 0.3, 'sine', 0.3, 0.2); },
   hurt() { noise(0.18, 0.5, 200); tone(110, 0.22, 'sawtooth', 0.35); }, // ゾンビモード: 侵入ダメージ
   warn() { for (let i = 0; i < 3; i++) { tone(760, 0.22, 'square', 0.22, i * 0.5); tone(540, 0.22, 'square', 0.22, i * 0.5 + 0.25); } }, // ゾンビモード: 大群の警告
+  // 2026-12-24 ゾンビモードの追加音
+  boom() { noise(0.7, 0.9, 40); tone(60, 0.55, 'sine', 0.7); tone(38, 0.8, 'triangle', 0.5, 0.05); },
+  clank() { tone(2100, 0.09, 'square', 0.18); tone(1500, 0.14, 'triangle', 0.25, 0.03); },
+  wood() { noise(0.07, 0.22, 600); },
+  breach() { noise(0.55, 0.6, 180); tone(95, 0.45, 'sawtooth', 0.35); },
+  swap() { noise(0.05, 0.18, 2500); tone(420, 0.05, 'square', 0.1, 0.06); },
+  toss() { noise(0.12, 0.2, 900); },
+  moan() { const f = 70 + Math.random() * 60; tone(f, 0.9, 'sawtooth', 0.09); tone(f * 0.93, 1.1, 'sawtooth', 0.07, 0.25); },
+  thunder() { noise(1.8, 0.55, 30); tone(45, 1.4, 'sine', 0.35, 0.1); },
   over() { tone(300, 0.35, 'sawtooth', 0.3); tone(200, 0.45, 'sawtooth', 0.3, 0.3); tone(120, 0.7, 'sawtooth', 0.3, 0.7); }
 };
 
@@ -582,7 +628,7 @@ function trackingContact(t,camera,ray){
 }
 function targetYaw(t){return Number(t?.yaw??t?.worldMove?.yaw??0)||0;}
 // ゾンビの姿勢情報。描画(renderer3d.js)と当たり判定(humanRegions)が同じ zombieRig() に渡す。
-function zombiePayload(t){return t.targetType==='zombie'?{state:t.state,stateT:t.stateT,attackLength:t.attackLength,dyingT:t.dyingT,dyingDuration:ZombieMode.CFG.dyingDuration,stagger:t.stagger,turnVel:t.turnVel,idleT:t.idleT,runner:t.runner,walkPhase:t.walkPhase,variant:t.variant,boss:t.boss?t.bossPhase:0}:undefined;}
+function zombiePayload(t){return t.targetType==='zombie'?{type:t.type,helmet:t.helmet,state:t.state,stateT:t.stateT,attackLength:t.attackLength,dyingT:t.dyingT,dyingDuration:ZombieMode.CFG.dyingDuration,stagger:t.stagger,turnVel:t.turnVel,idleT:t.idleT,runner:t.runner,walkPhase:t.walkPhase,variant:t.variant,boss:t.boss?t.bossPhase:0}:undefined;}
 // ゾンビの部位: 頭・胴体・四肢(腕2・脚2)。zombieRig() が返す姿勢から楕円体を作り、見た目と一致させる。
 function zombieParts(t){
   const rig=Aim3D.zombieRig({position:t.world3d.position,alpha:t.a,zombie:zombiePayload(t)}),p=t.world3d.position,yaw=targetYaw(t),c=Math.cos(yaw),s=Math.sin(yaw);
@@ -1004,6 +1050,7 @@ function zombieEnv() {
 function startZombieSession() {
   audioInit();
   G.gameMode = 'zombie'; G.Z = null; G.zOfferShown = null; G.powerFx = []; hideZombieSkills();
+  resetZombieGear(); G.ambT = 6; G.boltT = 4; G.bolt = 0; G.breachT = 0; G.woodT = 0;
   G.keys = Object.create(null); G.player.x = G.player.originX = 0; G.player.z = G.player.originZ = 0; G.player.height = 1.7; G.player.jumpY = 0; G.player.vy = 0; G.player.grounded = true;
   G.stats = newStats(); G.targets = []; G.tracers = []; G.explosions = []; G.deathFx = []; G.inspectT = 0; G.t = 0; G.cd = 3; G.cool = 0; G.triggerHeld = false; G.ads = 0; G.adsWanted = false; G.reloadT = 0; G.ammo = weaponInfo().mag; G.rec = 0; G.shake = 0; G.flash = 0; G.spawnT = 0; G.trackSpawnT = 0; G.droneSpawnT = 0; G.spawnQueued = 0; G.lastSpawn = null;
   G.limit = Infinity; G.paused = false; G.phase = 'countdown'; G.rs = 'idle'; G.rWait = 0; G.cueTimer = 0; G.lastCount = 4;
@@ -1019,11 +1066,18 @@ function updateZombieMode(dt) {
   const Zs = G.Z;
   if (!Zs || Zs.phase === 'gameOver' || G.phase !== 'running') return;
   const env = zombieEnv();
+  env.rng = Math.random;
+  updateZombieAmbience(Zs, dt);
   const alerted = Zs.hordeAlertT > 0;
   ZombieMode.updateSpawning(Zs, G.targets, dt, env, Math.random);
   if (!alerted && Zs.hordeAlertT > 0) SFX.warn(); // 大群イベントの警告音
   const r = ZombieMode.stepZombies(Zs, G.targets, dt, env);
-  if (r.intrusions) { SFX.hurt(); G.shake = Math.max(G.shake, 1); for (const s of r.sources) Zs.hitDirs.push({ x: s[0], z: s[1], life: 1.3 }); }
+  if (r.intrusions || r.sources.length) { SFX.hurt(); G.shake = Math.max(G.shake, 1); for (const s of r.sources) Zs.hitDirs.push({ x: s[0], z: s[1], life: 1.3 }); }
+  for (const b of r.booms) { addExplosion(b.position, b.radius); SFX.boom(); const d = Math.hypot(b.position[0] - G.player.x, b.position[2] - (7 + G.player.z)); G.shake = Math.max(G.shake, clamp(2.4 - d / 8, .4, 2)); }
+  zombieKillEffects(r);
+  G.woodT = Math.max(0, G.woodT - dt); G.breachT = Math.max(0, G.breachT - dt);
+  if (r.fenceHits.length && G.woodT === 0) { SFX.wood(); G.woodT = .3; }
+  if (r.breaks.length) { SFX.breach(); G.breachT = 2.5; G.shake = Math.max(G.shake, 1.4); }
   for (const h of Zs.hitDirs) h.life -= dt;
   Zs.hitDirs = Zs.hitDirs.filter(h => h.life > 0);
   if (r.revived) { addPowerFx('phoenix', [G.player.x, 0, 7 + G.player.z], 1.8, { forward: Aim3D.cameraInfo(cameraOpts()).direction }); SFX.start(); }
@@ -1047,17 +1101,87 @@ function applyZombieDamage(contacts) {
     const res = ZombieMode.shootZombie(G.Z, G.targets, t, part, wid, Math.random);
     if (res.crit) crit = true;
     const tp = t.world3d.position;
-    if (res.applied && ZombieMode.upLevel(G.Z, 'frost')) addPowerFx('frost', [tp[0], tp[1] + 1.1, tp[2]], .6);
-    if (ZombieMode.upLevel(G.Z, 'drain')) for (const k of res.killed) { const q = k.world3d.position; addPowerFx('drain', [q[0], q[1] + 1.1, q[2]], 1, { to: [G.player.x, 1.1, 7 + G.player.z] }); }
-    for (const k of res.killed) { SFX.count(); G.deathFx.push({ position: [k.world3d.position[0], k.world3d.position[1] + 1, k.world3d.position[2]], life: 4.5, maxLife: 4.5 }); }
-    for (const b of res.blasts) addPowerFx('blast', b, .8, { radius: ZombieMode.UP.blastRadius });
+    if (res.helmet) { G.helmetBroke = true; SFX.clank(); }
+    if (res.applied && t.boss && t.bossPhase === 3) SFX.clank(); // 硬化した装甲に当たる音
+    if (res.applied && (ZombieMode.upLevel(G.Z, 'frost') || ZombieMode.upLevel(G.Z, 'g_absolute'))) addPowerFx('frost', [tp[0], tp[1] + 1.1, tp[2]], .6);
+    if (res.playerHit) { SFX.hurt(); G.shake = Math.max(G.shake, 1.2); G.Z.hitDirs.push({ x: res.playerHit[0], z: res.playerHit[1], life: 1.3 }); }
+    zombieKillEffects(res);
   }
   return crit;
 }
+// 手榴弾・爆発型の爆発（光る火球と、光らない煙の2層）
+function addExplosion(position, radius) { addPowerFx('grenade', position, 1.5, { radius }); addPowerFx('grenadeSmoke', position, 1.9, { radius }); }
+// 撃破・爆発の演出（射撃・手榴弾・自爆で共通）
+function zombieKillEffects(res) {
+  const drain = ZombieMode.upLevel(G.Z, 'drain') || ZombieMode.upLevel(G.Z, 'g_vampire');
+  for (const k of res.killed) {
+    const q = k.world3d.position;
+    SFX.count(); G.deathFx.push({ position: [q[0], q[1] + 1, q[2]], life: 4.5, maxLife: 4.5 });
+    if (drain) addPowerFx('drain', [q[0], q[1] + 1.1, q[2]], 1, { to: [G.player.x, 1.1, 7 + G.player.z] });
+  }
+  for (const b of res.blasts) addPowerFx('blast', b, .8, { radius: ZombieMode.UP.blastRadius });
+  for (const b of res.bombs) { addExplosion([b[0], b[1] + .6, b[2]], ZombieMode.CFG.types.bomber.radius); SFX.boom(); G.shake = Math.max(G.shake, 1.2); }
+}
+// 選択を確定した後: 弾を込め直して操作へ戻る
+function afterZombieChoice() {
+  G.zAmmo = [null, null]; G.reloadT = 0; G.ammo = weaponInfo().mag; SFX.count(); updateHUD();
+  if (!zPicking()) { requestLock(); cv.focus(); }
+  return true;
+}
 function chooseZombieUpgrade(i) {
   if (G.phase !== 'running' || G.paused || !G.Z || !ZombieMode.chooseUpgrade(G.Z, i)) return false;
-  G.reloadT = 0; G.ammo = weaponInfo().mag; SFX.count(); updateHUD(); requestLock(); cv.focus(); return true;
+  return afterZombieChoice();
 }
+function chooseZombieFence(i) {
+  if (G.phase !== 'running' || G.paused || !G.Z || !ZombieMode.chooseFence(G.Z, i)) return false;
+  return afterZombieChoice();
+}
+function rerollZombieOffer() {
+  if (G.phase !== 'running' || G.paused || !G.Z || !ZombieMode.reroll(G.Z, Math.random)) return false;
+  SFX.swap(); updateHUD(); return true;
+}
+/* ---- 主武器・副武器と手榴弾 ---- */
+function resetZombieGear() { G.zSlot = 0; G.zAmmo = [null, null]; G.throwT = 0; G.swapAt = 0; }
+function switchWeapon(slot) {
+  if (G.gameMode !== 'zombie' || !G.Z || G.phase !== 'running' || G.paused || zPicking() || slot === G.zSlot) return false;
+  G.zAmmo[G.zSlot] = G.ammo; G.zSlot = slot; G.reloadT = 0; G.triggerHeld = false;
+  G.ammo = G.zAmmo[slot] == null ? weaponInfo().mag : G.zAmmo[slot];
+  G.cool = Math.max(G.cool, .35); G.rec = 0; G.throwT = .35; SFX.swap(); updateHUD(); return true;
+}
+function throwZombieGrenade() {
+  if (G.gameMode !== 'zombie' || !G.Z || G.phase !== 'running' || G.paused || zPicking()) return false;
+  const cam = cameraOpts(), dir = Aim3D.cameraInfo(cam).direction, origin = Aim3D.pointFromScreen(W / 2, H / 2, .6, cam);
+  if (!ZombieMode.throwGrenade(G.Z, origin, dir)) return false;
+  G.throwT = .45; G.cool = Math.max(G.cool, .45); SFX.toss(); updateHUD(); return true;
+}
+/* ---- 天候と時間の演出 ---- */
+function updateZombieAmbience(Zs, dt) {
+  const stage = ZombieMode.weatherStage(Zs);
+  G.throwT = Math.max(0, G.throwT - dt); G.bolt = Math.max(0, G.bolt - dt);
+  if (stage >= 2 && (G.ambT -= dt) <= 0) { SFX.moan(); G.ambT = [8, 7, 5, 3.5][stage - 2] + Math.random() * 3; }
+  if (stage === 4 && (G.boltT -= dt) <= 0) { G.bolt = .5; SFX.thunder(); G.boltT = 6 + Math.random() * 8; }
+}
+function renderZombieWeather(stage) {
+  const rain = $('zRain'), mood = $('zMood');
+  const moodBg = stage === 5 ? 'radial-gradient(circle at center,transparent 35%,rgba(90,0,10,.75) 100%)' : 'radial-gradient(circle at center,transparent 45%,rgba(0,0,8,.8) 100%)';
+  if (mood.dataset.stage !== String(stage)) { mood.dataset.stage = String(stage); mood.style.background = moodBg; }
+  mood.style.opacity = [0, .25, .45, .65, .7][stage - 1] || 0;
+  $('zBolt').style.opacity = stage === 4 ? (G.bolt > .38 || (G.bolt > .2 && G.bolt < .28) ? .55 : 0) : 0;
+  const drops = [0, 0, 170, 320, 70][stage - 1] || 0;
+  rain.style.display = drops ? 'block' : 'none';
+  if (!drops) return;
+  if (rain.width !== W || rain.height !== H) { rain.width = W; rain.height = H; }
+  const c = rain.getContext('2d'), t = G.t, embers = stage === 5;
+  c.clearRect(0, 0, W, H);
+  c.strokeStyle = 'rgba(175,195,225,.38)'; c.fillStyle = 'rgba(255,60,35,.7)'; c.lineWidth = 1; c.beginPath();
+  for (let i = 0; i < drops; i++) {
+    const rx = (i * 0.61803398875) % 1, ry = (i * 0.41421356237) % 1, fast = 1 + (i % 5) * .12;
+    if (embers) c.fillRect((rx * W + Math.sin(t + i) * 30) % W, H - ((ry * H + t * 40 * fast) % H), 2.5, 2.5); // 赤い月の夜は赤い灰が舞い上がる
+    else { const x = (rx * (W + 120) - t * 90) % (W + 120), y = (ry * H + t * 900 * fast) % H; c.moveTo(x < 0 ? x + W + 120 : x, y); c.lineTo((x < 0 ? x + W + 120 : x) - 3, y + 22); }
+  }
+  c.stroke();
+}
+function hideZombieWeather() { $('zRain').style.display = 'none'; $('zMood').style.opacity = 0; $('zBolt').style.opacity = 0; }
 // 強化のアイコン（24x24の線画）
 const ZICONS = {
   power: '<path d="M12 3l7 8h-4v4H9v-4H5z"/><path d="M9 19h6"/>',
@@ -1072,40 +1196,44 @@ const ZICONS = {
   mag: '<path d="M7 3h10l-1 18H8z"/><path d="M9 8h6M9 12h6M9 16h6"/>',
   phoenix: '<path d="M12 21c-4 0-6-3-6-6 0-4 4-6 5-12 3 3 3 6 2 8 2 0 3-2 3-3 2 2 3 4 3 7 0 3-3 6-7 6z"/><path d="M12 21c-2-1-2-4 0-6 2 2 2 5 0 6z"/>'
 };
-const zIcon = id => '<svg class="zic" viewBox="0 0 24 24" aria-hidden="true">' + ZICONS[id] + '</svg>';
-const zPicking = () => G.gameMode === 'zombie' && !!(G.Z && G.Z.offer);
+// レアスキルは元になる強化のアイコンを金色で表示する
+const ZICON_ALIAS = { g_overdrive: 'power', g_fortress: 'armor', g_absolute: 'frost', g_vampire: 'drain', g_arsenal: 'mag', g_bomber: 'blast', g_pierce: 'crit', g_steel: 'armor' };
+const zIcon = id => '<svg class="zic" viewBox="0 0 24 24" aria-hidden="true">' + ZICONS[ZICON_ALIAS[id] || id] + '</svg>';
+const zPicking = () => G.gameMode === 'zombie' && !!(G.Z && (G.Z.offer || G.Z.fenceChoice));
+const ZFENCE_CARDS = Object.freeze([['修理', '4辺すべての耐久を全回復する', 'vital'], ['補強', '最大耐久を+60し、その分だけ回復する（壊れた辺も立て直る）', 'armor']]);
 function hideZombieSkills() { ['zSkills', 'zTip', 'zdim'].forEach(id => $(id).classList.remove('on')); }
 // 画面左下の取得済みアイコン。内容が変わったときだけ作り直す。
 function updateZombieSkills(Zs) {
-  const host = $('zSkills'), owned = ZombieMode.UPGRADES.filter(u => ZombieMode.upLevel(Zs, u.id));
+  const host = $('zSkills'), owned = ZombieMode.ALL_UPGRADES.filter(u => ZombieMode.upLevel(Zs, u.id));
   const sig = owned.map(u => u.id + ZombieMode.upLevel(Zs, u.id)).join();
   if (host.dataset.sig !== sig) {
     host.dataset.sig = sig; $('zTip').classList.remove('on');
-    host.innerHTML = owned.map(u => '<i data-id="' + u.id + '">' + zIcon(u.id) + (u.max > 1 ? '<b>' + ZombieMode.upLevel(Zs, u.id) + '</b>' : '') + '</i>').join('');
+    host.innerHTML = owned.map(u => '<i data-id="' + u.id + '"' + (u.rare ? ' class="rare"' : '') + '>' + zIcon(u.id) + (u.max > 1 ? '<b>' + ZombieMode.upLevel(Zs, u.id) + '</b>' : '') + '</i>').join('');
   }
   host.classList.add('on');
 }
 $('zSkills').addEventListener('mouseover', e => {
   const el = e.target.closest('i[data-id]'), tip = $('zTip');
   if (!el) return;
-  const u = ZombieMode.UPGRADES.find(v => v.id === el.dataset.id), r = el.getBoundingClientRect();
+  const u = ZombieMode.ALL_UPGRADES.find(v => v.id === el.dataset.id), r = el.getBoundingClientRect();
   tip.innerHTML = '<b>' + u.name + '</b>　Lv ' + ZombieMode.upLevel(G.Z, u.id) + ' / ' + u.max + '<br>' + u.desc;
   tip.style.left = r.left + 'px'; tip.style.bottom = (window.innerHeight - r.top + 8) + 'px'; tip.classList.add('on');
 });
 $('zSkills').addEventListener('mouseout', () => $('zTip').classList.remove('on'));
 // 選択カードは内容が変わったときだけ作り直す（毎フレーム作り直すとクリックできないため）。
 function updateZombieUpgrades(Zs) {
-  const host = $('zup'), offer = Zs.offer;
-  if (G.zOfferShown !== offer) {
-    G.zOfferShown = offer;
-    if (offer) { releaseLock(); clearInput(); } // 視点と操作を止め、マウスカーソルで選べるようにする
-    host.innerHTML = (offer || []).map((id, i) => {
-      const u = ZombieMode.UPGRADES.find(v => v.id === id);
-      return '<button data-up="' + i + '"><span class="kb">' + (i + 1) + '</span>' + zIcon(id) + '<b>' + u.name + '</b><span>' + u.desc + '</span><small>Lv ' + ZombieMode.upLevel(Zs, id) + ' → ' + (ZombieMode.upLevel(Zs, id) + 1) + ' / ' + u.max + '</small></button>';
-    }).join('');
+  const host = $('zup'), offer = Zs.offer, view = offer || (Zs.fenceChoice ? ZFENCE_CARDS : null);
+  if (G.zOfferShown !== view) {
+    G.zOfferShown = view;
+    if (view) { releaseLock(); clearInput(); } // 視点と操作を止め、マウスカーソルで選べるようにする
+    if (offer) host.innerHTML = offer.map((id, i) => {
+      const u = ZombieMode.ALL_UPGRADES.find(v => v.id === id);
+      return '<button data-up="' + i + '"' + (u.rare ? ' class="rare"' : '') + '><span class="kb">' + (i + 1) + '</span>' + zIcon(id) + '<b>' + u.name + '</b><span>' + u.desc + '</span><small>' + (u.rare ? '★ レアスキル ★' : 'Lv ' + ZombieMode.upLevel(Zs, id) + ' → ' + (ZombieMode.upLevel(Zs, id) + 1) + ' / ' + u.max) + '</small></button>';
+    }).join('') + '<button id="zReroll"' + (Zs.rerolls > 0 ? '' : ' disabled') + '><span class="kb">F</span><span>引き直し（残り ' + Zs.rerolls + ' 回・1ゲームで1回）</span></button>';
+    else host.innerHTML = view ? view.map((c, i) => '<button data-fence="' + i + '"><span class="kb">' + (i + 1) + '</span>' + zIcon(c[2]) + '<b>柵を' + c[0] + '</b><span>' + c[1] + '</span></button>').join('') : '';
   }
-  host.classList.toggle('on', !!offer);
-  $('zdim').classList.toggle('on', !!offer);
+  host.classList.toggle('on', !!view);
+  $('zdim').classList.toggle('on', !!view);
   updateZombieSkills(Zs);
   const list = zombieUpgradeText(Zs);
   if ($('zUpList').textContent !== list) $('zUpList').textContent = list;
@@ -1117,9 +1245,15 @@ function updateZombieScreenFx() {
   el.style.opacity = e ? (e.life / e.maxLife).toFixed(2) : 0;
 }
 function zombieUpgradeText(Zs) {
-  return ZombieMode.UPGRADES.filter(u => ZombieMode.upLevel(Zs, u.id)).map(u => u.name + (u.max > 1 ? ' Lv' + ZombieMode.upLevel(Zs, u.id) : '')).join('／');
+  return ZombieMode.ALL_UPGRADES.filter(u => ZombieMode.upLevel(Zs, u.id)).map(u => u.name + (u.max > 1 ? ' Lv' + ZombieMode.upLevel(Zs, u.id) : '')).join('／');
 }
-$('zup').addEventListener('click', e => { const b = e.target.closest('button[data-up]'); if (b) chooseZombieUpgrade(Number(b.dataset.up)); });
+$('zup').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.id === 'zReroll') rerollZombieOffer();
+  else if (b.dataset.fence != null) chooseZombieFence(Number(b.dataset.fence));
+  else chooseZombieUpgrade(Number(b.dataset.up));
+});
 function loadZombieHist() { try { return ZombieMode.sanitizeHistory(JSON.parse(localStorage.getItem(ZombieMode.KEY_HISTORY))); } catch (e) { return []; } }
 function saveZombieHist(h) { try { localStorage.setItem(ZombieMode.KEY_HISTORY, JSON.stringify(h.slice(-ZombieMode.HISTORY_LIMIT))); } catch (e) { } }
 function endZombieSession() {
@@ -1135,7 +1269,7 @@ function endZombieSession() {
 const ZW_NAME = { handgun: 'ハンドガン', smg: 'サブマシンガン', assault: 'アサルトライフル', shotgun: 'ショットガン', sniper: 'スナイパーライフル' };
 function showZombieResult(r, prevBest) {
   const cl = !!(G.Z && G.Z.cleared); $('zrTitle').textContent = cl ? 'GAME CLEAR' : 'GAME OVER'; $('zrTitle').style.color = cl ? '#ffe45e' : '#e0705a';
-  $('zrCfg').textContent = 'マップ: ' + ZombieMode.MAPS[ZC.map] + '／武器: ' + ZW_NAME[r.weapon] /* weapon は sanitizeRecord で検証済みのため常にZW_NAMEに存在 */ + '／難易度: ' + DIFF_NAME[r.difficulty] + '／同時出現数: ' + ZC.maxAlive + '体／最大ウェーブ: ' + (ZC.maxWave ? ZC.maxWave : 'エンドレス');
+  $('zrCfg').textContent = 'マップ: ' + ZombieMode.MAPS[ZC.map] + '／武器: ' + ZW_NAME[r.weapon] /* weapon は sanitizeRecord で検証済みのため常にZW_NAMEに存在 */ + '＋' + ZW_NAME[ZC.subWeapon] + '／難易度: ' + DIFF_NAME[r.difficulty] + '／開始時の出現数: ' + ZC.maxAlive + '体／最大ウェーブ: ' + (ZC.maxWave ? ZC.maxWave : 'エンドレス');
   const rows = [['到達ウェーブ', r.wave], ['撃破数', r.kills], ['生存時間', r.survival.toFixed(1) + ' 秒'], ['被ダメージ', r.damageCount + ' 回 / 合計 ' + r.damageTaken.toFixed(0)], ['射撃数', r.shots], ['命中率', r.shots ? r.acc.toFixed(1) + '%' : '-'], ['獲得した強化', (G.Z && zombieUpgradeText(G.Z)) || 'なし']];
   $('zrTable').innerHTML = rows.map(x => '<tr><td>' + x[0] + '</td><td class="n"><b>' + x[1] + '</b></td></tr>').join('');
   $('zrBest').textContent = prevBest == null ? '初めての記録です。' : r.survival > prevBest ? '生存時間の自己ベストを更新しました（前回最高 ' + prevBest.toFixed(1) + ' 秒）。' : '生存時間の自己ベスト: ' + prevBest.toFixed(1) + ' 秒';
@@ -1174,21 +1308,48 @@ function updateZombieHUD() {
   const bossWv = ZombieMode.isBossWave(Zs, Zs.wave);
   $('zRemain').textContent = Zs.breakT > 0 ? 0 : bossWv ? 'BOSS' : Math.max(0, ZombieMode.waveQuota(Zs.wave) + Zs.waveExtra - Zs.waveKills);
   { const bz = $('zboss'), B = Zs.boss, on = !!B && !B.dead && B.st !== 'out'; bz.classList.toggle('on', on);
-    if (on) { bz.firstChild.textContent = 'BOSS ／ ' + ['ブルート', 'ミュータント', 'バーサーカー'][B.bossPhase - 1]; bz.lastChild.firstChild.style.width = (B.hp / B.hpMax * 100).toFixed(1) + '%'; } }
+    if (on) { bz.firstChild.textContent = 'BOSS ／ ' + ['ブルート', 'ミュータント', 'バーサーカー'][B.bossPhase - 1] + (B.bossPhase === 3 ? '【装甲硬化】' : ''); bz.classList.toggle('guard', B.bossPhase === 3); bz.lastChild.firstChild.style.width = (B.hp / B.hpMax * 100).toFixed(1) + '%'; } }
   $('zarrows').classList.toggle('b', ZC.map === 'burnt'); // 焼野原は炎と被らない水色/紫の矢印
   const wv = $('zwave'), br = Zs.breakT > 0, bn = !br && Zs.bannerT > 0; wv.classList.toggle('on', br || bn);
-  if (bn) { wv.firstChild.textContent = 'WAVE ' + Zs.wave; wv.lastChild.textContent = bossWv ? 'BOSS 出現！' : ''; }
-  if (br) { wv.firstChild.textContent = 'WAVE ' + Zs.clearedWave + ' CLEAR'; wv.lastChild.textContent = Zs.offer ? '強化を1つ選んでください［クリック または キー 1・2・3］' : ''; }
+  const sky = ZombieMode.STAGES[ZombieMode.weatherStage(Zs) - 1];
+  if (bn) { wv.firstChild.textContent = 'WAVE ' + Zs.wave; wv.lastChild.textContent = (bossWv ? 'BOSS 出現！ ' : '') + sky.time + '　' + sky.name; }
+  if (br) { wv.firstChild.textContent = 'WAVE ' + Zs.clearedWave + ' CLEAR'; wv.lastChild.textContent = Zs.offer ? '強化を1つ選んでください［クリック または キー 1・2・3］' : Zs.fenceChoice ? '柵を修理するか補強するか選んでください［キー 1・2］' : ''; }
   const warn = !br && Zs.hordeAlertT > 0;
   if (warn) { wv.classList.add('on'); wv.firstChild.textContent = 'WARNING'; wv.lastChild.textContent = '大群が接近中！ 矢印の方向に注意'; }
   if (Zs.revivedT > 0 && !br) { wv.classList.add('on'); wv.firstChild.textContent = '不死鳥'; wv.lastChild.textContent = '復活しました'; }
-  wv.classList.toggle('warn', warn && !(Zs.revivedT > 0));
-  wv.classList.toggle('pick', br && !!Zs.offer); // 選択カードと重ならないよう見出しを小さく上へ寄せる
+  const breach = !br && !warn && G.breachT > 0 && !(Zs.revivedT > 0);
+  if (breach) { wv.classList.add('on'); wv.firstChild.textContent = 'WARNING'; wv.lastChild.textContent = '柵が壊れた！ 侵入される'; }
+  wv.classList.toggle('warn', (warn || breach) && !(Zs.revivedT > 0));
+  wv.classList.toggle('pick', br && !!(Zs.offer || Zs.fenceChoice)); // 選択カードと重ならないよう見出しを小さく上へ寄せる
+  $('zStage').textContent = sky.time + '　' + sky.name;
+  updateZombieGear(Zs);
   updateZombieUpgrades(Zs);
   $('zWave').textContent = Zs.wave; $('zKills').textContent = Zs.kills; $('zAlive').textContent = ZombieMode.aliveCount(G.targets); $('zTime').textContent = Zs.t.toFixed(1);
   updateZombieScreenFx();
   $('zdmg').style.opacity = Math.min(1, Zs.damageFlash / .35).toFixed(2); // 被弾時に画面端を赤く点滅
   updateWeaponHUD();
+}
+
+// 右下の装備表示（主武器・副武器・手榴弾）と左上の柵の耐久図
+function updateZombieGear(Zs) {
+  const rows = [ZC.weapon, ZC.subWeapon].map((id, i) => {
+    const sel = i === (G.zSlot || 0), mag = ZombieMode.weaponStats(Zs, WEAPONS[id]).mag, ammo = sel ? G.ammo : G.zAmmo[i] == null ? mag : G.zAmmo[i];
+    return '<div' + (sel ? ' class="sel"' : '') + '>[' + (i + 1) + '] ' + ZW_NAME[id] + (S.reload ? '　' + ammo + ' / ' + mag : '') + '</div>';
+  }).join('') + '<div class="nade">[G] 手榴弾 × ' + Zs.grenades + '</div>';
+  const gear = $('zGear'); if (gear.dataset.sig !== rows) { gear.dataset.sig = rows; gear.innerHTML = rows; }
+  const f = Zs.fence; $('zFence').style.display = f ? '' : 'none'; $('zFTop').style.display = f ? '' : 'none';
+  if (!f) return;
+  // 上部の柵バー: 4辺の平均。木の色が元の耐久、白い区切りより右の鉄色が補強で増えた分
+  const base = ZombieMode.CFG.fenceHp, avg = f.hp.reduce((s, v) => s + v, 0) / f.hp.length, plus = f.max - base, pc = v => (v / f.max * 100).toFixed(1) + '%';
+  $('zFLabel').innerHTML = '柵 ' + Math.ceil(avg) + ' / ' + f.max + (plus > 0 ? '　<b>（補強 +' + plus + '）</b>' : '');
+  $('zFBaseBg').style.width = '0'; $('zFBase').style.width = pc(Math.min(avg, base));
+  $('zFPlusBg').style.display = $('zFPlus').style.display = plus > 0 ? '' : 'none';
+  $('zFPlusBg').style.left = $('zFPlus').style.left = pc(base); $('zFPlusBg').style.width = pc(plus); $('zFPlus').style.width = pc(Math.max(0, avg - base));
+  const col = h => h <= 0 ? '#3a0b0b' : h / f.max > .6 ? '#7ac74f' : h / f.max > .3 ? '#e6b32e' : '#e5432d', map = $('zFenceMap');
+  [map.style.borderLeftColor, map.style.borderRightColor, map.style.borderTopColor, map.style.borderBottomColor] = f.hp.map(col);
+  map.style.transform = 'rotate(' + (-viewYawDegrees()) + 'deg)'; // 画面の上が常に正面になるよう回す
+  const broken = f.hp.filter(h => h <= 0).length;
+  $('zFenceNum').textContent = broken ? broken + '辺が倒壊' : '最弱 ' + Math.ceil(Math.min(...f.hp)) + ' / ' + f.max;
 }
 
 function update(dt) {
@@ -1310,12 +1471,12 @@ function fire() {
     if(candidate.t.targetType==='drone')hitRegions.push({...candidate,part:'drone',sx:candidate.radius,sy:candidate.radius});
     else for(const region of humanRegions(candidate.t,shotCamera))hitRegions.push({...candidate,...region});
   }
-  const pelletContacts=[];
+  const pelletContacts=[],pierce=G.gameMode==='zombie'&&!!G.Z&&!!ZombieMode.upLevel(G.Z,'g_pierce');
   for(const pellet of pellets){
     const ray=screenRay(pellet.x,pellet.y,shotCamera);
     if(!ray)continue;
     const forwardDepth=ray.direction.reduce((sum,v,i)=>sum+v*ray.forward[i],0);
-    let first=null;
+    let first=null;const behind=new Map();
     for(const candidate of hitRegions){
       const nx=(pellet.x-candidate.x)/Math.max(1,candidate.sx),ny=(pellet.y-candidate.y)/Math.max(1,candidate.sy),q=Math.hypot(nx,ny);
       // 2026-12-15: 3Dレイ交差に加え、描画投影上の部位輪郭を必須条件にする。
@@ -1331,10 +1492,12 @@ function fire() {
         if(distance==null)continue;
         hitDepth=distance*forwardDepth;
       }
-      if(!first||hitDepth<first.hitDepth||(hitDepth===first.hitDepth&&q<first.q))
-        first={...candidate,q,d:q*Math.min(candidate.sx,candidate.sy),hitDepth,pelletX:pellet.x,pelletY:pellet.y};
+      const contact={...candidate,q,d:q*Math.min(candidate.sx,candidate.sy),hitDepth,pelletX:pellet.x,pelletY:pellet.y};
+      if(!first||hitDepth<first.hitDepth||(hitDepth===first.hitDepth&&q<first.q))first=contact;
+      if(pierce){const prev=behind.get(candidate.t);if(!prev||hitDepth<prev.hitDepth)behind.set(candidate.t,contact);}
     }
-    if(first)pelletContacts.push(first);
+    // 貫通弾: 最初の敵に加えて、射線上の後ろの敵にも当てる
+    if(first){pelletContacts.push(first);for(const c of behind.values())if(c.t!==first.t)pelletContacts.push(c);}
   }
   // Display-only tracer segments reuse the resolved pellet ray/depth; they never participate in scoring or hit tests.
   const tracerStart=Aim3D.muzzlePoint({...shotCamera,weapon:activeWeaponId(),ads:G.ads||0,kick:S.recoil?G.rec*S.recoilAmt:0,reload:G.reloadT>0?1-G.reloadT/G.reloadDuration:0,inspect:G.inspectT>0?Math.sin(Math.PI*(1-G.inspectT/1.4)):0}),tracerCount=weaponInfo().pellets?Math.min(3,pellets.length):1;
@@ -1361,6 +1524,7 @@ function fire() {
   if (hit) {
     // 2026-12-16: 命中確定済みの各標的につき一度だけ、実際の接触ワールド座標へ爆発演出を登録。命中判定・得点には関与しない。
     if(S.hitExplosion){for(const contact of hitTargets){const position=Aim3D.pointFromScreen(contact.pelletX,contact.pelletY,Math.max(.5,contact.hitDepth),shotCamera);if(position&&position.every(Number.isFinite))G.explosions.push({position,life:.9,maxLife:.9,radius:contact.t.targetType==='drone'?1.15:1.0});}G.explosions.splice(0,Math.max(0,G.explosions.length-8));}
+    G.helmetBroke=false;
     const crit=G.gameMode==='zombie'&&!!G.Z&&applyZombieDamage(pelletContacts); // 3D射線の命中結果だけがダメージの根拠
     st.hits++; // 命中数は命中した弾数ではなく、命中した射撃回数。
     let firstZone=null;
@@ -1382,7 +1546,7 @@ function fire() {
         if(C.mode==='reaction'){G.rs='gap';G.rWait=.6;}
       }
     }
-    const message=firstZone.zombie?(crit?'クリティカル！ ':'')+firstZone.zone:C.mode==='tracking'&&hit.t.targetType!=='drone'?'命中（追従時間で加点）':firstZone.zone+' +'+firstZone.pts;
+    const message=firstZone.zombie?G.helmetBroke?'兜を破壊！':(crit?'クリティカル！ ':'')+firstZone.zone:C.mode==='tracking'&&hit.t.targetType!=='drone'?'命中（追従時間で加点）':firstZone.zone+' +'+firstZone.pts;
     addPop(e.x,e.y-14,message);SFX.hit();
   } else {
     st.misses++; addPop(e.x, e.y - 14, 'ミス'); SFX.impact();
@@ -1414,7 +1578,7 @@ function endSession() {
   $('hud').classList.add('hidden'); showResult(r, prev);
 }
 function quitToMenu() {
-  G.phase = 'menu'; G.paused = false; G.Z = null; $('hud').classList.remove('zm'); $('zdmg').style.opacity = 0; $('zarrows').replaceChildren(); $('zwave').classList.remove('on'); $('zboss').classList.remove('on'); $('zup').classList.remove('on'); $('zfx').style.opacity = 0; hideZombieSkills(); G.powerFx=[]; G.inspectT=0; G.tracers=[]; G.explosions=[]; G.deathFx=[]; clearInput(); stopLoop(); setCue('', 0);
+  G.phase = 'menu'; G.paused = false; G.Z = null; $('hud').classList.remove('zm'); $('zdmg').style.opacity = 0; $('zarrows').replaceChildren(); $('zwave').classList.remove('on'); $('zboss').classList.remove('on'); $('zup').classList.remove('on'); $('zfx').style.opacity = 0; hideZombieSkills(); G.powerFx=[]; G.inspectT=0; G.tracers=[]; G.explosions=[]; G.deathFx=[]; clearInput(); stopLoop(); setCue('', 0); resetZombieGear(); hideZombieWeather();
   if (typeof releaseLock === 'function') releaseLock();
   if(document.fullscreenElement&&document.exitFullscreen){const fs=document.exitFullscreen();if(fs&&fs.catch)fs.catch(()=>{});}
   ['hud', 'pause', 'result', 'zresult', 'settings'].forEach(id => $(id).classList.add('hidden')); $('cue').classList.add('hidden');
@@ -1452,10 +1616,12 @@ function render(){
   if(!Aim3D?.supported){updateCrosshair();return false;}
   const night=G.gameMode==='zombie';$('world3d').classList.toggle('night',night);$('world3d').classList.toggle('burnt',night&&ZC.map==='burnt');
   const cam=cameraOpts();
-  Aim3D.render({...cam,night,quality:S.quality||'standard',boundary:G.gameMode==='zombie'?yardBounds():areaBounds(),fence:G.gameMode==='zombie'&&G.Z?{breaks:G.targets.filter(t=>t.targetType==='zombie'&&t.state==='attack'&&!t.dead).map(t=>[t.world3d.position[0],t.world3d.position[2]])}:null,weapon:activeWeaponId(),
+  const Zs=night?G.Z:null,stage=Zs?ZombieMode.weatherStage(Zs):1;
+  if(Zs&&G.phase!=='menu'&&G.phase!=='gameOver')renderZombieWeather(stage);else hideZombieWeather();
+  Aim3D.render({...cam,night,stage,grenades:Zs?Zs.thrown.map(g=>({position:g.p,fuse:g.t})):[],quality:S.quality||'standard',boundary:G.gameMode==='zombie'?yardBounds():areaBounds(),fence:G.gameMode==='zombie'&&G.Z?{hp:G.Z.fence?G.Z.fence.hp.map(h=>h/G.Z.fence.max):undefined,level:G.Z.fence?Math.min(4,Math.floor((G.Z.fence.max-ZombieMode.CFG.fenceHp)/ZombieMode.CFG.fenceReinforce)):0,breaks:G.targets.filter(t=>t.targetType==='zombie'&&t.state==='attack'&&!t.dead&&!t.breached).map(t=>[t.world3d.position[0],t.world3d.position[2]])}:null,weapon:activeWeaponId(),
     kick:S.recoil?G.rec*S.recoilAmt:0,flash:S.flash?G.flash:0,shake:S.shake?G.shake:0,
     explosions:S.hitExplosion?G.explosions:[],deathFx:S.deathEffect?G.deathFx:[],map:G.gameMode==='zombie'?ZC.map:'forest',
-    ads:G.ads,reload:G.reloadT>0?1-G.reloadT/G.reloadDuration:0,
+    ads:G.ads,reload:G.throwT>0?Math.min(1,G.throwT/.45):G.reloadT>0?1-G.reloadT/G.reloadDuration:0,
     inspect:G.inspectT>0?Math.sin(Math.PI*(1-G.inspectT/1.4)):0,tracers:G.tracers||[],
     targetColor:G.gameMode==='zombie'?'#5f7355':(C.targetColor||DEF_CFG.targetColor),
     // 2026-12-15: hitbox and renderer now consume the same target yaw; preserve drone path yaw as fallback.
@@ -1525,12 +1691,22 @@ cv.addEventListener('mousedown', e => { if(e.button===2){e.preventDefault();G.ad
 document.addEventListener('mouseup', e => { if (e.button === 0) G.triggerHeld = false; if(e.button===2)G.adsWanted=false; });
 function clearInput() { G.keys=Object.create(null); G.triggerHeld=false; G.adsWanted=false; }
 window.addEventListener('blur', clearInput);
+// マウスホイールで主武器と副武器を切り替える（1回の操作で何度も切り替わらないよう間隔を空ける）
+document.addEventListener('wheel', e => {
+  if (G.gameMode !== 'zombie' || G.phase !== 'running' || G.paused || zPicking() || !e.deltaY || performance.now() - (G.swapAt || 0) < 180) return;
+  G.swapAt = performance.now(); switchWeapon(G.zSlot ? 0 : 1);
+}, { passive: true });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('keydown', e => {
   const key=e.key.toLowerCase();
   if(['w','a','s','d','shift','control','c',' '].includes(key) && (G.phase==='running'||G.phase==='countdown') && !G.paused && !zPicking()){G.keys[key===' '?'space':key]=true;if(key===' ')e.preventDefault();}
   if (e.key.toLowerCase() === 'v' && weaponInfo().automatic && !e.repeat) { G.fireMode = G.fireMode === 'auto' ? 'semi' : 'auto'; updateHUD(); }
-  if (['1','2','3'].includes(key)&&!e.repeat&&G.gameMode==='zombie')chooseZombieUpgrade(Number(key)-1);
+  if (['1','2','3'].includes(key)&&!e.repeat&&G.gameMode==='zombie'){ // 選択中は強化・柵の選択、それ以外は武器切替
+    if (zPicking()) { if (G.Z.offer) chooseZombieUpgrade(Number(key)-1); else chooseZombieFence(Number(key)-1); }
+    else if (key !== '3') switchWeapon(Number(key)-1);
+  }
+  if (key==='f'&&!e.repeat&&G.gameMode==='zombie') rerollZombieOffer();
+  if (key==='g'&&!e.repeat) throwZombieGrenade();
   if (key==='t'&&!e.repeat&&G.phase==='running'&&!G.paused){G.inspectT=1.4;e.preventDefault();}
   if (e.key.toLowerCase()==='r'&&!e.repeat&&G.phase==='running'&&!G.paused)startReload();
   if (e.key === 'Escape') {
@@ -1551,7 +1727,7 @@ function refreshMenu() {
   $('histInfo').innerHTML = h.length ? '記録 ' + h.length + ' 回 ／ 最高スコア <b>' + Math.max(...h.map(x => x.score)) + '</b> ／ 直近スコア <b>' + h[h.length - 1].score + '</b>（命中率 ' + h[h.length - 1].acc.toFixed(1) + '%）' : 'この条件の記録はまだありません。';
 }
 function refreshZombieMenu() {
-  $('zSelWeapon').value = ZC.weapon; $('zSelDiff').value = ZC.difficulty; $('zSelAlive').value = String(ZC.maxAlive); $('zSelWave').value = String(ZC.maxWave); $('zSelMap').value = ZC.map; updZWaveNote(); updZDiffNote();
+  $('zSelWeapon').value = ZC.weapon; $('zSelSub').value = ZC.subWeapon; $('zSelDiff').value = ZC.difficulty; $('zSelAlive').value = String(ZC.maxAlive); $('zSelWave').value = String(ZC.maxWave); $('zSelMap').value = ZC.map; updZWaveNote(); updZDiffNote();
   const h = loadZombieHist();
   $('zHistInfo').innerHTML = h.length ? '記録 ' + h.length + ' 回 ／ 最長生存 <b>' + Math.max(...h.map(x => x.survival)).toFixed(1) + '</b> 秒 ／ 最高ウェーブ <b>' + Math.max(...h.map(x => x.wave)) + '</b> ／ 最多撃破 <b>' + Math.max(...h.map(x => x.kills)) + '</b>' : 'ゾンビモードの記録はまだありません。';
 }
@@ -1573,7 +1749,7 @@ $('selTargetColor').addEventListener('input', e => { const value=/^#[0-9a-f]{6}$
 $('selDiff').addEventListener('change', e => { const p = PRESET[e.target.value]; C.diff = e.target.value; Object.assign(C, p); saveObj(KEY_C, C); refreshMenu(); });
 $('btnStart').addEventListener('click', startSession);
 document.querySelectorAll('#gameModes button').forEach(b => b.addEventListener('click', () => setGameMode(b.dataset.gamemode)));
-[['zSelWeapon', 'weapon'], ['zSelDiff', 'difficulty'], ['zSelAlive', 'maxAlive'], ['zSelWave', 'maxWave'], ['zSelMap', 'map']].forEach(([id, k]) => $(id).addEventListener('change', e => { setZombieCfg(k, e.target.value); render(); updateHUD(); }));
+[['zSelWeapon', 'weapon'], ['zSelSub', 'subWeapon'], ['zSelDiff', 'difficulty'], ['zSelAlive', 'maxAlive'], ['zSelWave', 'maxWave'], ['zSelMap', 'map']].forEach(([id, k]) => $(id).addEventListener('change', e => { setZombieCfg(k, e.target.value); render(); updateHUD(); }));
 const ZWAVE_NOTE = { 3: '※ 3ウェーブ目の最終にBOSSが出現します。', 5: '※ 5ウェーブ目の最終にBOSSが出現します。', 7: '※ 7ウェーブ目の最終にBOSSが出現します。', 0: '※ 終わりなく続き、5ウェーブごとにBOSSが出現します。' };
 function updZDiffNote() { $('zDiffNote').textContent = DIFF_NOTE[$('zSelDiff').value] || ''; }
 $('zSelDiff').addEventListener('change', updZDiffNote);
@@ -1588,7 +1764,7 @@ $('btnZSettings').addEventListener('click', () => { $('settings').classList.remo
 $('btnZReset').addEventListener('click', () => { G.confirmTarget = 'zombie'; $('confirmTitle').textContent = 'ゾンビ記録の削除'; $('confirmText').textContent = 'ゾンビモードの記録のみを削除します（AIM練習の記録は削除されません）。元に戻せません。'; $('confirm').classList.remove('hidden'); });
 $('btnSettings').addEventListener('click', () => { $('settings').classList.remove('hidden'); });
 (function(){ // 操作方法ガイド(2ページ)
-  $('htUpgrades').innerHTML = ZombieMode.UPGRADES.map(u => '<tr><td>' + zIcon(u.id) + '</td><td><b>' + u.name + '</b></td><td>' + u.desc + '</td><td>最大' + u.max + '回</td></tr>').join('');
+  $('htUpgrades').innerHTML = ZombieMode.ALL_UPGRADES.map(u => '<tr><td>' + zIcon(u.id) + '</td><td><b>' + u.name + (u.rare ? '（レア）' : '') + '</b></td><td>' + u.desc + '</td><td>最大' + u.max + '回</td></tr>').join('');
   let pg = 1;
   const show = n => { pg = n; $('htP1').classList.toggle('hidden', n !== 1); $('htP2').classList.toggle('hidden', n !== 2); $('htPrev').classList.toggle('hidden', n !== 2); $('htNext').classList.toggle('hidden', n !== 1); $('htPage').textContent = n + ' / 2'; $('howto').scrollTop = 0; };
   $('btnHowTo').addEventListener('click', () => { show(1); $('howto').classList.remove('hidden'); });
@@ -1680,7 +1856,7 @@ window.__aim = {
     releaseLock, refreshMenu, setCfg, fmtMs, delta, showResult, startLoop,
     stopLoop, loop, condKey, activeTargets, unitR, rpx, curR, tx, ty, pct, newStats, quitToMenu, setCue, weaponInfo, weaponCooldown, WEAPONS,
     lookLimits, clampView, reachBox, lookBy, mouseLookBy, softStep, LOOK, pixelsPerDegree, viewYawDegrees, humanRegions, screenRay, rayEllipsoidDistance, trackingContact, HUMAN_TARGET,
-    startZombieSession, endZombieSession, chooseZombieUpgrade, updateZombieMode, applyZombieDamage, updateZombieHUD, showZombieResult, setGameMode, setZombieCfg, loadZombieHist, saveZombieHist, areaBounds, updatePlayer, activeWeaponId, zombieEnv, refreshZombieMenu,
+    startZombieSession, endZombieSession, chooseZombieUpgrade, chooseZombieFence, rerollZombieOffer, switchWeapon, throwZombieGrenade, updateZombieMode, applyZombieDamage, updateZombieHUD, showZombieResult, setGameMode, setZombieCfg, loadZombieHist, saveZombieHist, areaBounds, updatePlayer, activeWeaponId, zombieEnv, refreshZombieMenu,
     getAudio: () => AC, setAudio: value => { AC = value; }
   }
 };
