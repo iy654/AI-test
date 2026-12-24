@@ -144,22 +144,26 @@ body:has(#settings:not(.hidden)) #zSkills{display:none}
 .mg-head{flex-wrap:wrap;display:flex;align-items:center;gap:12px;margin-bottom:10px}
 .mg-head h1{margin:0;flex:1}
 .mg-game{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;padding:16px}
-#mgGrid,#igGrid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
-#mgGrid button,#igGrid button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 2px}
-#mgGrid button b,#igGrid button b{font-size:24px}
-#mgGrid button:disabled,#igGrid button:disabled{opacity:.45;cursor:default}
+#mgGrid,#igGrid,#sqGrid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+#mgGrid button,#igGrid button,#sqGrid button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 2px}
+#mgGrid button b,#igGrid button b,#sqGrid button b{font-size:24px}
+#mgGrid button:disabled,#igGrid button:disabled,#sqGrid button:disabled{opacity:.45;cursor:default}
 .mg-stars{white-space:nowrap}
-#mgGrid small,#igGrid small{font-size:11px}.mg-lv1{color:#8fd46a}.mg-lv2{color:#5ee0ff}.mg-lv3{color:#ffd34d}.mg-lv4{color:#ff9a2e}.mg-lv5{color:#ff5a5a}
+.mg-pager{display:flex;align-items:center;justify-content:center;gap:16px;margin-top:10px}.mg-pager button:disabled{opacity:.45;cursor:default}
+#mgGrid small,#igGrid small,#sqGrid small{font-size:11px}.mg-lv1{color:#8fd46a}.mg-lv2{color:#5ee0ff}.mg-lv3{color:#ffd34d}.mg-lv4{color:#ff9a2e}.mg-lv5{color:#ff5a5a}
 .mg-stars i{font-style:normal;color:#55584a}
 .mg-stars i.on{color:#ffcc33}
 .mg-stage{position:relative}
 #mgCanvas{display:block;width:100%;max-height:60vh;object-fit:contain;aspect-ratio:8/5;margin:0 auto;border:1px solid var(--line);border-radius:4px;touch-action:none;cursor:crosshair}
 #mgResult,#igResult{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:rgba(10,12,7,.82)}
-#mgResultStars,#igResultStars{font-size:44px}
+#mgResultStars,#igResultStars,#sqResultStars{font-size:44px}
 #miniPlay{cursor:crosshair;user-select:none}
 #icePlay{user-select:none}#igTitle{white-space:nowrap}
 #igCanvas{display:block;width:100%;max-height:60vh;object-fit:contain;aspect-ratio:10/7;margin:0 auto;border:1px solid var(--line);border-radius:4px;touch-action:none}
 .mg-game+.mg-game{margin-top:8px}
+#sqHud{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:12;pointer-events:none;text-align:center;white-space:nowrap;background:rgba(10,12,7,.7);border:1px solid var(--line);border-radius:4px;padding:8px 18px}
+#sqMsg{font-size:24px;font-weight:700;margin:4px 0}#sqHud small{color:var(--dim)}
+#sqMark{position:fixed;z-index:11;width:64px;height:64px;margin:-32px;border:6px solid;border-radius:50%;pointer-events:none}
 /* 操作方法ガイド */
 .kgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
 .ki{display:flex;flex-wrap:wrap;align-items:center;gap:5px;background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:8px}
@@ -280,14 +284,16 @@ body:has(#settings:not(.hidden)) #zSkills{display:none}
 <div id="miniList" class="screen hidden">
  <div class="card mg-card" style="width:min(440px,100%)">
   <div class="mg-head"><h1>ミニゲーム</h1><button id="mgBackMenu">← メニュー</button></div>
-  <button id="mgOpenReflect" class="mg-game"><b>反射ゲーム</b><span class="selnote">鋼板で弾を跳ね返して的を撃つパズル（全20ステージ）</span></button>
-  <button id="mgOpenIce" class="mg-game"><b>氷の床</b><span class="selnote">矢印で箱を滑らせ、ゴールへ運ぶパズル（全20ステージ）</span></button>
+  <button id="mgOpenReflect" class="mg-game"><b>反射ゲーム</b><span class="selnote">鋼板で弾を跳ね返して的を撃つパズル（全40ステージ）</span></button>
+  <button id="mgOpenIce" class="mg-game"><b>氷の床</b><span class="selnote">矢印で箱を滑らせ、ゴールへ運ぶパズル（全40ステージ）</span></button>
+  <button id="mgOpenSeq" class="mg-game"><b>順番おぼえ射撃（3D）</b><span class="selnote">光った順番を覚えて、同じ順に的を撃つ（全20ステージ）</span></button>
  </div>
 </div>
 <div id="miniStages" class="screen hidden">
  <div class="card mg-card" style="width:min(520px,100%)">
   <div class="mg-head"><h1>ステージ選択</h1><span id="mgTotal"></span><button id="mgBackList">← 戻る</button></div>
   <div id="mgGrid"></div>
+  <div class="mg-pager"><button id="mgPagePrev">◀ 前のページ</button><span id="mgPageNo"></span><button id="mgPageNext">次のページ ▶</button></div>
   <div class="note">1発でクリアすると★3、2発で★2、3発で★1です。クリアすると次のステージが開きます。</div>
  </div>
 </div>
@@ -308,6 +314,7 @@ body:has(#settings:not(.hidden)) #zSkills{display:none}
  <div class="card mg-card" style="width:min(520px,100%)">
   <div class="mg-head"><h1>ステージ選択</h1><span id="igTotal"></span><button id="igBackList">← 戻る</button></div>
   <div id="igGrid"></div>
+  <div class="mg-pager"><button id="igPagePrev">◀ 前のページ</button><span id="igPageNo"></span><button id="igPageNext">次のページ ▶</button></div>
   <div class="note">最短+1手以内でクリアすると★3、+3手以内で★2、それ以上は★1です。クリアすると次のステージが開きます。</div>
  </div>
 </div>
@@ -321,6 +328,21 @@ body:has(#settings:not(.hidden)) #zSkills{display:none}
   <div class="note" id="igMsg" aria-live="polite"></div>
   <div class="note">箱のまわりの矢印を押すと、その向きへ滑ります。赤枠＝ゴール／灰色＝岩／白＝雪（止まる）／黒い穴＝落ちると失敗／ペンギン＝当てると失敗／黄色の矢印＝向きが変わる。難易度「激ムズ」以上は滑る先が表示されません。</div>
  </div>
+</div>
+
+<!-- ミニゲーム「順番おぼえ射撃」の画面。プレイ中は3Dの射撃場の上に重ねる。処理は seqGame.js -->
+<div id="sqStages" class="screen hidden">
+ <div class="card mg-card" style="width:min(520px,100%)">
+  <div class="mg-head"><h1>ステージ選択</h1><span id="sqTotal"></span><button id="sqBackList">← 戻る</button></div>
+  <div id="sqGrid"></div>
+  <div class="note">的が光った順番に撃ちます。ミス0回で★3、1回で★2、2回で★1、3回で失敗です。クリアすると次のステージが開きます。</div>
+ </div>
+</div>
+<div id="sqPlay" class="hidden">
+ <div id="sqMark" class="hidden" aria-hidden="true"></div>
+ <div id="sqHud"><div id="sqInfo"></div><div id="sqMsg" aria-live="polite"></div><small>マウスで狙って左クリックで撃つ／Escで一時停止</small></div>
+ <div id="sqPause" class="screen hidden"><div class="card" style="width:min(360px,100%)"><h1>一時停止</h1><div class="row"><button id="sqResume" class="primary">再開</button><button id="sqQuit">ステージ選択</button></div></div></div>
+ <div id="sqResult" class="screen hidden"><div class="card" style="width:min(420px,100%);text-align:center"><h1 id="sqResultTitle"></h1><div id="sqResultStars" class="mg-stars"></div><div id="sqResultText"></div><div class="row"><button id="sqNext" class="primary">次のステージ →</button><button id="sqRetry">もう一度</button><button id="sqToStages">ステージ選択</button></div></div></div>
 </div>
 
 <div id="settings" class="screen hidden">
@@ -1484,7 +1506,7 @@ function render(){
     inspect:G.inspectT>0?Math.sin(Math.PI*(1-G.inspectT/1.4)):0,tracers:G.tracers||[],
     targetColor:G.gameMode==='zombie'?'#5f7355':(C.targetColor||DEF_CFG.targetColor),
     // 2026-12-15: hitbox and renderer now consume the same target yaw; preserve drone path yaw as fallback.
-  targets:G.targets.filter(t=>t.world3d).map(t=>({position:t.world3d.position,radius:t.world3d.radius,targetType:t.targetType,yaw:targetYaw(t),humanMotion:t.humanMotion,humanShape:HUMAN_TARGET,trackHp:t.trackHp,trackHpMax:t.trackHpMax,alpha:tScale(t),marks:t.marks,zombie:zombiePayload(t),frost:t.slowT>0})),powerFx:G.gameMode==='zombie'?G.powerFx:[]});
+  targets:G.targets.filter(t=>t.world3d).map(t=>({position:t.world3d.position,radius:t.world3d.radius,targetType:t.targetType,yaw:targetYaw(t),humanMotion:t.humanMotion,humanShape:HUMAN_TARGET,trackHp:t.trackHp,trackHpMax:t.trackHpMax,alpha:tScale(t),marks:t.marks,zombie:zombiePayload(t),frost:t.slowT>0,color:t.color})),powerFx:G.gameMode==='zombie'?G.powerFx:[]});
   updateCrosshair();return true;
 }
 
@@ -1739,5 +1761,6 @@ window.__aim = {
 <!-- ミニゲーム。本体のスクリプトの後に読み込む（SFX と audioInit を使う） -->
 <script src="./reflectGame.js"></script>
 <script src="./iceGame.js"></script>
+<script src="./seqGame.js"></script>
 </body>
 </html>
