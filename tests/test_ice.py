@@ -62,11 +62,11 @@ with sync_playwright() as p:
     page.goto(URL)
 
     stages = page.evaluate('IceGame.STAGES')
-    check('全20ステージ', len(stages) == 20, len(stages))
+    check('全40ステージ', len(stages) == 40, len(stages))
     check('盤面は10x7', all(len(s['map']) == 7 and all(len(r) == 10 for r in s['map']) for s in stages))
     check('箱とゴールが同数', all(''.join(s['map']).count('B') == ''.join(s['map']).count('G') > 0 for s in stages))
     levels = [s['level'] for s in stages]
-    check('難易度は下がらず1〜5', levels == sorted(levels) and levels[0] == 1 and levels[-1] == 5, levels)
+    check('難易度はページ内で下がらず1〜5', all(levels[i:i + 20] == sorted(levels[i:i + 20]) for i in (0, 20)) and min(levels) == 1 and max(levels) == 5, levels)
     pars = page.evaluate(SOLVE)
     check('parは最短手数', pars == [s['par'] for s in stages], pars)
     replay = page.evaluate(REPLAY)
@@ -78,6 +78,9 @@ with sync_playwright() as p:
     page.click('#btnMini')
     page.click('#mgOpenIce')
     check('ステージ1だけ開放', page.locator('#igGrid button:not(:disabled)').count() == 1)
+    page.click('#igPageNext')
+    check('2ページ目は21〜40', page.locator('#igGrid button').count() == 20 and page.locator('#igGrid button[data-stage="20"]').count() == 1)
+    page.click('#igPagePrev')
     page.click('#igGrid button[data-stage="0"]')
     for x, y, d in stages[0]['answer']:
         click_move(page, x, y, d)

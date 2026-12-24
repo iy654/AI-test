@@ -41,6 +41,10 @@ jobs:
       - name: Run all browser regression, edge-case and coverage-expansion tests
         shell: bash
         run: python tests/test_aim.py all 2>&1 | tee test-run.log
+      - name: Run mini game tests
+        run: |
+          python tests/test_ice.py
+          python tests/test_seq.py
       # Keep the full test log (including the V8 coverage summary and uncovered-block list) for every run.
       - name: Upload test log and coverage report
         if: always()

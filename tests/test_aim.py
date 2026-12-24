@@ -39,14 +39,14 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720), init_script=None)
     s.update(settings or {})
     c = {'mode': 'flick', 'time': 8, 'diff': 'normal', 'move': 'none', 'freq': 'mid', 'droneEnabled': False}
     c.update(cfg or {})
-    # 2026-12-16 16:13 JST: file://用のwindow.name初期値ガードはHTTP localhost移行で不要。旧方式は再利用しない理由を残してコメントアウト。
-    # page.add_init_script("window.__aimTestMode = true; if (window.name !== '__aim_test_seeded') { localStorage.setItem('aimtrainer.settings.v1', %s); localStorage.setItem('aimtrainer.config.v1', %s); localStorage.setItem('aimtrainer.drone-visible-v2','1'); window.name='__aim_test_seeded'; }" % (json.dumps(json.dumps(s)), json.dumps(json.dumps(c))))
     # 2026-12-16: sessionStorageで初期値投入を一度に限定し、HTTP localhost上のlocalStorage実データを再読込後も検証する。
     page.add_init_script("window.__aimTestMode = true; if (sessionStorage.getItem('__aim_test_seeded') !== '1') { localStorage.setItem('aimtrainer.settings.v1', %s); localStorage.setItem('aimtrainer.config.v1', %s); localStorage.setItem('aimtrainer.drone-visible-v2','1'); sessionStorage.setItem('__aim_test_seeded','1'); }" % (json.dumps(json.dumps(s)), json.dumps(json.dumps(c))))
     if init_script: page.add_init_script(init_script)
     # Keep test-only helpers available after page.reload(); the helper resolves
     # game functions at call time, after the application scripts have loaded.
     page.add_init_script("""(() => {
+      // 標的の大きさの目安(px)。テスト用の当たり判定の半径を作る
+      window.__rpx = rn => rn*H*.62*Math.pow(90/clamp(S.fov,60,120),.9);
       window.__make3DTestTarget = (x,y,rn,extra={}) => {
         const cam=cameraOpts(),distance=20,position=Aim3D.pointFromScreen(x,y,distance,cam);
         const focal=W/(2*Math.tan(cam.fov*Math.PI/360));
@@ -54,8 +54,8 @@ def new_page(browser, cfg=None, settings=None, vp=(1280, 720), init_script=None)
         // 2026-12-15: test target coordinates represent the visible torso center, matching the aiming helper.
         // The renderer's world3d.position is the ground/foot anchor, so offset it below the requested torso center.
         position[1]-=HUMAN_TARGET.height*HUMAN_TARGET.bodyCenter;
-        const target={id:++TID,rn,kind:'sil',st:'on',a:1,marks:[],born:G.t,life:1000,
-          world3d:{position,distance,radius:Math.max(.03,rpx({rn})*distance/focal)},
+        const target={id:++TID,rn,st:'on',a:1,marks:[],born:G.t,life:1000,
+          world3d:{position,distance,radius:Math.max(.03,__rpx(rn)*distance/focal)},
           humanMotion:{mode:'normal',elapsed:0,duration:0,offset:0,crouchBlend:0,nextAt:99},...props};
         if(worldMove)target.worldMove={origin:position.slice(),axis:[1,0,0],offset:0,direction:1,range:2,speed:1,...worldMove};
         return target;
@@ -242,7 +242,6 @@ def run(playwright_browser):
           q.world3d.position=point;q.world3d.distance=20;
         }""", t['id'])
         t = [q for q in tg(p) if q['id'] == t['id']][0]
-    fld = p.evaluate('__aim.field()')
     aim_at(p, t['x'], t['y'])
     a = st(p)['aim']
     check('視点移動後もクロスヘアは画面中央に固定', abs(a['x'] - 640) <= 0.01 and abs(a['y'] - 360) <= 0.01, a)
@@ -298,7 +297,7 @@ def run(playwright_browser):
     check('命中した標的が退場する', all(q['id'] != t['id'] for q in tg(p)))
     # 人型標的の頭部は胴体と独立して判定し、現行仕様の200点を加算する。
     t = p.evaluate("""() => {
-      G.targets=[]; G.view.x=0; G.view.y=0; G.lastSpawn=null; G.cool=0;
+      G.targets=[]; G.view.x=0; G.view.y=0; G.cool=0;
       const q=__aim.test.spawnTarget({});
       if(q){q.st='on';q.a=1;}
       return q ? {id:q.id,head:humanRegions(q)[0]} : null;

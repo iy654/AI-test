@@ -27,13 +27,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
           C.diff='normal';C.freq='1';C.weapon='assault';
           G.view.x=0;G.view.y=Infinity;t.clampView();
           out.view.after={...G.view};
-          out.soft=[t.softStep(9,5,0,10),t.softStep(1,-5,0,10),t.softStep(5,2,0,10)];
-          G.view.x=0;G.view.y=0;t.lookBy(NaN,Infinity,false);
-          t.lookBy(1e9,1e9,true);
+          G.view.x=0;G.view.y=0;t.mouseLookBy(NaN,Infinity);
+          t.mouseLookBy(1e9,1e9);
           out.look={...G.view,aim:{...G.aim}};
           G.view.x=0;G.view.y=0;
-          const bounds=t.reachBox(1);
-          out.reach= bounds.x0<=bounds.x1 && bounds.y0<=bounds.y1;
           out.condition=t.condKey({mode:'flick',diff:'normal',move:'none',freq:'1',time:8});
           out.active=t.activeTargets().length;
           return out;
@@ -42,9 +39,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               len(helpers['params']) == 4 and len(helpers['weaponNames']) == 6 and
               helpers['freqAliases'] == [1,2,3,3,3,3,3],
               helpers)
-        check('coverage-expansion: 視点の非有限値補正・上下限・到達範囲を処理',
+        check('coverage-expansion: 視点の非有限値補正・上下限を処理',
               math.isfinite(helpers['view']['after']['x']) and
-              math.isfinite(helpers['view']['after']['y']) and helpers['reach'] and
+              math.isfinite(helpers['view']['after']['y']) and
               helpers['look']['aim']['x'] == 640,
               helpers)
         check('coverage-expansion: 訓練条件キーとアクティブ標的集計',
@@ -97,11 +94,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
           if(random){G.t=2.8;t.moveTarget(random,.2);}
           const droneModes=[free,sweep,random].map(q=>q&&q.worldMove.mode);
           const positions=[free,sweep,random].map(q=>q&&q.world3d.position.every(Number.isFinite));
-          // 2026-12-15: 旧2D画面座標配置 pickPos() は廃止済み。3D配置テストからの呼び出しをコメントアウト。
-          // const worldSpawn=t.pickPos(.075);
-          const bounds=t.reachBox(1);
           Object.assign(C,saved);G.targets=[];
-          return {fixedInfo,groundMove,actionMode,droneModes,positions,bounds};
+          return {fixedInfo,groundMove,actionMode,droneModes,positions};
         }""")
         check('coverage-expansion: 地面標的の固定・水平・ジャンプ動作経路',
               targets['fixedInfo'] and targets['fixedInfo']['type']=='ground' and

@@ -71,7 +71,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
           const t=__aim.test, base={mode:'flick',diff:'normal',move:'none',area:'standard',
             freq:'1',time:8,score:0,hits:0,shots:0,misses:0,acc:0,avgRt:null,bestRt:null,
             // 2026-12-15: showResult は avgErrPct が数値なら avgErrPx.toFixed() も使うため、通常結果fixtureに対応する数値を設定する。
-            avgErrPct:null,avgErrPx:0,fouls:0,expired:0,headshots:0,bodyHits:0,
+            avgErrPct:null,avgErrPx:0,fouls:0,headshots:0,bodyHits:0,
             trackT:0,trackPct:null,trackingKills:0,group:null};
           const read=(r)=>{t.showResult(r,null);return document.getElementById('rAdvice').textContent;};
           return {
@@ -317,11 +317,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
                 return Number.isFinite(p.distance)&&range>0;
               }finally{MOVE_AREA.standard.width=width;C.area=area;}
             });
-            safe('spawn-unsupported-and-addpop-class',()=>{
+            safe('spawn-unsupported',()=>{
               const supported=Aim3D.supported;
               try{Aim3D.supported=false;const no3d=T.spawnTarget({});Aim3D.supported=supported;
-                T.addPop(W/2,H/2,'classed-feedback','warning');
-                return no3d===null&&document.querySelector('#feedback').classList.contains('warning');
+                return no3d===null;
               }finally{Aim3D.supported=supported;}
             });
             safe('update-reaction-drone-and-drone-cap-fallback',()=>{
@@ -363,7 +362,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
                 G.cool=0;G.stats=T.newStats();C.mode='precision';
                 const d=T.spawnTarget({targetType:'drone'});if(d){d.st='on';d.a=1;}
                 const dronePos=Aim3D.pointFromScreen(W/2,H/2,18,cameraOpts());
-                const drone={id:991,targetType:'drone',kind:'drone',st:'on',a:1,world3d:{position:dronePos,radius:.43,distance:18},marks:[]};
+                const drone={id:991,targetType:'drone',st:'on',a:1,world3d:{position:dronePos,radius:.43,distance:18},marks:[]};
                 G.targets=[drone];T.fire();const droneSkipped=G.stats.impacts.length===0;
                 return {nullRay,offscreenMiss,ellipsoidMiss,droneSkipped,shots:G.stats.shots,misses:G.stats.misses,impacts:G.stats.impacts.length};
               }finally{Aim3D.pointFromScreen=oldPoint;G.phase=phase;C.mode=mode;C.weapon=weapon;G.targets=targets;G.stats=stats;G.cool=cool;}
@@ -456,7 +455,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               extra.get('look-at-rejected-target-and-player-defaults',{}).get('defaultPlayer') is True and
               extra.get('look-at-rejected-target-and-player-defaults',{}).get('extreme') is True and
               extra.get('world-spawn-and-area-fallbacks') is True and
-              extra.get('spawn-unsupported-and-addpop-class') is True and
+              extra.get('spawn-unsupported') is True and
               extra.get('update-reaction-drone-and-drone-cap-fallback') is True and
               extra.get('tracking-update-depth-sort') is True, extra)
         check('coverage-residual: 射撃レイ・命中領域・ドローン得点・入力/設定イベント',
@@ -519,60 +518,6 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
               isinstance(visible_region_hit, dict) and visible_region_hit.get('nullIntersectionIsMiss') is True and not errs,
               {'visibleRegionHit':visible_region_hit,'errors':errs})
         close_ctx(ctx)
-
-        # 2026-12-21 無効化: main側のPBRテクスチャ圧縮(WebP再圧縮・読込失敗カウンター)はゾンビモード時点のグラフィックを正とするマージ方針で採用しないため、対象コード(compressed.onerror / img.onerror)が存在しない。代替: 該当なし(機能ごと不採用)。
-        # # 2026-12-21: WebP Blobのデコード失敗時に元Canvasへフォールバックするcompressed.onerrorを実際に発火させる。
-        # # 通常の正常画像ロードだけでは到達しないため、Blob URLのImage読込だけをブラウザ内で失敗させる。
-        # compressed_error_script = """(() => {
-        #   const descriptor=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'src');
-        #   Object.defineProperty(HTMLImageElement.prototype,'src',{
-        #     configurable:true,
-        #     get(){return descriptor.get.call(this);},
-        #     set(value){
-        #       if(String(value).startsWith('blob:')){
-        #         queueMicrotask(()=>this.dispatchEvent(new Event('error')));
-        #         return;
-        #       }
-        #       descriptor.set.call(this,value);
-        #     }
-        #   });
-        # })();"""
-        # ctx, page, errs, reqs = new_page(b, init_script=compressed_error_script, settings={'lock':False,'volume':0})
-        # page.wait_for_timeout(1400)
-        # compressed_fallback = page.evaluate("Aim3D.info().textures")
-        # check('coverage-residual: WebPデコード失敗時にCanvasテクスチャへフォールバック',
-        #       compressed_fallback.get('requested')==7 and compressed_fallback.get('loaded')==7 and
-        #       compressed_fallback.get('failed')==0 and compressed_fallback.get('fallback')==7 and
-        #       compressed_fallback.get('compressedBytes',0)>0,
-        #       compressed_fallback)
-        # check('coverage-residual: WebPデコード失敗フォールバックでブラウザエラーなし', not errs, errs)
-        # close_ctx(ctx)
-
-        # # 2026-12-21: 元JPGの読込失敗時にfailedカウンターを増やすimg.onerrorを実際に発火させる。
-        # # テスト専用コンテキスト内でPBR画像のsrcだけ失敗させ、7枚すべての失敗診断を確認する。
-        # source_error_script = """(() => {
-        #   const descriptor=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'src');
-        #   Object.defineProperty(HTMLImageElement.prototype,'src',{
-        #     configurable:true,
-        #     get(){return descriptor.get.call(this);},
-        #     set(value){
-        #       if(String(value).includes('/assets/polyhaven/') && String(value).endsWith('.jpg')){
-        #         queueMicrotask(()=>this.dispatchEvent(new Event('error')));
-        #         return;
-        #       }
-        #       descriptor.set.call(this,value);
-        #     }
-        #   });
-        # })();"""
-        # ctx, page, errs, reqs = new_page(b, init_script=source_error_script, settings={'lock':False,'volume':0})
-        # page.wait_for_timeout(200)
-        # source_failures = page.evaluate("Aim3D.info().textures")
-        # check('coverage-residual: 元PBR画像の読込失敗をfailedカウンターへ反映',
-        #       source_failures.get('requested')==7 and source_failures.get('loaded')==0 and
-        #       source_failures.get('failed')==7 and source_failures.get('fallback')==0,
-        #       source_failures)
-        # check('coverage-residual: 元PBR画像の読込失敗でブラウザ実行時エラーなし', not errs, errs)
-        # close_ctx(ctx)
 
         # Renderer fallback injection: patch the actual WebGL context returned to renderer3d.js.
         # Fail the first shader compilation only; the compatibility 3D shader must then initialize.

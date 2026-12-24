@@ -22,19 +22,6 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     info=p.evaluate("Aim3D.info()")
     check('3D: 地面・森林・草・岩・雲・山のメッシュが生成される',
           info.get('supported') and info.get('vertices',0)>100000 and info.get('trees',0)>=60 and info.get('grass',0)>=5000 and info.get('rocks',0)>=500 and info.get('clouds',0)>=1 and info.get('mountains',0)>=3, info)
-    # 2026-12-21 無効化: main側のPBRテクスチャ圧縮(128px WebP化)は、ゾンビモード時点のグラフィックを正とするマージ方針でrenderer3d.jsを採用しないため対象機能が存在しない。代替: 描画の健全性はtest_view『3D: 地面・森林…メッシュが生成される』と各モードの描画テストで確認。
-    # # Texture images are intentionally downsampled and recompressed before GPU upload.
-    # p.wait_for_timeout(1200)
-    # textureInfo=p.evaluate("Aim3D.info().textures")
-    # check('材質: 地面・樹皮のPBRテクスチャ7枚を読み込む',
-    #       textureInfo.get('enabled') and textureInfo.get('requested')==7 and textureInfo.get('loaded')==7 and textureInfo.get('failed')==0,textureInfo)
-    # check('材質: テクスチャを128x128へ縮小してGPUへ転送する',
-    #       textureInfo.get('targetResolution')==128 and textureInfo.get('uploadedPixels')==7*128*128,textureInfo)
-    # check('材質: WebP品質42%で再圧縮したテクスチャを適用する',
-    #       textureInfo.get('encoding')=='image/webp' and textureInfo.get('compressedBytes',0)>0 and textureInfo.get('application')=='ground-and-bark-pbr',textureInfo)
-    # check('性能: GPUテクスチャメモリ推定を700KB未満に抑える',
-    #       0<textureInfo.get('estimatedGpuBytes',0)<700000 and textureInfo.get('pixelReductionPct',0)>98,textureInfo)
-
 
     lightingInfo=p.evaluate("""() => {const i=Aim3D.info();return {model:i.lightingModel,softShadowLayers:i.softShadowLayers,targetShadows:i.targetShadows};}""")
     check('照明: 空方向光と太陽方向光を組み合わせる',
@@ -158,7 +145,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
           abs(mouse['yaw']-90)<1e-6 and abs(mouse['pitch']-89)<1e-6 and abs(mouse['lockedYaw']-90)<1e-6 and abs(mouse['lockedPitch']-89)<1e-6 and mouse['top']>.999 and mouse['bottom']<-.999 and abs(mouse['limit']-89)<1e-6,mouse)
     rotation=p.evaluate("""() => {
       G.view.x=0;G.view.y=0;const ppd=__aim.test.pixelsPerDegree(),directions=[];
-      for(let i=0;i<4;i++){__aim.test.lookBy(ppd*90,0,true);directions.push(Aim3D.cameraInfo(cameraOpts()).direction);}
+      for(let i=0;i<4;i++){G.view.x+=ppd*90;__aim.test.clampView();directions.push(Aim3D.cameraInfo(cameraOpts()).direction);}
       G.view.x=0;G.view.y=-__aim.test.lookLimits().up;const up=Aim3D.cameraInfo(cameraOpts()).direction;
       G.view.y=__aim.test.lookLimits().down;const down=Aim3D.cameraInfo(cameraOpts()).direction;
       G.view.x=0;G.view.y=0;
@@ -186,13 +173,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     p.wait_for_timeout(200)
     # Every spawned target must be represented by a world-space position.
     spawn=p.evaluate("""() => {
-      const t=__aim.test;G.phase='running';C.mode='flick';C.move='none';G.targets=[];G.lastSpawn=null;
+      const t=__aim.test;G.phase='running';C.mode='flick';C.move='none';G.targets=[];
       const x=t.spawnTarget({});return {exists:!!x,world:!!x?.world3d,position:x?.world3d?.position||null,radius:x?.world3d?.radius||0};
     }""")
     check('標的: 生成された標的は必ず3Dワールド座標と実寸半径を持つ',
           spawn['exists'] and spawn['world'] and len(spawn['position'])==3 and spawn['radius']>0,spawn)
     move=p.evaluate("""() => {
-      const t=__aim.test;C.mode='flick';C.move='h';G.targets=[];G.lastSpawn=null;
+      const t=__aim.test;C.mode='flick';C.move='h';G.targets=[];
       const x=t.spawnTarget({});if(!x?.world3d||!x.worldMove)return {ok:false};
       const before=x.world3d.position.slice();t.moveTarget(x,.1);
       return {ok:true,changed:x.world3d.position.some((v,i)=>Math.abs(v-before[i])>1e-8),world:!!x.world3d};
