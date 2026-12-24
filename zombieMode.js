@@ -58,6 +58,10 @@
     bossWeaveBoost: 1.25,                            // 横移動中の速度の上乗せ（詰め寄りが遅くなりすぎないように）
     bossRush: Object.freeze({ cd: 5, windup: 0.6, dur: 0.8, speed: 2.6, minGap: 1.5 }), // 第3形態の突進（溜めてから直進）
     bossGuard: 0.45,                                 // 第3形態で受けるダメージを減らす割合
+    // ボスの角ドリル（柵を飛び越えてプレイヤーを直接狙う）。配列の添字は形態(1〜3)-1。
+    // windup の間は予告線がプレイヤーを追い、残り lock 秒で狙いが固定される（そこから横移動・しゃがみで避ける）
+    bossDrill: Object.freeze({ cd: Object.freeze([6, 4.5, 3.8]), speed: Object.freeze([12, 14, 16]), damage: Object.freeze([15, 20, 25]), count: Object.freeze([1, 1, 3]),
+      windup: 0.9, lock: 0.35, spread: 1.6, radius: 0.45, regrow: 1.8, aimHeight: 1.2, fromHeight: 2.2, minRange: 2.5, range: 40 }),
     // 2026-12-24 柵の耐久値（4辺それぞれ）。壊れた辺からゾンビが陣地へ入り、プレイヤーを直接攻撃する。
     fenceHp: 120, fenceReinforce: 60, breachReach: 1.3,
     // 2026-12-24 手榴弾
@@ -180,6 +184,7 @@
       fence: { hp: [CFG.fenceHp, CFG.fenceHp, CFG.fenceHp, CFG.fenceHp], max: CFG.fenceHp }, // 辺の順: 0=x0(西) 1=x1(東) 2=z0(北) 3=z1(南)
       fenceChoice: false,            // 強化の後の「柵の修理か補強」の選択待ち
       grenades: CFG.grenade.start, thrown: [], playerPos: null,
+      drills: [],                    // 飛行中のボスの角ドリル
       noReload: !!o.noReload,        // リロード無効の設定では、リロード系の強化を出さない
       revivedT: 0,                   // 不死鳥で復活した直後の表示時間（秒）
       damageFlash: 0,                // HUD/被弾表現用（秒）
@@ -272,7 +277,7 @@
     z.collR = CFG.bossRadius; z.world3d.radius = CFG.bossRadius;
     z.variant = { skin: 0.5, cloth: 0.5, build: CFG.bossScale };
     z.kbT = 0; z.kbDir = [0, 0];
-    Object.assign(z, { weaveDir: 1, weaveT: 1, rushCd: CFG.bossRush.cd * 0.5, windT: 0, rushT: 0 });
+    Object.assign(z, { weaveDir: 1, weaveT: 1, rushCd: CFG.bossRush.cd * 0.5, windT: 0, rushT: 0, drillCd: CFG.bossDrill.cd[0] * 0.6, drillWind: 0, drillAim: null, hornT: 0 });
     return z;
   }
   function bossEnterPhase(z, phase, yard) {
@@ -282,7 +287,7 @@
     // 陣地(柵)から離れる向きを基準に、55〜105°左右どちらかへ大きく横に吹き飛ばす（旧: 真後ろから15〜70°）
     const off = (55 + Math.random() * 50) * (Math.random() < 0.5 ? -1 : 1) * Math.PI / 180, a = Math.atan2(dz, dx) + off;
     z.kb = { dist: CFG.bossKnockDistBy[phase - 1], dur: 0.6, jump: 1.8, stun: CFG.bossStun }; z.kbT = z.kb.dur; z.kbDir = [Math.cos(a), Math.sin(a)];
-    z.weaveDir = off < 0 ? -1 : 1; z.weaveT = 1; z.rushCd = CFG.bossRush.cd * 0.5; z.windT = 0; z.rushT = 0;
+    z.weaveDir = off < 0 ? -1 : 1; z.weaveT = 1; z.rushCd = CFG.bossRush.cd * 0.5; z.windT = 0; z.rushT = 0; z.drillWind = 0; z.drillAim = null; z.drillCd = CFG.bossDrill.cd[phase - 1] * 0.5;
     z.hopCd = CFG.bossHopCd[phase - 1] || Infinity; z.hopT = 0;
   }
   function pushOutOfFence(yard, fm, x, z) { // 柵の内側(陣地側)へ入り込んだ位置を、最も浅い辺の外へ押し戻す
@@ -341,7 +346,7 @@
   const grenadeCap = state => CFG.grenade.cap + 2 * upLevel(state, 'g_bomber');
   // ウェーブクリア: HP全回復・手榴弾の補充・強化の3択・柵の選択
   function clearWave(state, rng) {
-    state.breakT = 1; state.clearedWave = state.wave; state.hp = state.maxHp;
+    state.breakT = 1; state.clearedWave = state.wave; state.hp = state.maxHp; state.drills = [];
     state.grenades = Math.min(grenadeCap(state), state.grenades + CFG.grenade.perWave + 2 * upLevel(state, 'g_bomber'));
     state.fenceChoice = !!state.fence;
     makeOffer(state, rng);
@@ -476,6 +481,46 @@
     state.thrown = state.thrown.filter(g => g.t > 0);
   }
 
+  /* ---- ボスの角ドリル ---- */
+  // 予告 → 発射。狙いは予告の途中まで追い、固定した後は曲がらない。予告中は true（ボスは足を止める）。
+  function aimDrill(state, z, dt, player, env, out) {
+    const D = CFG.bossDrill, i = z.bossPhase - 1, pos = z.world3d.position, ground = (x, y) => (env.groundY ? env.groundY(x, y) : 0);
+    z.hornT = Math.max(0, z.hornT - dt); // 撃った角が生え直すまで（見た目用）
+    if (!(z.drillWind > 0)) {
+      if ((z.drillCd -= dt) > 0 || z.windT > 0 || z.rushT > 0 || Math.hypot(player.x - pos[0], player.z - pos[2]) < D.minRange) return false;
+      z.drillWind = D.windup; out.drillWarns++;
+    }
+    z.drillWind -= dt;
+    if (z.drillWind > D.lock || !z.drillAim) { // 扇状に撃つ場合は、狙いの左右にずらす
+      const dx = player.x - pos[0], dz = player.z - pos[2], l = Math.hypot(dx, dz) || 1, n = D.count[i];
+      z.drillAim = Array.from({ length: n }, (_, k) => { const off = (k - (n - 1) / 2) * D.spread; return [player.x - dz / l * off, ground(player.x, player.z) + D.aimHeight, player.z + dx / l * off]; });
+    }
+    if (z.drillWind > 0) return true;
+    const from = [pos[0], pos[1] + D.fromHeight, pos[2]];
+    for (const to of z.drillAim) {
+      const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], l = Math.hypot(d[0], d[1], d[2]) || 1, v = D.speed[i] / l;
+      state.drills.push({ p: from.slice(), v: [d[0] * v, d[1] * v, d[2] * v], from: from.slice(), damage: D.damage[i], travel: 0 });
+    }
+    out.drillShots++; z.drillAim = null; z.hornT = D.regrow; z.drillCd = D.cd[i] * (0.8 + Math.random() * 0.4);
+    return false;
+  }
+  // 柵や敵はすり抜け、プレイヤーに当たったときだけダメージ。しゃがみ・ジャンプで高さがずれれば当たらない。
+  function stepDrills(state, dt, player, env, out) {
+    const D = CFG.bossDrill, feet = (env.groundY ? env.groundY(player.x, player.z) : 0) + (player.jumpY || 0), head = feet + (player.height || 1.7);
+    state.drills = state.drills.filter(q => {
+      const sx = q.v[0] * dt, sz = q.v[2] * dt, len = sx * sx + sz * sz;
+      const u = len > 0 ? clamp(((player.x - q.p[0]) * sx + (player.z - q.p[2]) * sz) / len, 0, 1) : 0; // このフレームで最も近づく点
+      const y = q.p[1] + q.v[1] * dt * u;
+      if (Math.hypot(q.p[0] + sx * u - player.x, q.p[2] + sz * u - player.z) <= D.radius && y >= feet + 0.25 && y <= head - 0.1) {
+        if (!(state.revivedT > 0)) { hurtPlayer(state, q.damage); out.sources.push([q.from[0], q.from[2]]); }
+        return false;
+      }
+      for (let k = 0; k < 3; k++) q.p[k] += q.v[k] * dt;
+      q.travel += Math.hypot(q.v[0], q.v[1], q.v[2]) * dt;
+      return q.travel < D.range && q.p[1] > (env.groundY ? env.groundY(q.p[0], q.p[2]) : 0);
+    });
+  }
+
   /* ---- 更新 ---- */
   function turnToward(current, desired, maxStep) {
     let d = desired - current;
@@ -508,7 +553,7 @@
    */
   function stepZombies(state, zombies, dt, env) {
     // sources: 今回ダメージを与えたゾンビの[x,z]（被弾方向表示用） / fenceHits: 叩かれた辺 / breaks: 今回壊れた辺
-    const out = { intrusions: 0, gameOverNow: false, revived: false, sources: [], fenceHits: [], breaks: [], booms: [], killed: [], blasts: [], bombs: [] };
+    const out = { intrusions: 0, gameOverNow: false, revived: false, sources: [], fenceHits: [], breaks: [], booms: [], killed: [], blasts: [], bombs: [], drillWarns: 0, drillShots: 0 };
     const rng = env.rng || Math.random;
     if (state.phase === 'gameOver' || !(dt > 0)) return out;
     if (state.cleared) { // ボス撃破: 倒れる演出の後にクリア
@@ -580,6 +625,7 @@
           continue;
         }
       }
+      const aiming = z.boss && aimDrill(state, z, dt, player, env, out);
       // 目標：接近=陣地中心 / 攻撃=その場に停止してプレイヤーの方を向く。柵を越えた個体はプレイヤーを追う。
       const reach = (z.collR || CFG.zombieRadius) + CFG.breachReach - CFG.zombieRadius;
       if (z.breached) {
@@ -615,6 +661,7 @@
           if (veer) step *= CFG.bossWeaveBoost;
         }
       }
+      if (aiming) step = 0; // ドリルの予告中は足を止める
       if (step > 0) { const moved = moveWithAvoidance(z, z.heading + veer, step, env); if (moved) { nx = moved.x; nz = moved.z; } }
       // 簡易分離：近すぎる個体から離れる。1フレームの変位は通常速度の範囲に制限して瞬間移動・速度上昇を防ぐ。
       let sx = 0, sz = 0;
@@ -687,10 +734,11 @@
       hurtPlayer(state, z.atkDamage || CFG.intrusionDamage);
     }
     out.intrusions = applied;
+    stepDrills(state, dt, player, env, out);
     if (state.hp <= 0 && upLevel(state, 'phoenix') && !state.revived) { // 不死鳥: 1回だけ復活し、直後は攻撃を受けない
       state.revived = true; state.hp = Math.round(state.maxHp * UP.reviveRatio); state.revivedT = 2.5;
       state.lastDamageT = now + UP.reviveGuard - CFG.damageInterval; out.revived = true;
-      reviveKnockback(yard, list);
+      reviveKnockback(yard, list); state.drills = [];
     }
     if (state.hp <= 0 && state.phase !== 'gameOver') { state.phase = 'gameOver'; out.gameOverNow = true; }
     return out;
