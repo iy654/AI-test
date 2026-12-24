@@ -26,7 +26,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     human_target = p.evaluate("""() => {
       const saved={weapon:C.weapon,mode:C.mode,targets:G.targets,stats:G.stats,t:G.t,cool:G.cool,phase:G.phase};
       const root=Aim3D.pointFromScreen(W/2,H/2,20,cameraOpts()),radius=.34;
-      const target={id:++TID,targetType:'ground',moveType:'hv',kind:'sil',st:'on',a:1,born:0,marks:[],
+      const target={id:++TID,targetType:'ground',moveType:'hv',st:'on',a:1,born:0,marks:[],
         world3d:{position:root.slice(),distance:20,radius},
         humanMotion:{mode:'normal',elapsed:0,duration:0,offset:0,crouchBlend:0,nextAt:99}};
       const regions=humanRegions(target),separate=regions.length===2&&regions[0].y+regions[0].sy<regions[1].y-regions[1].sy;
@@ -120,31 +120,27 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       return {caught, webkitFallback, muted, capped, floored, created: !!__aim.test.getAudio(), resumed: resumed && __aim.test.getAudio().state === 'running', defaults};
     }""")
     check('内部: WebAudio生成失敗・ミュート・音量上下限・音声生成を処理', r == {'caught': True, 'webkitFallback': True, 'muted': True, 'capped': True, 'floored': True, 'created': True, 'resumed': True, 'defaults': True}, r)
-    # 2026-12-15: 旧2D画面座標 pickPos() のテストは旧プログラムとともにコメントアウト。
-    # 現行の3D spawnTarget() の正常・既定値・移動設定を引き続き検証。
     r = p.evaluate("""() => {
       const old=Math.random, oldOccluded=Aim3D.isOccluded;
       Math.random=()=>.5; Aim3D.isOccluded=()=>false;
       C.mode='precision'; C.diff='bad'; C.freq='bad';
       const pp=__aim.test.params();
-      C.mode='flick'; C.move='none'; G.targets=[]; G.lastSpawn=null;
-      const target=__aim.test.spawnTarget({pos:{x:W/2,y:H*.35},kind:'steel',life:5});
-      G.targets=[]; G.lastSpawn=null;
-      const lifeTarget=__aim.test.spawnTarget({pos:{x:W*.4,y:H*.35},life:0});
-      const lifeFallback=!!lifeTarget && lifeTarget.life===Infinity;
-      G.targets=[]; G.lastSpawn=null; C.move='h';
-      const horizontal=__aim.test.spawnTarget({pos:{x:W*.3,y:H*.35}});
-      G.targets=[]; G.lastSpawn=null; C.move='hv';
-      const combined=__aim.test.spawnTarget({pos:{x:W*.7,y:H*.35}});
+      C.mode='flick'; C.move='none'; G.targets=[];
+      const target=__aim.test.spawnTarget({});
+      G.targets=[];
+      G.targets=[]; C.move='h';
+      const horizontal=__aim.test.spawnTarget({});
+      G.targets=[]; C.move='hv';
+      const combined=__aim.test.spawnTarget({});
       const spawnDirections=!!horizontal?.worldMove && Math.abs(horizontal.worldMove.axis[0])>.5 &&
         Math.abs(horizontal.worldMove.axis[1])<1e-8 && !!combined?.worldMove &&
         combined.moveType==='hv' && !!combined.humanMotion && !('vx' in horizontal) && !('vy' in horizontal);
       Math.random=old; Aim3D.isOccluded=oldOccluded;
-      return {fallbacks:pp.speed===.2 && pp.rn===.075 && pp.interval===.7,
-        target:!!target && target.kind==='steel' && target.life===Infinity,lifeFallback,spawnDirections};
+      return {fallbacks:pp.speed===.2 && pp.rn===.075,
+        target:!!target,spawnDirections};
     }""")
     check('内部: 難易度・頻度の不正値と3D標的生成の全分岐',
-          r == {'fallbacks':True,'target':True,'lifeFallback':True,'spawnDirections':True},r)
+          r == {'fallbacks':True,'target':True,'spawnDirections':True},r)
 
     # 3D world movement boundaries: targets reflect at their world-space range.
     r = p.evaluate("""() => {
@@ -205,14 +201,14 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.rs='gap'; G.rWait=.01; __aim.test.update(.02); const gap=G.rs==='wait'; const gapState={phase:G.phase,paused:G.paused,rs:G.rs,rWait:G.rWait,mode:C.mode,targets:G.targets.length};
       G.rs='wait'; G.rWait=.01; G.targets=[]; __aim.test.update(.02); const live=G.rs==='live' && G.targets.length>0; const liveState={phase:G.phase,paused:G.paused,rs:G.rs,rWait:G.rWait,mode:C.mode,targets:G.targets.length};
       // 2026-12-14 09:00 JST: 標的の寿命切れでgapへ移行する旧仕様は廃止。実際の命中による撃破を検証する。
-      G.targets=[__make3DTestTarget(W/2,H/2,.05,{id:77,kind:'steel',born:0,life:Infinity})];
+      G.targets=[__make3DTestTarget(W/2,H/2,.05,{id:77,born:0,life:Infinity})];
       G.t=0; G.rs='live'; G.rFirst=false; G.cool=0; G.view.x=0; G.view.y=0;
       const reactionWeapon=__aim.test.weaponInfo(),reactionSpread=reactionWeapon.spread;reactionWeapon.spread=0;
       __aim.test.fire();reactionWeapon.spread=reactionSpread;__aim.test.update(.02);
       const reactionTargetGap=G.rs==='gap' && Math.abs(G.rWait-.58)<.001;
       G.rs='wait'; G.targets=[]; G.stats=__aim.test.newStats(); G.cool=0; G.phase='running'; G.paused=false; C.mode='reaction';
       const foul=__aim.test.fire() && G.stats.fouls===1 && G.stats.shots===0; const foulState={phase:G.phase,paused:G.paused,rs:G.rs,mode:C.mode,cool:G.cool,fouls:G.stats.fouls,shots:G.stats.shots};
-      C.mode='precision'; G.targets=[__make3DTestTarget(W/2+100,H/2,.05,{kind:'prec'}),__make3DTestTarget(W/2+200,H/2,.05,{kind:'prec'})];
+      C.mode='precision'; G.targets=[__make3DTestTarget(W/2+100,H/2,.05,{}),__make3DTestTarget(W/2+200,H/2,.05,{})];
       G.stats=__aim.test.newStats(); G.cool=0; G.view.x=0; G.view.y=0; const precisionWeapon=__aim.test.weaponInfo(),precisionSpread=precisionWeapon.spread;precisionWeapon.spread=0;__aim.test.fire();precisionWeapon.spread=precisionSpread;
       const precisionBest=G.stats.impacts.length===1 && G.stats.impacts[0].dx<0;
       G.phase='menu'; const blocked=__aim.test.fire()===false;
@@ -261,19 +257,19 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     r = p.evaluate("""() => {
       let transforms=0;const oldRender=Aim3D.render;Aim3D.render=function(o){transforms++;return oldRender(o);};
       __aim.test.render();const renderExecutes=transforms>0;Aim3D.render=oldRender;
-      const kinds=['sil','steel','prec'];
-      const oldTargets=G.targets; G.targets=kinds.map((kind,i)=>__make3DTestTarget(W/2+i*W*.01,H*.35,.055,{id:i+1,kind}));
+      const kinds=[0,1,2];
+      const oldTargets=G.targets; G.targets=kinds.map((_,i)=>__make3DTestTarget(W/2+i*W*.01,H*.35,.055,{id:i+1}));
       __aim.test.render(); G.targets=oldTargets;
       __aim.test.updateCrosshair(); __aim.test.updateHUD();
-      const noShots={mode:'flick',diff:'normal',move:'none',freq:'mid',time:8,score:0,hits:0,shots:0,misses:0,acc:0,avgRt:null,bestRt:null,avgErrPct:null,avgErrPx:null,expired:0,fouls:0,trackPct:null,group:null};
+      const noShots={mode:'flick',diff:'normal',move:'none',freq:'mid',time:8,score:0,hits:0,shots:0,misses:0,acc:0,avgRt:null,bestRt:null,avgErrPct:null,avgErrPx:null,fouls:0,trackPct:null,group:null};
       __aim.test.showResult(noShots,null); const noShotAdvice=$('rAdvice').textContent;
-      const poor={...noShots,mode:'reaction',shots:1,misses:1,acc:0,avgRt:1,avgErrPct:60,avgErrPx:20,expired:4,fouls:2};
+      const poor={...noShots,mode:'reaction',shots:1,misses:1,acc:0,avgRt:1,avgErrPct:60,avgErrPx:20,fouls:2};
       __aim.test.showResult(poor,null); const poorAdvice=$('rAdvice').textContent;
       const tracking={...noShots,mode:'tracking',shots:1,misses:1,acc:100,trackPct:10};
       __aim.test.showResult(tracking,null); const trackingAdvice=$('rAdvice').textContent;
       const precision={...noShots,mode:'precision',shots:1,hits:1,acc:100,group:50};
       __aim.test.showResult(precision,null); const precisionAdvice=$('rAdvice').textContent;
-      const good={...noShots,shots:1,hits:1,acc:100,avgErrPct:10,avgErrPx:2,avgRt:.2,expired:0};
+      const good={...noShots,shots:1,hits:1,acc:100,avgErrPct:10,avgErrPx:2,avgRt:.2};
       __aim.test.showResult(good,null); const goodAdvice=$('rAdvice').textContent;
       const prev={score:1,acc:50,avgRt:1,avgErrPct:60,avgErrPx:10,fouls:2,trackPct:20,group:10};
       __aim.test.showResult(poor,prev); const reactionPrev=$('rTable').innerHTML.includes('フライング') && $('rTable').innerHTML.includes('neg');
@@ -405,10 +401,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       if(oldDpr) Object.defineProperty(window,'devicePixelRatio',oldDpr); else delete window.devicePixelRatio;
       C.time=0; S.lock=false; __aim.startSession(); const timeFallback=G.limit===60; __aim.test.stopLoop(); G.phase='running'; G.paused=false;
       G.stats=__aim.test.newStats(); C.mode='flick'; G.t=0; G.limit=100; G.spawnT=100;
-      G.targets=[__make3DTestTarget(W/2,H/2,.05,{id:999,born:0,life:.001,kind:'sil'})];
-      __aim.test.update(.02); const expired=G.stats.expired===0 && G.targets.some(t=>t.id===999 && t.st!=='out');
+      G.targets=[__make3DTestTarget(W/2,H/2,.05,{id:999,born:0,life:.001})];
+      __aim.test.update(.02); const persists=G.targets.some(t=>t.id===999 && t.st!=='out');
       C.mode='precision'; C.move='none'; C.freq='1'; G.phase='running'; G.paused=false; G.t=0; G.limit=100;
-      G.targets=[]; G.lastSpawn=null; G.spawnT=0; G.spawnQueued=1; G.keys=Object.create(null);
+      G.targets=[]; G.spawnT=0; G.spawnQueued=1; G.keys=Object.create(null);
       const oldOcclusion=Aim3D.isOccluded, oldRandom=Math.random;
       try {
         // 2026-12-14 09:00 JST: update() は running 中のみ標的を生成する。頻度を1体に固定し、前段状態・遮蔽・乱数依存を排除して再出現経路を検証。
@@ -429,20 +425,20 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const midFire=__aim.test.fire() && G.stats.score===100;
       weapon.spread=oldSpread;
       C.mode='reaction'; G.stats=__aim.test.newStats(); G.cool=0; G.rs='live'; G.rFirst=false; G.cueT=0; G.t=1;
-      const reactionTarget=__make3DTestTarget(W/2,H/2,.075,{kind:'steel'});
+      const reactionTarget=__make3DTestTarget(W/2,H/2,.075,{});
       G.targets=[reactionTarget]; const reactionWeapon=__aim.test.weaponInfo(),reactionSpread=reactionWeapon.spread;reactionWeapon.spread=0;const reactionHit=__aim.test.fire() && G.stats.rts.length===1 && G.rs==='gap';reactionWeapon.spread=reactionSpread;
       const dead={st:'on',a:.2}; __aim.test.killTarget(dead); __aim.test.killTarget(dead);
       const killIdempotent=dead.st==='out' && dead.a===1;
-      const f=__aim.field(), old=Math.random; Math.random=()=>.5;
-      C.mode='flick'; C.move='none'; G.targets=[__make3DTestTarget(f.x0+20,f.y0+20,.01)]; G.lastSpawn=null;
+      const old=Math.random; Math.random=()=>.5;
+      C.mode='flick'; C.move='none'; G.targets=[];
       const oldSpawnOcclusion=Aim3D.isOccluded; Aim3D.isOccluded=()=>true;
       const noSpawn=__aim.test.spawnTarget({})===null; Aim3D.isOccluded=oldSpawnOcclusion;
       Math.random=old; G.targets=[]; __aim.test.setCue('',0,true);
       const cueHidden=$('cue').classList.contains('hidden') && $('cue').classList.contains('sm');
       __aim.test.quitToMenu();
-      return {nullAimResize,dprFallback,timeFallback,expired,precisionSpawn,skippedTargets,trackingHit,midFire,reactionHit,killIdempotent,noSpawn,cueHidden,quit:G.phase==='menu'};
+      return {nullAimResize,dprFallback,timeFallback,persists,precisionSpawn,skippedTargets,trackingHit,midFire,reactionHit,killIdempotent,noSpawn,cueHidden,quit:G.phase==='menu'};
     }""")
-    check('内部: リサイズ・時間既定値・時間切れ・精密スポーン・射撃スキップ・標的終了', r == {'nullAimResize': True, 'dprFallback': True, 'timeFallback': True, 'expired': True, 'precisionSpawn': True, 'skippedTargets': True, 'trackingHit': True, 'midFire': True, 'reactionHit': True, 'killIdempotent': True, 'noSpawn': True, 'cueHidden': True, 'quit': True}, r)
+    check('内部: リサイズ・時間既定値・時間切れ・精密スポーン・射撃スキップ・標的終了', r == {'nullAimResize': True, 'dprFallback': True, 'timeFallback': True, 'persists': True, 'precisionSpawn': True, 'skippedTargets': True, 'trackingHit': True, 'midFire': True, 'reactionHit': True, 'killIdempotent': True, 'noSpawn': True, 'cueHidden': True, 'quit': True}, r)
 
     r = p.evaluate("""() => {
       G.stats=__aim.test.newStats(); C.mode='tracking';
@@ -499,16 +495,15 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
 
       C.diff='invalid'; C.freq='invalid'; C.mode='flick';
       const fallbackParams=__aim.test.params();
-      const fallbackOk=fallbackParams.speed===DIFFP.normal.speed && fallbackParams.rn===.075 && fallbackParams.interval===DIFFP.normal.interval;
+      const fallbackOk=fallbackParams.speed===DIFFP.normal.speed && fallbackParams.rn===.075;
 
       const oldRandom=Math.random; Math.random=()=>.5;
-      const f=__aim.field(), unit=__aim.test.unitR(), rr=.055*unit;
-      G.targets=[]; G.lastSpawn={x:(f.x0+f.x1)/2,y:(f.y0+f.y1)/2};
+            G.targets=[];
       C.mode='flick'; C.move='none';
-      G.targets=[]; G.lastSpawn=null;
+      G.targets=[];
       C.mode='tracking'; C.move='h';
-      const trackingPlacement=!!__aim.test.spawnTarget({pos:{x:W/2,y:H*.35},life:1e9});
-      G.targets=[]; G.lastSpawn=null;
+      const trackingPlacement=!!__aim.test.spawnTarget({});
+      G.targets=[];
       C.mode='flick'; C.move='none';
       const stationary={st:'on',a:1,world3d:{position:[0,1.4,-20],distance:27,radius:.3}};
       __aim.test.moveTarget(stationary,.1);
@@ -534,7 +529,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       __aim.test.update(.02); const cooldownClickIgnored=G.stats.shots===0 && G.cool===0;
 
       const prevMode=C.mode; C.mode='precision';
-      const noGroup={mode:'precision',diff:'normal',move:'none',freq:'mid',time:60,score:0,hits:0,shots:0,misses:0,acc:0,avgRt:null,bestRt:null,avgErrPct:null,avgErrPx:null,expired:0,fouls:0,trackPct:null,group:null};
+      const noGroup={mode:'precision',diff:'normal',move:'none',freq:'mid',time:60,score:0,hits:0,shots:0,misses:0,acc:0,avgRt:null,bestRt:null,avgErrPct:null,avgErrPx:null,fouls:0,trackPct:null,group:null};
       __aim.test.showResult(noGroup,null); const groupFallback=$('rTable').innerHTML.includes('>-</b>');
       C.mode=prevMode; G.phase='menu'; G.paused=false; G.targets=[]; __aim.test.setAudio(null);
       return {objectLoad,objectCatch,historyCatch,webkit,audioPaths,dprDefault,fallbackOk,trackingPlacement,stationaryMove,sessionFallback,countdownBegin,spawnSuccess,zone100,cooldownClickIgnored,groupFallback};
@@ -663,14 +658,14 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       C.mode='flick'; C.diff='normal'; C.move='none'; G.targets=[]; G.spawnT=10;
       __aim.test.update(.01); out.flickNoSpawn=G.targets.length===0 && G.spawnT>0;
       // Target expiration and reaction wait when another live target prevents transition.
-      G.targets=[__make3DTestTarget(W/2,H/2,.04,{id:501,kind:'steel',born:0,life:999})];
+      G.targets=[__make3DTestTarget(W/2,H/2,.04,{id:501,born:0,life:999})];
       C.mode='reaction'; G.rs='gap'; G.rWait=.5;
       __aim.test.update(.01); out.reactionWaitBlocked=G.rs==='gap' && G.rWait===.5;
       // 2026-12-14 09:00 JST: precisionBlocked は「1体存在し、上限も1体」の条件を検証する。既定上限2体のままでは2体目生成が仕様どおり発生するため、テスト条件を明示する。
       const oldPrecisionFreq=C.freq; C.mode='precision'; C.freq='1';
-      G.targets=[__make3DTestTarget(W/2,H/2,.04,{id:502,kind:'prec',born:0,life:999})];
+      G.targets=[__make3DTestTarget(W/2,H/2,.04,{id:502,born:0,life:999})];
       G.spawnQueued=1; G.spawnT=0; __aim.test.update(.01); out.precisionBlocked=G.targets.length===1 && G.spawnQueued===1;
-      G.targets=[]; G.lastSpawn=null; G.spawnQueued=1; G.spawnT=0;
+      G.targets=[]; G.spawnQueued=1; G.spawnT=0;
       const oldPrecisionOcclusion=Aim3D.isOccluded;
       try { Aim3D.isOccluded=()=>false; __aim.test.update(.01); }
       finally { Aim3D.isOccluded=oldPrecisionOcclusion; }
@@ -696,8 +691,6 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       $('sShake').checked=false; fireEvent('sShake','change'); out.shake=S.shake===false;
       $('sFlash').checked=false; fireEvent('sFlash','change'); out.flash=S.flash===false;
       $('selDiff').value='easy'; fireEvent('selDiff','change'); out.diff=C.diff==='easy' && C.freq==='1';
-      // 2026-12-15: 標的サイズ選択UIを廃止したため、旧selSizeイベント検証を置換。
-      /* $('selSize').value='S'; fireEvent('selSize','change'); out.size=C.size==='S'; */
       out.noTargetSize=!$('selSize') && !Object.prototype.hasOwnProperty.call(C,'size');
       $('selMove').value='hv'; fireEvent('selMove','change'); out.move=C.move==='hv';
       $('selFreq').value='3'; fireEvent('selFreq','change'); out.freq=C.freq==='3';
@@ -727,15 +720,13 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const oldAim=G.aim; G.aim=null; __aim.test.resize(); const nullAim=G.aim===null; G.aim=oldAim;
       C.mode='flick'; C.diff='normal'; C.freq='mid'; const ordinaryParams=__aim.test.params().rn===.075;
       C.mode='precision'; const preciseParams=__aim.test.params().rn===.075;
-      C.mode='flick'; C.move='h'; G.targets=[]; G.lastSpawn=null;
-      C.move='none';
-      const f=__aim.field(), rpx=__aim.test.rpx({rn:.03});
-      const still=__make3DTestTarget(f.x0+rpx+30,f.y0+rpx+30,.03);
+      C.mode='flick'; C.move='none'; G.targets=[];
+      const still=__make3DTestTarget(W*.2,H*.4,.03);
       const before=still.world3d.position.slice(); __aim.test.moveTarget(still,.1);
       const noVelocity=!still.worldMove && still.world3d.position.every((v,i)=>v===before[i]);
       // Immature and retired targets are skipped by the hit loop; this becomes a miss.
       G.phase='running'; G.paused=false; G.cool=0; G.view.x=0; G.view.y=0; G.stats=__aim.test.newStats();
-      G.targets=[__make3DTestTarget(W/2,H/2,.05,{id:601,st:'in',a:.2,kind:'sil'}),__make3DTestTarget(W/2,H/2,.05,{id:602,st:'out',a:1,kind:'sil'})];
+      G.targets=[__make3DTestTarget(W/2,H/2,.05,{id:601,st:'in',a:.2}),__make3DTestTarget(W/2,H/2,.05,{id:602,st:'out',a:1})];
       __aim.test.fire(); const skippedTargets=G.stats.misses===1 && G.stats.hits===0;
       // Normal rendering path when a background exists and the game is at the menu.
       G.phase='menu'; __aim.test.render(); const normalRender=true;
@@ -823,15 +814,14 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const oldView = G.view; G.view = null; clampView(); out.nullViewGuard = G.view === null;
       G.view = oldView; G.view.x = 1e9; G.view.y = -1e9; clampView();
       out.viewClamp = Math.abs(G.view.x) <= lookLimits().x && G.view.y >= -lookLimits().up;
-      G.view.x = 0; G.view.y = 0; lookBy(12, 8, false); const soft = G.view.x !== 0;
-      lookBy(4, 3, true); out.lookModes = soft && G.view.x > 12;
+      G.view.x = 0; G.view.y = 0;
       const beforeInvalid = [G.view.x,G.view.y]; lookAtScreen(NaN, 10);
       out.invalidLook = G.view.x === beforeInvalid[0] && G.view.y === beforeInvalid[1];
       lookAtScreen(1e12, 1e12); out.extremeLook = Number.isFinite(G.view.x) && Number.isFinite(G.view.y) && Math.abs(G.view.x)<=lookLimits().x && G.view.y>=-lookLimits().up && G.view.y<=lookLimits().down;
       G.view.x = 0; G.view.y = 0;
 
       const oldRandom = Math.random; Math.random = () => .5;
-      G.targets = []; G.lastSpawn = null; C.move = 'none';
+      G.targets = []; C.move = 'none';
       const moving = {st:'on',a:1,world3d:{position:[0,1.4,-20],distance:27,radius:.3},worldMove:{origin:[0,1.4,-20],axis:[1,0,0],offset:0,direction:1,range:4,speed:1}};
       C.mode = 'tracking'; C.move = 'h';
       const oldProject=Aim3D.projectPoint, oldSupport=Aim3D.supported, oldOccluded=Aim3D.isOccluded;
@@ -870,7 +860,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       out.fireCooldownInputIgnored = cooldownClick && G.stats.shots===0 && G.cool===0;
       G.cool = 0; G.triggerHeld = false;
 
-      C.mode = 'tracking'; G.targets = [__make3DTestTarget(W/2,H/2,.04,{id:701,kind:'sil',born:0,life:999,ang:0,spd:.2,trackHp:TRACKING_HP,trackHpMax:TRACKING_HP})];
+      C.mode = 'tracking'; G.targets = [__make3DTestTarget(W/2,H/2,.04,{id:701,born:0,life:999,trackHp:TRACKING_HP,trackHpMax:TRACKING_HP})];
       G.stats = newStats(); G.t = 1; update(.016);
       out.trackingMeasure = G.stats.trackTotal > 0;
       const emptySummary = summarize();
@@ -886,8 +876,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       if(oldExitFs) Object.defineProperty(document,'exitFullscreen',oldExitFs); else delete document.exitFullscreen;
 
       G.view.x=0;G.view.y=0;G.phase='menu';
-      const targetKinds=['sil','steel','prec'];
-      G.targets=targetKinds.map((kind,i)=>__make3DTestTarget(W/2+i*W*.01,H*.45,.06,{id:800+i,kind,marks:[{dx:0,dy:0}]}));
+      const targetKinds=[0,1,2];
+      G.targets=targetKinds.map((_,i)=>__make3DTestTarget(W/2+i*W*.01,H*.45,.06,{id:800+i,marks:[{dx:0,dy:0}]}));
       out.worldTargets=G.targets.every(t=>!!t.world3d);
       const oldWeaponForRender=C.weapon;
       out.allWeaponDrawPaths=['handgun','shotgun','sniper','smg','assault'].every(weapon=>{C.weapon=weapon;render();return Aim3D.info().weaponParts>0;});
@@ -902,7 +892,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         const o={yaw:0,pitch:0,fov:90,width:W,height:H,player:G.player};
         const wp=Aim3D.pointFromScreen(W/2,H/2,20,o), projected=Aim3D.projectPoint(wp,o);
         Aim3D.isOccluded(wp,o); Aim3D.isPlayerBlocked(0,0);
-        Aim3D.render({yaw:0,pitch:0,fov:90,baseFov:90,width:W,height:H,quality:'low',player:G.player,weapon:'smg',kick:.2,ads:.3,targets:[{position:wp,radius:.5,kind:'steel',alpha:1,marks:[]}]});
+        Aim3D.render({yaw:0,pitch:0,fov:90,baseFov:90,width:W,height:H,quality:'low',player:G.player,weapon:'smg',kick:.2,ads:.3,targets:[{position:wp,radius:.5,alpha:1,marks:[]}]});
         out.rendererApi = projected.visible && Number.isFinite(projected.depth);
       } else out.rendererApi = true;
 
@@ -956,35 +946,27 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       out.singleAxisMovement = G.player.z!==z2 || G.player.x!==x2;
       Aim3D.isPlayerBlocked=oldBlocked;G.keys={};
 
-      const L=lookLimits();G.view.x=L.x-1;lookBy(100,0,false);
-      const rightEdge=G.view.x<=L.x;G.view.x=-L.x+1;lookBy(-100,0,false);
-      out.softLookEdges=rightEdge&&G.view.x>=-L.x;
-
       G.view.x=0;G.view.y=0;
       const wp=Aim3D.pointFromScreen(W/2+20,H/2+10,25,cameraOpts());
-      const mt={id:901,rn:.03,st:'on',a:1,kind:'sil',marks:[],world3d:{position:wp,distance:25,radius:.3}};
+      const mt={id:901,rn:.03,st:'on',a:1,marks:[],world3d:{position:wp,distance:25,radius:.3}};
       G.targets=[mt];const sx=tx(mt),sy=ty(mt);lookAtScreen(sx,sy);
       out.matchedWorldLook=Math.abs(tx(mt)-W/2)<1&&Math.abs(ty(mt)-H/2)<1;
       G.targets=[];lookAtScreen(W/2+20,H/2+10);
       out.rayLook=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
       lookAtScreen(1e12,H/2);out.horizontalExtremeLook=Number.isFinite(G.view.x);
 
-      const oldRandom=Math.random;Math.random=()=>.5;G.view.x=0;G.view.y=0;G.lastSpawn=null;
-      const placementBlocker=__make3DTestTarget(W/2,H*.52,.1);placementBlocker.world3d.radius=1000;G.targets=[placementBlocker];
-      G.targets=[{id:903,rn:.03,st:'on',a:1,marks:[],world3d:{position:[NaN,1.4,-20],distance:20,radius:.3}}];G.lastSpawn=null;
-      Math.random=oldRandom;G.targets=[];G.lastSpawn=null;
-
+      G.view.x=0;G.view.y=0;
       const oldOccluded=Aim3D.isOccluded;
       Aim3D.isOccluded=()=>true;C.mode='flick';
-      out.spawnOcclusionGuard=spawnTarget({pos:{x:W/2,y:H*.52}})===null;
+      out.spawnOcclusionGuard=spawnTarget({})===null;
       Aim3D.isOccluded=()=>false;G.view.x=0;G.view.y=0;C.mode='tracking';C.move='hv';
       const actionRandom=Math.random;Math.random=()=>0;
-      const combinedSpawn=spawnTarget({pos:{x:W/2,y:H*.52},life:10});
+      const combinedSpawn=spawnTarget({});
       combinedSpawn.humanMotion.nextAt=0;G.t=1;moveTarget(combinedSpawn,.45);
       Math.random=actionRandom;
       out.combinedActionMovement=!!combinedSpawn&&combinedSpawn.worldMove&&combinedSpawn.moveType==='hv'&&combinedSpawn.humanMotion.mode==='jump'&&combinedSpawn.humanMotion.offset>0;
       G.targets=[];G.view.x=0;G.view.y=0;C.move='h';C.mode='flick';
-      const horizontalSpawn=spawnTarget({pos:{x:W/2,y:H*.52},life:10});
+      const horizontalSpawn=spawnTarget({});
       out.horizontalWorldMovement=!!horizontalSpawn&&horizontalSpawn.worldMove&&Math.abs(horizontalSpawn.worldMove.axis[0])>.5;
       G.targets=[];
 
@@ -1002,7 +984,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
 
       C.weapon='shotgun';C.mode='flick';S.reload=true;G.ammo=3;G.cool=0;G.phase='running';G.paused=false;G.view.x=0;G.view.y=0;G.stats=newStats();
       const weapon=weaponInfo(),oldSpread=weapon.spread;weapon.spread=0;
-      G.targets=[__make3DTestTarget(W/2,H/2,.1,{id:905,born:0,life:10,kind:'sil'})];
+      G.targets=[__make3DTestTarget(W/2,H/2,.1,{id:905,born:0,life:10})];
       fire();weapon.spread=oldSpread;
       out.pelletShot=G.stats.shots===1&&G.stats.hits===1&&G.ammo===2&&G.targets[0].marks.length>1;
 
@@ -1142,10 +1124,10 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       out.lineOfSightBlocker = occluded;
 
       const targets = [
-        {position:projected.visible ? Aim3D.pointFromScreen(W/2,H/2,24,camera) : center.slice(),radius:.48,kind:'steel',alpha:1,marks:[{dx:0,dy:0},{dx:.25,dy:-.2}]},
-        {position:Aim3D.pointFromScreen(W/2+30,H/2,28,camera),radius:.36,kind:'sil',alpha:.45,marks:[]},
-        {position:Aim3D.pointFromScreen(W/2-30,H/2,32,camera),radius:.32,kind:'prec',alpha:0,marks:[{dx:-.2,dy:.2}]},
-        {position:[10000,10000,-20],radius:.4,kind:'steel',alpha:1,marks:[]}
+        {position:projected.visible ? Aim3D.pointFromScreen(W/2,H/2,24,camera) : center.slice(),radius:.48,alpha:1,marks:[{dx:0,dy:0},{dx:.25,dy:-.2}]},
+        {position:Aim3D.pointFromScreen(W/2+30,H/2,28,camera),radius:.36,alpha:.45,marks:[]},
+        {position:Aim3D.pointFromScreen(W/2-30,H/2,32,camera),radius:.32,alpha:0,marks:[{dx:-.2,dy:.2}]},
+        {position:[10000,10000,-20],radius:.4,alpha:1,marks:[]}
       ];
       for (const quality of ['low','standard','high','unknown']) {
         for (const weapon of ['handgun','shotgun','sniper','smg','assault']) {
@@ -1249,9 +1231,9 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         Aim3D.isPlayerBlocked=originalBlocker;
       }
 
-      G.view.x=0; G.view.y=0; lookBy(NaN,Infinity,false);
+      G.view.x=0; G.view.y=0; mouseLookBy(NaN,Infinity);
       out.lookInvalidSafe=Number.isFinite(G.view.x)&&Number.isFinite(G.view.y);
-      lookBy(1e9,-1e9,true);
+      G.view.x=1e9;G.view.y=-1e9;clampView();
       const L=lookLimits();
       out.lookHardClamped=G.view.x<=L.x&&G.view.x>=-L.x&&G.view.y<=L.down&&G.view.y>=-L.up;
       G.view.x=0;G.view.y=0;lookAtScreen(NaN,NaN);
@@ -1278,7 +1260,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       const oldPhase=G.phase,oldPaused=G.paused,oldShake=S.shake,oldFlash=S.flash,oldWeapon=C.weapon;
       G.phase='running';G.paused=false;S.shake=true;S.flash=true;G.shake=.8;G.flash=.8;G.rec=.5;
       G.targets=[];
-      for(const kind of ['sil','steel','prec'])G.targets.push(__make3DTestTarget(W/2,H*.45,.06,{id:G.targets.length+1,kind,marks:[{dx:0,dy:0}]}));
+      for(let i=0;i<3;i++)G.targets.push(__make3DTestTarget(W/2,H*.45,.06,{id:G.targets.length+1,marks:[{dx:0,dy:0}]}));
       out.worldTargetKinds=G.targets.every(t=>!!t.world3d);
       C.weapon='sniper';G.ads=.9;updateCrosshair();out.crosshairAdsHit=$('scope').classList.contains('active')&&!$('crosshair').classList.contains('hidden');G.ads=0;updateCrosshair();
       render();out.fullWebGLRender=!!Aim3D.supported;
@@ -1320,17 +1302,17 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       G.view.x=0;G.view.y=0;
       const initial=Aim3D.cameraInfo(cameraOpts()).direction;
       const ppd=pixelsPerDegree();
-      lookBy(ppd*90,0,true);
+      G.view.x+=ppd*90;clampView();
       const yaw90=viewYawDegrees();
-      lookBy(ppd*90,0,true);
+      G.view.x+=ppd*90;clampView();
       const yaw180=viewYawDegrees();
-      lookBy(ppd*90,0,true);
+      G.view.x+=ppd*90;clampView();
       const yaw270=viewYawDegrees();
-      lookBy(ppd*90,0,true);
+      G.view.x+=ppd*90;clampView();
       const after=Aim3D.cameraInfo(cameraOpts()).direction;
       out.full360 = Math.abs(yaw90-90)<1e-6 && Math.abs(Math.abs(yaw180)-180)<1e-6 &&
         Math.abs(yaw270+90)<1e-6 && initial.every((v,i)=>Math.abs(v-after[i])<1e-6);
-      lookBy(ppd*450,0,true);
+      G.view.x+=ppd*450;clampView();
       out.moreThanOneTurn = Math.abs(viewYawDegrees()-90)<1e-6;
 
       G.view.x=0;G.view.y=0;G.player.x=0;G.player.z=0;

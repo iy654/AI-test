@@ -1,4 +1,4 @@
-"""ゾンビモード（docs/AI-test_zombie_mode_spec_v1.0_20261216.md）の回帰テスト。
+"""ゾンビモード（doc/AI-test_仕様書_v2.2_20261224.md）の回帰テスト。
 
 - 決定的に検証するため、ゲームループ(rAF)を止めて __aim.test.update(dt) で時間を進める。
 - ゾンビの位置はワールド座標（x, z=7+player.z）で直接配置する。
@@ -10,8 +10,6 @@ STEP = '1/60'
 
 def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, start, shoot):
     # ---------- 共通ヘルパー ----------
-    # 2026-12-22 09:58 JST: 最大ウェーブの選択(2026-12-21追加)を指定できるようにしたため旧定義は不要。
-    # def zstart(p, weapon=None, diff=None, alive=None, freeze=True):
     def zstart(p, weapon=None, diff=None, alive=None, freeze=True, waves=None):
         """ゾンビモードを選んで開始し、カウントダウンを抜けてrunningにする。"""
         p.click('#gameModes button[data-gamemode=zombie]')
@@ -66,12 +64,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('ゾンビモード選択でゾンビ専用の開始設定へ切り替わる', p.is_visible('#zombiePanel') and not p.is_visible('#aimPanel') and p.evaluate('__aim.G.gameMode') == 'zombie')
     check('開始設定に武器・難易度・同時出現数・開始・モード選択へ戻るがある', all(p.is_visible(s) for s in ['#zSelWeapon', '#zSelDiff', '#zSelAlive', '#btnZStart', '#btnZBack']))
     check('初期値のまま開始できる（標準・3体・アサルト）', p.evaluate('[__aim.zombieConfig().weapon, __aim.zombieConfig().difficulty, __aim.zombieConfig().maxAlive]') == ['assault', 'normal', 3])
-    # 2026-12-22 09:58 JST: 設定項目に最大ウェーブ(maxWave)が追加されたため更新。
-    # p.select_option('#zSelWeapon', 'sniper'); p.select_option('#zSelDiff', 'hard'); p.select_option('#zSelAlive', '8'); p.select_option('#zSelMap', 'burnt')
     p.select_option('#zSelWeapon', 'sniper'); p.select_option('#zSelDiff', 'hard'); p.select_option('#zSelAlive', '8'); p.select_option('#zSelMap', 'burnt'); p.select_option('#zSelWave', '7')
     check('ゾンビ設定は専用キーへ保存され、AIM練習の設定(C/保存値)を書き換えない',
-          # 2026-12-22 09:58 JST: 保存設定にmaxWaveが追加されたため更新。
-          # json.loads(p.evaluate("localStorage.getItem('aimtrainer.zombie.config.v1')")) == {'weapon': 'sniper', 'difficulty': 'hard', 'maxAlive': 8, 'map': 'burnt'}
           json.loads(p.evaluate("localStorage.getItem('aimtrainer.zombie.config.v1')")) == {'weapon': 'sniper', 'subWeapon': 'handgun', 'difficulty': 'hard', 'maxAlive': 8, 'map': 'burnt', 'maxWave': 7}
           and p.evaluate("localStorage.getItem('aimtrainer.config.v1')") == aim_cfg_before and p.evaluate('__aim.C.weapon') == 'assault')
     check('ゾンビモード中の使用武器はゾンビ設定、AIM練習では従来の設定', p.evaluate('__aim.test.activeWeaponId()') == 'sniper' and (p.click('#btnZBack') or True) and p.evaluate('__aim.test.activeWeaponId()') == 'assault')
@@ -85,8 +79,6 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
       localStorage.setItem('aimtrainer.zombie.history.v1', JSON.stringify([{ts:'2026-12-16T00:00:00Z',weapon:'assault',difficulty:'normal',survival:12.5,wave:2,kills:7,damageCount:5,damageTaken:100,shots:10,hits:5,acc:50}, {ts:'bad'}, 'x', null, {ts:'2026-12-16T00:00:00Z',weapon:'zzz',difficulty:'zzz',survival:-5,wave:'a',kills:1e99,shots:NaN}]));"""
     ctx, p, errs, reqs = new_page(b, init_script=bad_init)
     zc = p.evaluate('__aim.zombieConfig()')
-    # 2026-12-22 09:58 JST: 既定値にmaxWave=5が追加されたため更新。
-    # check('不正なゾンビ設定は既定値へ補正される', zc == {'weapon': 'assault', 'difficulty': 'normal', 'maxAlive': 3, 'map': 'forest'}, zc)
     check('不正なゾンビ設定は既定値へ補正される', zc == {'weapon': 'assault', 'subWeapon': 'handgun', 'difficulty': 'normal', 'maxAlive': 3, 'map': 'forest', 'maxWave': 5}, zc)
     hist = p.evaluate('__aim.test.loadZombieHist()')
     check('不正なゾンビ履歴は除去・補正される（有効2件、値は範囲内）', len(hist) == 2 and hist[1]['weapon'] == 'assault' and hist[1]['survival'] == 0 and hist[1]['wave'] == 1 and hist[1]['kills'] == 99999 and hist[1]['shots'] == 0, hist)
@@ -102,9 +94,6 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     ctx, p, errs, reqs = new_page(b)
     check('ゾンビモード開始でカウントダウン→running', zstart(p))
     bounds = p.evaluate('__aim.test.areaBounds()')
-    # 2026-12-22 09:58 JST: 移動範囲が陣地境界(±4)から柵の0.9m内側(±3.1)へ縮小されたため更新。
-    # check('陣地は一辺8mの正方形でAIM練習の移動範囲(16x12)より狭い', bounds == {'x0': -4, 'x1': 4, 'z0': -4, 'z1': 4}, bounds)
-    # for key, axis, expect in [('a', 'x', -4), ('d', 'x', 4), ('w', 'z', -4), ('s', 'z', 4)]:
     yard = p.evaluate('yardBounds()')
     check('陣地（柵）は一辺8mの正方形で、移動範囲は柵の0.9m内側(±3.1)に制限される', yard == {'x0': -4, 'x1': 4, 'z0': -4, 'z1': 4} and all(abs(bounds[k] - v) < 1e-9 for k, v in {'x0': -3.1, 'x1': 3.1, 'z0': -3.1, 'z1': 3.1}.items()), (yard, bounds))
     for key, axis, expect in [('a', 'x', -3.1), ('d', 'x', 3.1), ('w', 'z', -3.1), ('s', 'z', 3.1)]:
@@ -113,12 +102,7 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
         check('四辺で停止: %sキー押し続けで%s=%s に止まり反転・振動しない' % (key, axis, expect), abs(pos[0 if axis == 'x' else 1] - expect) < 1e-9, pos)
     p.evaluate("G.player.x = 0; G.player.z = 0; G.keys = { w: true, d: true }; for (let i = 0; i < 400; i++) __aim.test.updatePlayer(1/60);")
     pos = p.evaluate('[G.player.x, G.player.z]')
-    # 2026-12-22 09:58 JST: 移動範囲の縮小(±4→±3.1)に合わせて更新。
-    # check('斜め移動でも角で停止し範囲外へ出ない', abs(pos[0] - 4) < 1e-9 and abs(pos[1] + 4) < 1e-9, pos)
     check('斜め移動でも角で停止し範囲外へ出ない', abs(pos[0] - 3.1) < 1e-9 and abs(pos[1] + 3.1) < 1e-9, pos)
-    # 2026-12-22 09:58 JST: 移動範囲の縮小(±4→±3.1)に合わせて更新。
-    # seq = p.evaluate("""(() => { G.player.x = 3.9; G.player.z = 0; G.keys = { d: true }; const xs = []; for (let i = 0; i < 30; i++) { __aim.test.updatePlayer(1/60); xs.push(G.player.x); } return xs; })()""")
-    # check('境界到達後に押し戻しループ・振動が発生しない', all(abs(x - 4) < 1e-9 for x in seq[-20:]) and max(seq) <= 4 + 1e-9, seq[-5:])
     seq = p.evaluate("""(() => { G.player.x = 3.0; G.player.z = 0; G.keys = { d: true }; const xs = []; for (let i = 0; i < 30; i++) { __aim.test.updatePlayer(1/60); xs.push(G.player.x); } return xs; })()""")
     check('境界到達後に押し戻しループ・振動が発生しない', all(abs(x - 3.1) < 1e-9 for x in seq[-20:]) and max(seq) <= 3.1 + 1e-9, seq[-5:])
     p.evaluate('G.keys = {}')
@@ -195,17 +179,11 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     p.evaluate("(() => { __aim.zombie().hp = 80; __aim.zombie().damageCount = 1; })()")
     # 再侵入クールダウン
     p.evaluate("""(id) => { const q = G.targets.find(v => v.id === id); q.state = 'approach'; q.stateT = 0; q.world3d.position[0] = 4.05; q.world3d.position[2] = 7; q.inside = false; q.heading = -Math.PI / 2; q.speed = 1; q.lastIntrusionT = __aim.zombie().t - .5; }""", zid)
-    # 2026-12-22 09:58 JST: ダメージが攻撃モーション終了時(0.7秒後)に変わり、0.4秒では常に未発生で検証にならないため延長。
-    # hp_cd = step(p, 0.4)
     hp_cd = step(p, 1.0)
     check('クールダウン中の再侵入ではダメージを与えない', hp_cd == 80 and p.evaluate('__aim.zombie().damageCount') == 1, hp_cd)
     p.evaluate("""(id) => { const q = G.targets.find(v => v.id === id); q.state = 'approach'; q.stateT = 0; q.world3d.position[0] = 4.05; q.world3d.position[2] = 7; q.inside = false; q.heading = -Math.PI / 2; q.speed = 1; q.lastIntrusionT = __aim.zombie().t - 5; }""", zid)
-    # 2026-12-22 09:58 JST: ダメージが柵への接触時ではなく攻撃モーション終了時(0.7秒後)に変わったため更新。
-    # hp_re = step(p, 0.4)
     hp_early = step(p, 0.4)
     hp_re = step(p, 0.6)
-    # 2026-12-22 09:58 JST: 攻撃モーション中(0.4秒時点)は無傷であることも合わせて検証する形に更新。
-    # check('クールダウン経過後の再侵入ではダメージが再び1回発生', hp_re == 60 and p.evaluate('__aim.zombie().damageCount') == 2, hp_re)
     check('クールダウン経過後の再侵入では、攻撃モーション終了時にダメージが再び1回発生', hp_early == 80 and hp_re == 60 and p.evaluate('__aim.zombie().damageCount') == 2, (hp_early, hp_re))
     close_ctx(ctx)
 
@@ -213,8 +191,6 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     ctx, p, errs, reqs = new_page(b)
     zstart(p)
     ids = [put_zombie(p, 0.3 * i - 0.6, 7 + 0.5, speed=0.0, heading=0) for i in range(5)]
-    # 2026-12-22 09:58 JST: ダメージが攻撃モーション終了時に変わったため、最初にダメージが出たフレームまで進める方式に更新。
-    # first = step(p, 1 / 60)
     windup = step(p, 0.5)
     check('柵に取り付いた直後（攻撃モーション中）はダメージを受けない', windup == 100 and p.evaluate("G.targets.every(t => t.state === 'attack')"), windup)
     first = p.evaluate("(() => { for (let i = 0; i < 60 && __aim.zombie().hp === 100; i++) __aim.test.update(1/60); return __aim.zombie().hp; })()")
@@ -242,8 +218,6 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     zstart(p3)
     p3.evaluate('__aim.zombie().hp = 10')
     put_zombie(p3, 0, 7.5, speed=0.0, heading=0)
-    # 2026-12-22 09:58 JST: ダメージが攻撃モーション終了時(0.7秒後)に変わったため更新。
-    # hp_clamp = step(p3, 0.1)
     hp_clamp = step(p3, 1.0)
     check('HPが20未満のときの侵入でも0にクランプされ、被ダメージ合計は実際の減少分', hp_clamp == 0 and p3.evaluate('__aim.zombie().damageTaken') == 10, hp_clamp)
     close_ctx(ctx3)
@@ -490,7 +464,6 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     # ---- 長時間プレイ回帰（フェーズ6）: 15分相当を進め、上限・メモリ・ウェーブ進行を検証 ----
     ctx, p, errs, reqs = new_page(b)
     # 2026-12-22 09:58 JST: 既定の最大ウェーブ5ではボス撃破でゲームクリアとなり15分続かないため、エンドレスで検証する。
-    # zstart(p, diff='hard', alive=8, freeze=False)
     zstart(p, diff='hard', alive=8, freeze=False, waves=0)
     soak = p.evaluate("""(() => {
       const Zs = __aim.zombie(), ZM = __aim.ZombieMode, out = { maxAlive: 0, maxTargets: 0, maxWave: 1, frames: 0, over: false };

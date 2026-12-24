@@ -1,6 +1,6 @@
 /*
  * ゾンビモード ゲームロジック（描画・DOMから独立）。
- * 仕様: docs/AI-test_zombie_mode_spec_v1.0_20261216.md
+ * 仕様: doc/AI-test_仕様書_v2.2_20261224.md
  *
  * - すべての座標はワールド座標（x, z）。カメラの向きや画面座標には依存しない。
  * - 乱数・地形高さ・障害物判定は呼び出し側から注入できるため、単体テスト可能。
@@ -191,7 +191,6 @@
       hitDirs: []                    // 直近の被弾方向 [{x,z,life}]（矢印表示用）
     };
   }
-  const waveForKills = kills => 1 + Math.floor(Math.max(0, kills) / CFG.killsPerWave);
   const waveQuota = wave => CFG.killsPerWave + CFG.waveGrowth * (Math.max(1, wave) - 1);
   function waveParams(state) {
     const wave = state.wave, d = DIFFICULTY[state.difficulty];
@@ -836,7 +835,7 @@
 
   const api = {
     CFG, UPGRADES, UP, upLevel, makeOffer, chooseUpgrade, weaponStats, shootZombie, DIFFICULTY, WEAPON_IDS, ALIVE_CHOICES, DEFAULT_CONFIG, KEY_CONFIG, KEY_HISTORY, HISTORY_LIMIT,
-    MAPS, WAVE_CHOICES, isBossWave, waveQuota, makeBoss, yardRect, insideYard, createState, waveForKills, waveParams, pickSpawnPoint, makeZombie, damageFor, damageZombie,
+    MAPS, WAVE_CHOICES, isBossWave, waveQuota, makeBoss, yardRect, insideYard, createState, waveParams, pickSpawnPoint, makeZombie, damageFor, damageZombie,
     stepZombies, updateSpawning, aliveCount, sanitizeConfig, sanitizeRecord, sanitizeHistory, makeRecord,
     RARES, ALL_UPGRADES, STAGES, weatherStage, applyType, rollType, reroll, chooseFence, clearWave, throwGrenade, grenadeCap
   };

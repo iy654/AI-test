@@ -16,7 +16,6 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     start(p)
     maxn, maxjump, okfield = 0, 0, True
     prev = {}
-    fld = p.evaluate('__aim.test.reachBox(0)')
     for _ in range(90):
         now, ts = p.evaluate('[performance.now(), __aim.targets()]')
         ts = [t for t in ts if t['st'] != 'out']
@@ -45,8 +44,8 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     check('横移動の標的は上限速度(0.32*W px/s)を超えず瞬間移動しない', maxjump < 0.32 * 1280 * 1.15, round(maxjump, 1))
     check('3D移動標的がワールド移動範囲内で折り返す', okfield)
     expired_done = wait_phase(p, 'result', 8)
-    expired_value = p.evaluate('G.last && G.last.expired')
-    check('未撃破の標的は時間切れで消えない', expired_done and expired_value == 0, expired_value)
+    alive = p.evaluate("G.targets.filter(t => t.st !== 'out').length")
+    check('未撃破の標的は時間切れで消えない', expired_done and alive > 0, alive)
     close_ctx(ctx)
 
     # ---- 地面標的の3種類の移動 ----
@@ -113,8 +112,6 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
             check('トラッキング照準を標的中心へ合わせられる', False, '標的が消失')
     # 追従入力を各サンプル直前に同期実行し、タイマーのスケジューリング揺らぎを避ける。
     start_world_y = p.evaluate("(id) => { const t=G.targets.find(x=>x.id===id); return t&&t.world3d ? t.world3d.position[1] : null; }", first['id']) if first else None
-    # 2026-12-16 16:13 JST: 旧方式（追従入力と座標取得を別evaluateで実行）はRAF割り込みで計測が不安定になるため停止。
-    # p.evaluate(follow_once); ts = [t for t in tg(p) if t['st'] != 'out']
     # HTTP配信下のフレーム更新タイミング差を避けるため、同一evaluate内で追従・再投影・計測を行う。
     follow_sample = """() => {
       const t=G.targets.find(x=>x.st!=='out'&&x.trackHp!=null);
@@ -216,8 +213,6 @@ def run(b, check, new_page, close_ctx, st, tg, wait_phase, wait_target, aim_at, 
     precision_info = p.evaluate("() => ({phase:G.phase,last:G.last,impacts:G.stats.impacts})")
     g = p.evaluate('G.last ? G.last.group : null')
     # 2026-12-14 09:00 JST: 完全中心命中では散布値0も正しい。非ゼロ散布は別の既知座標テストで検証する。
-    # 旧条件（5より大きい値を必須にして完全中心命中を誤って失敗扱い）:
-    # check('グルーピング(散布)が算出され結果に表示される', precision_done and g is not None and 5 < g < 60 and 'グルーピング' in p.inner_text('#rTable'), {'done':precision_done,'group':g,**precision_info})
     check('グルーピング(散布)が算出され結果に表示される', precision_done and g is not None and 0 <= g < 60 and 'グルーピング' in p.inner_text('#rTable'), {'done':precision_done,'group':g,**precision_info})
     close_ctx(ctx)
 

@@ -12,9 +12,8 @@ function program(fragment){const p=gl.createProgram();gl.attachShader(p,sh(gl.VE
 let pr,textured=true;try{pr=program(F);}catch(error){console.warn("PBR shader unavailable; keeping 3D with the compatibility shader:",error);textured=false;try{pr=program(F_LITE);}catch(fallbackError){console.error("WebGL 3D shader initialization failed:",fallbackError);window.Aim3D={supported:false,render(){},info(){return{supported:false,error:String(fallbackError)}}};return;}}gl.useProgram(pr);
 const L={p:gl.getAttribLocation(pr,'p'),n:gl.getAttribLocation(pr,'n'),c:gl.getAttribLocation(pr,'c'),material:gl.getAttribLocation(pr,'material'),m:gl.getUniformLocation(pr,'mvp'),fog:gl.getUniformLocation(pr,'fog'),mist:gl.getUniformLocation(pr,'mist'),cameraPos:gl.getUniformLocation(pr,'cameraPos'),weaponPass:gl.getUniformLocation(pr,'weaponPass'),emissive:gl.getUniformLocation(pr,'emissive'),sunDirection:gl.getUniformLocation(pr,'sunDirection'),skyAmbient:gl.getUniformLocation(pr,'skyAmbient'),groundAmbient:gl.getUniformLocation(pr,'groundAmbient'),sunColor:gl.getUniformLocation(pr,'sunColor'),lightGain:gl.getUniformLocation(pr,'lightGain'),winGlow:gl.getUniformLocation(pr,'winGlow'),facadeOn:gl.getUniformLocation(pr,'facadeOn')};
 function texture(path,unit,o={}){const t=gl.createTexture(),wrap=o.clamp?gl.CLAMP_TO_EDGE:gl.REPEAT,ph=o.ph==null?128:o.ph;gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([ph,ph,ph,255]));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,wrap);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,wrap);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.generateMipmap(gl.TEXTURE_2D);const img=new Image();img.onload=()=>{gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0);if(o.done)o.done();};img.src=path;return t;}
-// 2026-12-21 テクスチャは assets/tex の軽量版(合計約0.2MB、生成: tools/gen_textures.ps1)。旧polyhaven 1K 7枚(約5MB)は読み込まない。
-// 旧: texPaths/barkPaths(diff/nor/rough/ao 計7枚)。現行: 地面diff・地面nor・RA(粗さ/AOを1枚に統合)・樹皮diff・樹皮nor・細部(葉/焼けた幹/岩)の6枚。
-const TEXDIR='./assets/tex/',TEXV='?v=20261221b',TEXSRC=f=>(window.TEXDATA&&window.TEXDATA[f])||TEXDIR+f+TEXV;// file://で開くと画像がcross-origin扱いでWebGLに使えないため、tex_data.js(data URI)を優先
+// テクスチャは assets/tex/tex_data.js(data URI)の軽量版。地面diff・地面nor・RA(粗さ/AOを1枚に統合)・樹皮diff・樹皮nor・細部(葉/焼けた幹/岩)・建物・空・炎。
+const TEXSRC=f=>window.TEXDATA?.[f]||''; // data URIなので file:// で開いてもWebGLに使える
 if(textured){for(const [name,file,unit] of [['texGround','ground_diff.jpg',0],['texGroundN','ground_nor.jpg',1],['texRA','ground_ra.png',2],['texBark','bark_diff.jpg',3],['texBarkN','bark_nor.jpg',4],['texDetail','detail.png',5]]){texture(TEXSRC(file),unit);gl.uniform1i(gl.getUniformLocation(pr,name),unit);}}gl.activeTexture(gl.TEXTURE0);
 // 建物の壁面テクスチャ(facade.png)はユニット8。結合テクスチャユニットが9未満の環境では使わず、単色の壁にフォールバック。
 let facadeOK=false;if(textured&&gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS)>8){texture(TEXSRC('facade.png'),8);gl.uniform1i(gl.getUniformLocation(pr,'texFacade'),8);facadeOK=true;gl.activeTexture(gl.TEXTURE0);}gl.uniform1f(L.facadeOn,facadeOK?1:0);
@@ -40,17 +39,12 @@ const P=(x,y,z)=>{if(!targetFrame){if(weaponMotion>0){const angle=weaponMotion*.
 function tri(A,B,C,col){let N=norm(cross(sub(B,A),sub(C,A)));for(let q of [A,B,C])a.push(...q,...N,...col,...activeMaterial);}
 function quad(A,B,C,D,col){tri(A,B,C,col);tri(A,C,D,col);}
 function targetColorFromHex(hex){const match=/^#([0-9a-f]{6})$/i.exec(String(hex||''));const value=match?match[1]:'687568';return [0,2,4].map(i=>parseInt(value.slice(i,i+2),16)/255);}
-// 2026-12-15: 旧平板標的の円盤・2D着弾マーク専用。旧標的描画ブロックも無効化済みで現行の人型3D標的では参照されないため未使用ロジックとして保留。
-/* function discXY(x,y,z,r,col){for(let i=0;i<32;i++){let t=i*Math.PI/16,u=(i+1)*Math.PI/16;tri(P(x,y,z),P(x+Math.cos(t)*r,y+Math.sin(t)*r,z),P(x+Math.cos(u)*r,y+Math.sin(u)*r,z),col);}} */
 function box(x,y,z,w,h,d,c){let x0=x-w/2,x1=x+w/2,y0=y-h/2,y1=y+h/2,z0=z-d/2,z1=z+d/2;quad(P(x0,y0,z1),P(x1,y0,z1),P(x1,y1,z1),P(x0,y1,z1),c);quad(P(x1,y0,z0),P(x0,y0,z0),P(x0,y1,z0),P(x1,y1,z0),c);quad(P(x0,y0,z0),P(x0,y0,z1),P(x0,y1,z1),P(x0,y1,z0),c);quad(P(x1,y0,z1),P(x1,y0,z0),P(x1,y1,z0),P(x1,y1,z1),c);quad(P(x0,y1,z1),P(x1,y1,z1),P(x1,y1,z0),P(x0,y1,z0),c);quad(P(x0,y0,z0),P(x1,y0,z0),P(x1,y0,z1),P(x0,y0,z1),c);}
 function withMaterial(roughness,metalness,draw){const previous=activeMaterial;activeMaterial=[roughness,metalness];try{draw();}finally{activeMaterial=previous;}}
 function matBox(x,y,z,w,h,d,c,roughness,metalness){withMaterial(roughness,metalness,()=>box(x,y,z,w,h,d,c));}
 function matCyl(x,y,z,r,h,c,segments,roughness,metalness){withMaterial(roughness,metalness,()=>cyl(x,y,z,r,h,c,segments));}
-// 2026-12-22 09:58 JST: 2026-12-21の武器モデル刷新(グラフィック面の向上)で唯一の呼び出し元CZ()が未使用になったためコメントアウト（GitHub Actionsエラー修正対応）。
-// function matCylZ(x,y,z,r,len,c,roughness,metalness){withMaterial(roughness,metalness,()=>cylZ(x,y,z,r,len,c));}
 
 // 2026-12-14: HP用の黒背景・水平ワールドバーは、背景なしのプレイヤー向きゲージに置換。
-// function hpBar(x,y,z,r,hp,hpMax,scale=1,lift=1.55){const ratio=Math.max(0,Math.min(1,hp/hpMax));box(x,y+r*lift*scale,z,r*2.5*scale,r*.16*scale,r*.08*scale,[.055,.065,.055]);box(x,y,z,r*2.5*ratio*scale,r*.1*scale,r*.1*scale,[.1,.9,.1]);}
 function billboardHpBar(x,y,z,r,hp,hpMax,scale,camera){if(hp==null||hpMax<=0)return;const ratio=Math.max(0,Math.min(1,hp/hpMax));if(ratio<=0)return;const width=r*2.5*scale,height=Math.max(.014,r*.16*scale),left=-width/2,right=left+width*ratio,up=camera.up,side=camera.right,point=(u,v)=>[x+side[0]*u+up[0]*v,y+side[1]*u+up[1]*v,z+side[2]*u+up[2]*v],color=[.10,.92,.12];quad(point(left,-height/2),point(right,-height/2),point(right,height/2),point(left,height/2),color);}
 function cone(x,y,z,r,h,c){for(let i=0;i<20;i++){let t=i*Math.PI*2/20,u=(i+1)*Math.PI*2/20,shade=.9+.1*Math.sin(i*2.4);tri(P(x,y+h/2,z),P(x+Math.cos(u)*r,y-h/2,z+Math.sin(u)*r),P(x+Math.cos(t)*r,y-h/2,z+Math.sin(t)*r),c.map(v=>v*shade));}}
 function ball(x,y,z,r,c,lat=9,lon=14){for(let j=0;j<lat;j++)for(let i=0;i<lon;i++){let pt=(v,t)=>P(x+r*Math.cos(v)*Math.cos(t),y+r*Math.sin(v),z+r*Math.cos(v)*Math.sin(t)),v0=-Math.PI/2+j*Math.PI/lat,v1=v0+Math.PI/lat,t0=i*Math.PI*2/lon,t1=t0+Math.PI*2/lon;quad(pt(v0,t0),pt(v0,t1),pt(v1,t1),pt(v1,t0),c);}}
@@ -274,8 +268,7 @@ function build(){
  for(let i=0;i<76;i++){let ang=Math.random()*Math.PI*2,dist=10+Math.random()*74,x=Math.cos(ang)*dist,z=Math.sin(ang)*dist;if(Math.abs(x)<7) x+=(x<0?-1:1)*7;let s=.28+Math.random()*.8,y=groundY(x,z)+s*.34,c=[.28+Math.random()*.09,.27+Math.random()*.08,.22+Math.random()*.06];treeShadow(x+s*.25,z-s*.15,s*1.6,s*1.25);rock(x,y,z,s,s*.55,s*.72,c,Math.random()*4e9);for(let fragment=0;fragment<2;fragment++){const angle=fragment*Math.PI+Math.random()*.7,offset=s*(.48+Math.random()*.18),fx=x+Math.cos(angle)*offset,fz=z+Math.sin(angle)*offset,fs=s*(.24+Math.random()*.12);rock(fx,groundY(fx,fz)+fs*.34,fz,fs,fs*.48,fs*.72,c.map(v=>v*(.82+Math.random()*.18)),Math.random()*4e9,4,6);meta.rockFragments++;}meta.rocks+=36;}
  for(let i=0;i<250;i++){let ang=Math.random()*Math.PI*2,dist=9+Math.random()*48,x=Math.cos(ang)*dist,z=Math.sin(ang)*dist;if(Math.abs(x)<7)x+=(x<0?-1:1)*7;for(let j=0;j<7;j++)blade(x+(Math.random()-.5)*.55,z+(Math.random()-.5)*.55,.28+Math.random()*.72,.035+Math.random()*.06,Math.random()*Math.PI*2,[.12+Math.random()*.07,.22+Math.random()*.10,.10+Math.random()*.05]);meta.grass+=21;}
  for(let i=0;i<160;i++){const x=(Math.random()-.5)*110,z=20-Math.random()*205,size=.035+Math.random()*.075,shade=.72+Math.random()*.28;ellipsoid(x,groundY(x,z)+size*.55,z,size*1.5,size*.55,size,[.29*shade,.28*shade,.22*shade],2,5);meta.groundDetail++;}
- seg.c0=a.length/11;// 2026-12-21 雲は空シェーダ(assets/tex/cloud.jpg)へ移行。旧: 球4個×13群の立体雲(約3.9万頂点)は廃止し、描画負荷と頂点数を削減。
- // 旧: for(let i=0;i<13;i++){let x=(Math.random()-.5)*130,y=18+Math.random()*13,z=-55-Math.random()*100;for(let j=0;j<4;j++)ball(x+(j-1.5)*2.4,y,z,2.6,[.80,.86,.9],9,14);meta.clouds++;}
+ seg.c0=a.length/11;
  meta.clouds=sky?1:0;
  seg.c1=a.length/11;for(let i=0;i<9;i++){let x=(i-4)*5;box(x,.7,-24,.14,1.4,.14,[.42,.44,.38]);box(x,.16,-24,.9,.2,.5,[.32,.35,.30]);}
  seg.b0=a.length/11;forestBlockers=blockers.slice();buildBurnt();burntBlockers=blockers.slice(forestBlockers.length);blockers.length=forestBlockers.length;seg.y0=a.length/11;buildCity();chunkCity(seg.y0);cityBlockers=blockers.slice(forestBlockers.length);blockers.length=forestBlockers.length;
@@ -312,8 +305,6 @@ function weaponViewmodelPose(o={}){
  const muzzleOffsetY={handgun:.015,shotgun:.015,sniper:.025,assault:.02,smg:.015}[type]??.02;
  const reloadDip=Math.sin(Math.PI*Math.max(0,Math.min(1,o.reload||0)))*.32;
  // 2026-12-16 10:00 JST: ADS時に武器モデルがHUDクロスヘアと中央標的を隠す問題を修正。ADS量に応じてビューモデルのみ下げる。
- // 旧処理（ADS時の武器モデル下降なし）は上記理由で未使用化。照準・射線・命中判定は変更しない。
- // const x=1.02*(1-ads),y=-.78*(1-ads)-sightHeight*ads-reloadDip,z=-2.1-(o.kick||0)*.08+.48*ads;
  // 2026-12-16 14:42 JST: スナイパーの大型スコープがADS時に画面中央の標的を覆うため、スナイパーだけ追加で下げる。
  // 既存の共通下降量は維持し、スナイパーの光学照準器を中央視界から退避。HUD照準・カメラ・射線・命中判定は変更しない。
  const sniperClearanceDrop=type==='sniper'?.55*ads:0;
@@ -362,10 +353,7 @@ function drawMoon(mc,hc,right,up,stage=1){if(!fx||!fxReady||!lastMVP)return;cons
 function drawNightSky(eye,stage=1){if(!starVerts)starVerts=buildStars();
  const mc=MOON_DIR.map((x,j)=>eye[j]+x*298),hc=MOON_DIR.map((x,j)=>eye[j]+x*306),{right,up}=skyBasis(MOON_DIR);// ハローは月より奥(306)に置き、同一平面のZファイティングを避ける
  const stars=Float32Array.from(starVerts);for(let i=0;i<stars.length;i+=11){stars[i]+=eye[0];stars[i+1]+=eye[1];stars[i+2]+=eye[2];}
- const halo=[],moon=[];// 2026-12-21 月と光輪はテクスチャ付きの一枚絵(drawMoon)へ。旧: skyDisc 40角形の単色円盤。
  gl.enable(gl.DEPTH_TEST);let at=envData.byteLength;
- // 2026-12-22 09:58 JST: 2026-12-21の月・光輪のテクスチャ化(drawMoon)で通常配列を渡す呼び出しが無くなり、Float32Array変換は到達不能になったためコメントアウト（GitHub Actionsエラー修正対応）。
- // const f=arr instanceof Float32Array?arr:new Float32Array(arr);
  const draw=(f,em)=>{gl.bufferSubData(gl.ARRAY_BUFFER,at,f);gl.uniform3f(L.emissive,em[0],em[1],em[2]);gl.drawArrays(gl.TRIANGLES,at/stride,f.length/11);at+=f.byteLength;};
  gl.uniform1f(L.lightGain,0);// 空オブジェクトは月光の陰影を受けず、発光のみで描く
  const star=[1,.55,0,0,0][stage-1];draw(stars,[.55*star,.58*star,.72*star]);
@@ -586,13 +574,6 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
  if(stage>1)gl.uniform3f(L.fog,...STAGE_FOG[stage-1]);
  gl.uniform1f(L.weaponPass,0);gl.uniform3f(L.emissive,0,0,0);
  lastMVP=m;drawSky(o,b,Math.tan(fov/2),w/h);if(map==="city")drawSkyline(m,eye);gl.bindBuffer(gl.ARRAY_BUFFER,buf);if(map==='burnt'){for(const[s,e]of[[seg.g1,seg.g2],[seg.c0,seg.c1],[seg.b0,seg.y0]])gl.drawArrays(gl.TRIANGLES,s,e-s);}else if(map==="city")drawCityChunks(m,eye);else gl.drawArrays(gl.TRIANGLES,0,seg.b0);drawBoundary(o);if(o.fence)drawFence(o);if(o.night)drawNightSky(eye,stage);
- // 2026-12-15: 旧的平板標的・支柱・同心円描画は、人型3D標的への置換で不要。
- /*
- a.length=0;for(const t of o.targets||[]){if(t.targetType==='drone')continue;const p=t.position,r=t.radius,k=projectPoint(p,o);if(!k.visible)continue;targetFrame={x:p[0],y:p[1],z:p[2],yaw:Math.atan2(basis(o).eye[0]-p[0],basis(o).eye[2]-p[2])};const ground=-.12+.1*Math.sin(p[0]*.12+p[2]*.04)+.05*Math.cos(p[0]*.24-p[2]*.07),fade=Math.max(.015,Math.min(1,t.alpha??1)),hh=r*2.5*fade,ww=r*2.65*fade,by=p[1]-hh/2,shade=[.12,.13,.11],board=t.kind==='steel'?[.43,.46,.48]:[.48,.47,.39];quad(P(p[0]-r*1.3*fade,ground+.018,p[2]),P(p[0],ground+.02,p[2]-r*.62*fade),P(p[0]+r*1.3*fade,ground+.018,p[2]),P(p[0],ground+.02,p[2]+r*.62*fade),shade);box(p[0],ground+(by-ground)/2,p[2],.075*fade,Math.max(.01,by-ground),.075*fade,[.24,.25,.23]);box(p[0],by+hh/2,p[2],ww,hh,.10*fade,board);box(p[0],ground+.09*fade,p[2],r*1.5*fade,.16*fade,r*.75*fade,[.27,.28,.25]);box(p[0]-ww*.38,by+hh*.52,p[2],.045*fade,hh*1.04,.07*fade,[.30,.31,.29]);box(p[0]+ww*.38,by+hh*.52,p[2],.045*fade,hh*1.04,.07*fade,[.30,.31,.29]);
-   for(const side of [-1,1]){let zz=p[2]+side*.056*fade;discXY(p[0],p[1],zz,r*.98*fade,[.18,.19,.17]);discXY(p[0],p[1],zz+side*.001*fade,r*.66*fade,[.69,.68,.59]);discXY(p[0],p[1],zz+side*.002*fade,r*.33*fade,[.16,.17,.15]);for(const hit of t.marks||[])discXY(p[0]+hit.dx*r*fade,p[1]+hit.dy*r*fade,zz+side*.004*fade,r*.055*fade,[.055,.06,.055]);}
-   billboardHpBar(p[0],p[1]+r*1.55*fade,p[2],r,t.trackHp,t.trackHpMax,fade,b);
- targetFrame=null;}
- */
  // Heads and torsos are separate world-space meshes; local vertical dimensions are shared with humanRegions().
  meta.targetShadows=0;meta.frostShells=0;meta.yardProps=0;meta.zombieLod=0;meta.special=0;meta.grenades=0;meta.drills=0;meta.drillAims=0;meta.horns=0;
  a.length=0;if(o.night&&o.boundary)yardProps(o);for(const t of o.targets||[]){if(t.targetType==='drone')continue;const p=t.position,r=t.radius,projection=projectPoint(p,o);if(!projection.visible)continue;if(t.targetType==='zombie'){drawZombie(t,p,projection.depth>ZLOD_DIST||o.quality==='low');if(t.zombie.type)meta.special++;if(t.frost){drawFrostShell(p);meta.frostShells++;}meta.zombieLod+=projection.depth>ZLOD_DIST||o.quality==='low'?1:0;continue;}const targetGround=groundY(p[0],p[2]);ellipsoid(p[0],targetGround+.024,p[2],r*.62,.012,r*.25,[.105,.12,.095],2,12);meta.targetShadows++;
@@ -603,8 +584,6 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
    ellipsoid(p[0],bodyY,p[2],torsoW*.5,torsoH*.5,torsoD*.5,bodyColor,7,10);
    ball(p[0],headY,p[2],headR,headColor,8,12);
    const shadowR=.42*r*fade;quad(P(p[0]-shadowR,ground+.025,p[2]),P(p[0],ground+.026,p[2]-shadowR*.6),P(p[0]+shadowR,ground+.025,p[2]),P(p[0],ground+.026,p[2]+shadowR*.6),[.12,.14,.11]);
-   // 2026-12-15: 旧2D標的相対マーク描画はワールド座標の人型着弾へ置換。
-   /* for(const hit of t.marks||[])discXY(p[0]+hit.dx*r*fade,p[1]+hit.dy*r*fade,p[2]+.03*r*fade,r*.045*fade,[.055,.06,.055]); */
    targetFrame=null;for(const hit of t.marks||[])if(hit.position)ball(hit.position[0],hit.position[1],hit.position[2],r*.045*fade,[.055,.06,.055],4,6);
    billboardHpBar(p[0],headY+headR*1.8,p[2],r,t.trackHp,t.trackHpMax,fade,b);targetFrame=null;}
  for(const t of o.targets||[]){if(t.targetType!=='drone')continue;const p=t.position,k=projectPoint(p,o);if(!k.visible)continue;const droneGround=groundY(p[0],p[2]);ellipsoid(p[0],droneGround+.024,p[2],(t.radius||.43)*.78,.012,(t.radius||.43)*.32,[.105,.12,.095],2,12);meta.targetShadows++;const fade=Math.max(.05,Math.min(1,t.alpha??1)),s=fade*(t.radius||.43)/.43;targetFrame={x:p[0],y:p[1],z:p[2],yaw:t.yaw||0};
@@ -625,33 +604,13 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
  // FPSのビューモデルはワールドカメラと分離し、旋回・上下視点移動でも画面右下に固定する
  const vmFov=2*Math.atan(Math.tan((o.baseFov||90)*Math.PI/360)/(w/h)),vm=mult(persp(vmFov,w/h,.1,420),view([0,0,0],[0,0,-1]));gl.uniformMatrix4fv(L.m,false,vm);gl.uniform3f(L.cameraPos,0,0,0);gl.uniform1f(L.weaponPass,1);
  weaponMotion=Math.max(0,Math.min(1,o.inspect||0));
- // 2026-12-16 13:52 JST: 旧siteX/siteY固定補正は照準器中心と不一致になり、ADS時に武器ごとの左右・上下ずれを発生させたため無効化。
- // 代替処理: weaponViewmodelPose()が各武器の実際のサイト中心からADS位置を算出する。
- /*
- let start=a.length,ads=o.ads||0,reloadDip=Math.sin(Math.PI*Math.max(0,Math.min(1,o.reload||0)))*.32,type=o.weapon||'assault',siteX={handgun:-.12,shotgun:0,sniper:0,assault:.18,smg:.19}[type]||0,siteY={handgun:.15,shotgun:.16,sniper:.24,assault:.23,smg:.19}[type]||.2;let x=1.02*(1-ads)-siteX*ads,y=-.78*(1-ads)-siteY*ads-.42*ads-reloadDip,z=-2.1-(o.kick||0)*.08+.48*ads;
- */
  const pose=weaponViewmodelPose(o);let start=a.length,ads=pose.ads,type=pose.type,x=pose.x,y=pose.y,z=pose.z;
  const mat={rubber:{c:[.035,.045,.052],r:.92,m:.01},polymer:{c:[.12,.15,.17],r:.76,m:.03},coated:{c:[.19,.22,.25],r:.48,m:.38},steel:{c:[.48,.53,.58],r:.24,m:.92},wood:{c:[.25,.19,.12],r:.82,m:.02},glass:{c:[.10,.22,.29],r:.16,m:.04},brass:{c:[.56,.34,.13],r:.28,m:.78}};
  const B=(px,py,pz,w,h,d,k)=>matBox(px,py,pz,w,h,d,mat[k].c,mat[k].r,mat[k].m);
- // 2026-12-22 09:58 JST: 2026-12-21の武器モデル刷新で旧武器形状がコメントアウトされ、CZ()の呼び出しが無くなったためコメントアウト（GitHub Actionsエラー修正対応）。
- // const CZ=(px,py,pz,r,len,k)=>matCylZ(px,py,pz,r,len,mat[k].c,mat[k].r,mat[k].m);
  const CY=(px,py,pz,r,h,k)=>matCyl(px,py,pz,r,h,mat[k].c,12,mat[k].r,mat[k].m);
  const TB=(px,py,pz,w,h,d,k,tilt)=>{const c=Math.cos(tilt),s=Math.sin(tilt),pt=[];for(const sx of[-1,1])for(const sy of[-1,1])for(const sz of[-1,1]){const yy=sy*h/2,zz=sz*d/2;pt.push(P(px+sx*w/2,py+yy*c-zz*s,pz+yy*s+zz*c));}
   withMaterial(mat[k].r,mat[k].m,()=>{for(const f of[[1,5,7,3],[4,0,2,6],[0,1,3,2],[5,4,6,7],[3,7,6,2],[0,4,5,1]])quad(pt[f[0]],pt[f[1]],pt[f[2]],pt[f[3]],mat[k].c);});};// 傾き付き箱(X軸まわり)
  const CT=(px,py,pz,r0,r1,len,k,sg=12)=>withMaterial(mat[k].r,mat[k].m,()=>{for(let i=0;i<sg;i++){const t=i*Math.PI*2/sg,u=(i+1)*Math.PI*2/sg;quad(P(px+Math.cos(t)*r0,py+Math.sin(t)*r0,pz),P(px+Math.cos(u)*r0,py+Math.sin(u)*r0,pz),P(px+Math.cos(u)*r1,py+Math.sin(u)*r1,pz-len),P(px+Math.cos(t)*r1,py+Math.sin(t)*r1,pz-len),mat[k].c);}});// 先細り円柱(+Zから-Zへ)
- // 2026-12-16 13:10 JST: 旧簡易武器モデル群は、部位別roughness/metalness属性と武器固有ディテールを追加する対応で実行対象外。
- // 代替処理: 下記のmatBox/CZ/CYと武器カテゴリ別モデル定義。旧描画を復元する場合は新材質属性と頂点stride=11を維持すること。
- /*
- // 旧実装（コメントアウト保存）
- let start=a.length,ads=o.ads||0,reloadDip=Math.sin(Math.PI*Math.max(0,Math.min(1,o.reload||0)))*.32,type=o.weapon||'assault',siteX={handgun:-.12,shotgun:0,sniper:0,assault:.18,smg:.19}[type]||0,siteY={handgun:.15,shotgun:.16,sniper:.24,assault:.23,smg:.19}[type]||.2;let x=1.02*(1-ads)-siteX*ads,y=-.78*(1-ads)-siteY*ads-.42*ads-reloadDip,z=-2.1-(o.kick||0)*.08+.48*ads,metal=[.18,.21,.22],dark=[.06,.075,.08],steel=[.42,.46,.47],wood=[.25,.19,.12];
- // Five viewmodels use distinct receiver, barrel, stock, magazine and sight silhouettes.
- if(type==='handgun'){box(x,y,z-.18,.34,.18,.48,metal);box(x,y+.11,z-.2,.3,.045,.42,steel);box(x,y+.015,z-.55,.095,.09,.34,dark);box(x,y-.20,z+.02,.19,.32,.20,dark);box(x,y-.30,z+.03,.17,.07,.14,wood);box(x+.19,y-.08,z-.29,.045,.035,.15,dark);box(x-.12,y+.15,z-.12,.035,.04,.08,steel);box(x+.12,y+.16,z-.08,.045,.045,.16,steel);}
- else if(type==='shotgun'){box(x,y,z+.03,.38,.23,.55,wood);box(x,y+.02,z-.43,.31,.18,.35,metal);box(x,y+.04,z-.95,.18,.15,.78,steel);cylZ(x-.065,y+.015,z-.88,.052,.92,dark);cylZ(x+.065,y+.015,z-.88,.052,.92,dark);box(x,y-.12,z-.44,.30,.13,.35,wood);box(x,y-.22,z+.20,.22,.28,.22,dark);box(x,y+.16,z-.20,.055,.045,.18,steel);}
- else if(type==='sniper'){box(x,y,z+.20,.36,.22,.78,wood);box(x,y+.02,z-.38,.28,.17,.50,metal);cylZ(x,y+.025,z-1.15,.052,1.38,steel);box(x,y+.23,z-.46,.09,.12,.55,dark);cyl(x,y+.24,z-.38,.125,.32,dark,12);cyl(x,y+.24,z-.70,.105,.12,steel,12);box(x,y-.26,z-.55,.045,.32,.06,steel);box(x+.14,y-.26,z-.55,.045,.32,.06,steel);box(x,y-.12,z-.24,.17,.28,.16,dark);}
- else if(type==='smg'){box(x,y,z-.08,.34,.19,.42,metal);box(x,y+.10,z-.11,.29,.045,.34,steel);box(x,y+.015,z-.53,.105,.10,.34,dark);box(x,y-.20,z+.12,.20,.34,.18,dark);box(x,y-.24,z-.38,.15,.34,.15,dark);box(x,y+.19,z-.08,.13,.075,.17,dark);box(x,y-.10,z-.27,.19,.12,.21,steel);box(x-.19,y,z-.12,.045,.09,.30,steel);box(x+.19,y,z-.12,.045,.09,.30,steel);}
- else {box(x,y,z+.18,.36,.20,.68,wood);box(x,y,z-.25,.34,.20,.45,metal);box(x,y+.02,z-.68,.22,.15,.48,steel);cylZ(x,y+.02,z-1.02,.052,.76,dark);box(x,y-.28,z-.11,.19,.38,.19,dark);box(x,y+.18,z-.27,.18,.09,.23,dark);box(x,y+.23,z-.29,.11,.06,.19,steel);box(x,y-.13,z-.48,.18,.25,.13,dark);box(x,y-.02,z-.68,.30,.12,.22,wood);box(x-.19,y+.10,z-.24,.045,.07,.38,steel);box(x+.19,y+.10,z-.24,.045,.07,.38,steel);box(x,y+.24,z-.25,.08,.08,.34,dark);box(x,y+.29,z-.25,.045,.045,.26,steel);}
- meta.weaponParts=(a.length-start)/9;const gunData=new Float32Array(a.slice(start));gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,gunData);gl.drawArrays(gl.TRIANGLES,env,gunData.length/9);a.length=start;
- */
  // 2026-12-16: 既存の5カテゴリと配置・ADS位置を維持し、部位ごとにroughness/metalnessを明示。
  // 2026-12-21 武器の作り込み: 傾き箱(TB)・先細り円柱(CT)を追加し、レール歯・排莢口・トリガーガード・湾曲マガジン・ハンドガード等を再現。
  // 照準・銃口位置は従来どおり(銃身終端 handgun z-.72 / shotgun z-1.80 / sniper z-2.53 / assault z-1.78 / smg z-.70、照準器の高さも維持)。
@@ -707,51 +666,6 @@ function render(o){let q=o.quality||'standard',cap=q==='low'?1:q==='high'?2:1.5,
    B(x,y+.14,z+.1,.04,.03,.06,'steel');B(x+.16,y-.04,z-.2,.015,.04,.03,'steel');B(x-.16,y+.04,z-.05,.014,.05,.04,'steel');
    B(x+.20,y+.01,z-.22,.035,.05,.12,'brass');
  }
-// if(type==='handgun'){
-//   B(x,y,z-.18,.34,.18,.48,'coated');B(x,y+.11,z-.2,.30,.045,.42,'steel');B(x,y+.015,z-.55,.095,.09,.34,'steel');
-//   B(x,y-.20,z+.02,.19,.32,.20,'polymer');B(x,y-.30,z+.03,.17,.07,.14,'rubber');
-//   B(x+.19,y-.08,z-.29,.045,.035,.15,'rubber');B(x-.12,y+.15,z-.12,.035,.04,.08,'steel');B(x+.12,y+.16,z-.08,.045,.045,.16,'steel');
-//   for(let i=0;i<5;i++)B(x-.105+i*.052,y+.135,z-.30,.012,.012,.11,'rubber');
-//   B(x+.035,y+.142,z-.30,.075,.018,.11,'rubber');B(x,y-.105,z-.27,.12,.018,.16,'steel');
-//   B(x-.085,y+.19,z-.10,.045,.055,.035,'coated');B(x+.085,y+.19,z-.10,.045,.055,.035,'coated');
-// }else if(type==='shotgun'){
-//   B(x,y,z+.03,.38,.23,.55,'wood');B(x,y+.02,z-.43,.31,.18,.35,'coated');B(x,y+.04,z-.95,.18,.15,.78,'steel');
-//   CZ(x-.065,y+.015,z-.88,.052,.92,'steel');CZ(x+.065,y+.015,z-.88,.052,.92,'coated');
-//   B(x,y-.12,z-.44,.30,.13,.35,'wood');B(x,y-.22,z+.20,.22,.28,.22,'rubber');B(x,y+.16,z-.20,.055,.045,.18,'steel');
-//   for(let i=0;i<6;i++)B(x-.13+i*.052,y-.045,z-.48,.014,.105,.25,'rubber');
-//   B(x,y+.04,z-.80,.22,.035,.07,'coated');CY(x,y+.135,z-1.30,.025,.055,'brass');
-//   B(x,y+.18,z-.35,.11,.035,.10,'coated');
-// }else if(type==='sniper'){
-//   B(x,y,z+.20,.36,.22,.78,'wood');B(x,y+.02,z-.38,.28,.17,.50,'coated');CZ(x,y+.025,z-1.15,.052,1.38,'steel');
-//   B(x,y+.23,z-.46,.09,.12,.55,'rubber');CY(x,y+.24,z-.38,.125,.32,'rubber');CY(x,y+.24,z-.70,.105,.12,'steel');
-//   B(x,y-.26,z-.55,.045,.32,.06,'steel');B(x+.14,y-.26,z-.55,.045,.32,.06,'steel');B(x,y-.12,z-.24,.17,.28,.16,'polymer');
-//   CY(x,y+.24,z-.52,.115,.38,'coated');CY(x,y+.24,z-.86,.10,.055,'steel');CY(x,y+.24,z-.19,.11,.055,'steel');
-//   CY(x,y+.39,z-.55,.052,.12,'coated');CY(x,y+.24,z-.55,.074,.018,'glass');
-//   B(x,y+.12,z-.55,.24,.045,.36,'coated');B(x+.20,y+.02,z-.31,.06,.06,.15,'steel');
-//   B(x+.12,y-.10,z-.45,.045,.05,.16,'steel');
-// }else if(type==='smg'){
-//   B(x,y,z-.08,.34,.19,.42,'coated');B(x,y+.10,z-.11,.29,.045,.34,'steel');B(x,y+.015,z-.53,.105,.10,.34,'steel');
-//   B(x,y-.20,z+.12,.20,.34,.18,'polymer');B(x,y-.24,z-.38,.15,.34,.15,'rubber');B(x,y+.19,z-.08,.13,.075,.17,'rubber');
-//   B(x,y-.10,z-.27,.19,.12,.21,'coated');B(x-.19,y,z-.12,.045,.09,.30,'steel');B(x+.19,y,z-.12,.045,.09,.30,'steel');
-//   for(let i=0;i<4;i++)B(x-.105+i*.07,y+.12,z-.16,.025,.018,.16,'rubber');
-//   B(x,y-.31,z-.30,.10,.13,.10,'polymer');B(x,y+.22,z-.12,.14,.035,.24,'coated');
-//   B(x,y+.30,z-.18,.18,.10,.16,'rubber');B(x,y+.30,z-.18,.12,.055,.12,'glass');
-//   B(x+.18,y+.015,z-.05,.035,.05,.10,'brass'); // 独立セレクター部品
-// }else{
-//   B(x,y,z+.18,.36,.20,.68,'wood');B(x,y,z-.25,.34,.20,.45,'coated');B(x,y+.02,z-.68,.22,.15,.48,'steel');
-//   CZ(x,y+.02,z-1.02,.052,.76,'steel');B(x,y-.28,z-.11,.19,.38,.19,'polymer');
-//   B(x,y+.18,z-.27,.18,.09,.23,'rubber');B(x,y+.23,z-.29,.11,.06,.19,'steel');
-//   B(x,y-.13,z-.48,.18,.25,.13,'rubber');B(x,y-.02,z-.68,.30,.12,.22,'wood');
-//   B(x-.19,y+.10,z-.24,.045,.07,.38,'steel');B(x+.19,y+.10,z-.24,.045,.07,.38,'steel');
-//   B(x,y+.24,z-.25,.08,.08,.34,'rubber');B(x,y+.29,z-.25,.045,.045,.26,'steel');
-//   for(let i=0;i<7;i++)B(x-.15+i*.05,y+.18,z-.34,.018,.025,.16,'rubber');
-//   B(x+.20,y+.01,z-.22,.035,.05,.12,'brass');B(x-.19,y+.04,z-.36,.045,.07,.12,'coated');
-//   B(x,y+.34,z-.30,.22,.12,.20,'coated');B(x,y+.35,z-.30,.15,.075,.12,'glass');
-//   B(x,y+.25,z-.30,.30,.035,.20,'rubber');
-// }
- // 2026-12-16 13:52 JST: 旧固定銃口Zは実際の銃身終端と一致せず、武器ごとにトレーサー始点が浮いて見えたため無効化。
- // 代替処理: weaponViewmodelPose()の武器別銃身終端オフセットを使用。
- /* const muzzleZ=({handgun:z-.76,shotgun:z-1.83,sniper:z-2.53,smg:z-.90,assault:z-1.78})[type]??(z-1.78); */
  const muzzleZ=pose.muzzleZ;
  meta.weaponParts=(a.length-start)/11;const gunData=new Float32Array(a.slice(start));gl.bufferSubData(gl.ARRAY_BUFFER,envData.byteLength,gunData);gl.drawArrays(gl.TRIANGLES,env,gunData.length/11);a.length=start;
  const flash=Math.max(0,Math.min(1,o.flash||0));
