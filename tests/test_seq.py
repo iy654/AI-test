@@ -25,7 +25,8 @@ def wait_input(page):
 def shoot(page, i):
     """的 i に照準を合わせて左クリックする。"""
     page.mouse.move(640, 360)  # 先にマウスを置く。あとで動くと視点がずれる
-    page.evaluate('i => { const t = __aim.targets()[i]; __aim.lookAt(t.x, t.y); }', i)
+    # 端の的を向いたままだと反対側の端の的が画面外になり、狙えない。毎回正面に戻してから狙う。
+    page.evaluate('i => { __aim.G.view.x = 0; __aim.G.view.y = 0; const t = __aim.targets()[i]; __aim.lookAt(t.x, t.y); }', i)
     page.mouse.click(640, 360)
 
 
@@ -50,6 +51,12 @@ with sync_playwright() as p:
     page.click('#sqGrid button[data-stage="0"]')
     wait_input(page)
     check('的は6体', len(page.evaluate('__aim.targets()')) == 6)
+
+    # 端から端へ続けて狙っても、指定した的に照準が合う
+    for i in (0, 5, 0):
+        shoot_aim = page.evaluate('''i => { __aim.G.view.x = 0; __aim.G.view.y = 0; const t = __aim.targets()[i]; __aim.lookAt(t.x, t.y);
+          const hit = __aim.test.trackingContact(__aim.G.targets[i]); return !!hit; }''', i)
+        check('端の的%dに照準が合う' % i, shoot_aim)
 
     # 1回まちがえると同じ順番をもう一度見る
     seq = state(page)['seq']
